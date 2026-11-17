@@ -1,13 +1,13 @@
-# NOVA Architecture — ADR-0001: Engine and Shell Strategy
+# NORT Architecture — ADR-0001: Engine and Shell Strategy
 
 **Date:** 2026-11-17
 **Status:** Proposed. This authorizes a Phase 1 feasibility spike, not a final product engine commitment.
-**Deciders:** NOVA engineering, Mission 001 audit.
+**Deciders:** NORT engineering, Mission 001 audit.
 **Related:** [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md), [ROADMAP.md](ROADMAP.md), [SECURITY.md](SECURITY.md), [BENCHMARKS.md](BENCHMARKS.md), [MARKET_RESEARCH.md](MARKET_RESEARCH.md).
 
 ## 1. Context
 
-NOVA is a Windows-first browser project for modest computers (4 GB, 8 GB, and 16 GB RAM). The product promise is not a single low idle-memory number; it is a computer that **feels faster while browsing**: fast startup, immediate interface response, fluid tab switching, intelligent memory management, progressive session restoration, strong web compatibility, a premium interface, and credible security and privacy.
+NORT is a Windows-first browser project for modest computers (4 GB, 8 GB, and 16 GB RAM). The product promise is not a single low idle-memory number; it is a computer that **feels faster while browsing**: fast startup, immediate interface response, fluid tab switching, intelligent memory management, progressive session restoration, strong web compatibility, a premium interface, and credible security and privacy.
 
 The current repository is a pure Rust policy scaffold. It does not contain a browser engine, a GUI, a network stack, or a renderer. It has:
 - A tab activity enum and a conservative suspension-eligibility check.
@@ -18,17 +18,17 @@ The current repository is a pure Rust policy scaffold. It does not contain a bro
 
 The architecture must satisfy these constraints:
 
-1. **Web compatibility is non-negotiable.** NOVA must not fake web-platform features or alter engine behavior to win a benchmark.
+1. **Web compatibility is non-negotiable.** NORT must not fake web-platform features or alter engine behavior to win a benchmark.
 2. **Sandboxing and Site Isolation are non-negotiable.** They must not be disabled for performance.
 3. **The engine is the largest cost and risk.** Rendering, JavaScript, networking, GPU composition, media, permissions, and security updates are a multi-year engineering surface.
 4. **Chromium moves quickly.** Chrome moved to a two-week stable release cycle starting with Chrome 153 in September 2026; Extended Stable remains on an eight-week cadence [S1]. Any downstream browser or embedder must track security fixes against that cadence.
 5. **A full Chromium fork is far beyond the current team and hardware.** Published estimates for maintaining and advancing Chromium are around $1 billion annually; hard-forking is estimated at hundreds of millions to low billions annually [S2]. Those are estimates, not invoices, but they establish the order of magnitude.
 6. **The current audit machine cannot build Chromium.** It has 8 GB RAM, about 25 GB free disk, and no Rust, CMake, MSVC, Visual Studio Build Tools, or depot_tools. Chromium's Windows build documentation requires at least 8 GB RAM (16+ GB recommended), 100 GB free disk, Visual Studio 2026, and the Windows SDK [S3].
-7. **NOVA needs evidence before commitment.** The right next step is a timeboxed spike that measures what an embedder can actually do, not an irreversible engine choice made from intuition.
+7. **NORT needs evidence before commitment.** The right next step is a timeboxed spike that measures what an embedder can actually do, not an irreversible engine choice made from intuition.
 
 ## 2. Decision
 
-NOVA adopts a **staged engine strategy**:
+NORT adopts a **staged engine strategy**:
 
 1. **Use CEF for a timeboxed Phase 1 feasibility spike.** Start with a CEF binary distribution and a minimal windowed browser. Do not build Chromium from source for the first spike unless the binary path is blocked.
 2. **Keep Rust as the coordination and policy layer.** Rust owns tab metadata and lifecycle policy, session journaling, progressive-restore scheduling, resource-pressure policy, settings, and diagnostics. It does not own rendering, JavaScript, networking, GPU composition, sandboxing, or Site Isolation.
@@ -51,7 +51,7 @@ In one sentence: **CEF is the experiment, not automatically the product; Rust is
 - Inherits Chromium's web-platform behavior, multi-process model, and (when correctly configured) sandboxing.
 - Prebuilt binary distributions avoid a full Chromium build for the first experiment.
 - Large body of embedder documentation and sample applications.
-- Allows NOVA to focus its own engineering on lifecycle policy, restore, UI, and diagnostics.
+- Allows NORT to focus its own engineering on lifecycle policy, restore, UI, and diagnostics.
 
 **Disadvantages and unknowns**
 
@@ -60,7 +60,7 @@ In one sentence: **CEF is the experiment, not automatically the product; Rust is
 - CEF releases track Chromium milestones but may not ship on the same day as a Chromium security release. The lag and emergency-patch path must be measured.
 - Codec and DRM support depend on the build configuration and licensing; a CEF build is not automatically Chrome-equivalent.
 - The C++ API and process model add a language boundary. Rust bindings exist in the ecosystem but must be evaluated; a C++ host with a Rust static library may be more reliable.
-- CEF does not inherently use less memory than Chrome. It inherits Chromium's process model. NOVA's savings must come from lifecycle policy, restore scheduling, and shell efficiency, not from the word "CEF."
+- CEF does not inherently use less memory than Chrome. It inherits Chromium's process model. NORT's savings must come from lifecycle policy, restore scheduling, and shell efficiency, not from the word "CEF."
 - Binary size and update packaging are significant.
 
 **Verdict:** **Use for the Phase 1 spike.** It is the cheapest way to generate real evidence about navigation, rendering, sandboxing, Site Isolation, extensions, media, and update operations. Do not treat it as the final product until the gates in section 8 pass.
@@ -81,13 +81,13 @@ In one sentence: **CEF is the experiment, not automatically the product; Rust is
 - Requires a Chromium checkout, build infrastructure, and deep Chromium expertise.
 - Implementing a browser shell, profiles, downloads, permissions, extensions, and updates is a large project before the first user-visible feature.
 - Extension support is not free; it requires the relevant Chrome layers and ongoing compatibility work.
-- Security updates become NOVA's responsibility at the source level.
+- Security updates become NORT's responsibility at the source level.
 
 **Verdict:** **Not now.** It is in the same cost class as a thin fork, with less leverage than starting from CEF. Revisit only if the CEF spike proves a hard limit and the project has a funded Chromium build/update capability.
 
 ### 3.3 Full Chromium fork
 
-**What it is:** NOVA owns a divergent Chromium codebase and ships a browser built from it.
+**What it is:** NORT owns a divergent Chromium codebase and ships a browser built from it.
 
 **Advantages**
 
@@ -129,21 +129,21 @@ In one sentence: **CEF is the experiment, not automatically the product; Rust is
 
 These are useful application platforms, but they are not a browser foundation:
 
-- **WebView2** embeds Microsoft Edge's engine. It is Windows-only, has limited process-model control, does not provide a full browser shell or Chrome extension parity, and couples NOVA to Microsoft's runtime and update cadence.
-- **Electron** bundles Chromium and Node.js for application development. It is heavy for a browser shell and does not provide the browser features NOVA needs.
+- **WebView2** embeds Microsoft Edge's engine. It is Windows-only, has limited process-model control, does not provide a full browser shell or Chrome extension parity, and couples NORT to Microsoft's runtime and update cadence.
+- **Electron** bundles Chromium and Node.js for application development. It is heavy for a browser shell and does not provide the browser features NORT needs.
 - **Tauri** uses the OS webview (WebView2 on Windows) for the UI. It is a good fit for many apps, but it adds a second web runtime to a product whose promise is responsiveness, and it does not solve the engine/browser problem.
 
 **Verdict:** **Rejected for the core browser.** A WebView2-based surface may be considered later for a non-core settings/help page only if measurements justify it. It should not host the tab strip or address bar in the alpha.
 
 ### 3.6 Rust-only engine or Servo
 
-Rewriting Blink/V8/Skia in Rust is not a realistic path to general web compatibility for this project. Servo is an important research project, but it is not a drop-in general-purpose browser engine for NOVA's compatibility target. Rust is valuable in the coordination layer; it is not a shortcut to an engine.
+Rewriting Blink/V8/Skia in Rust is not a realistic path to general web compatibility for this project. Servo is an important research project, but it is not a drop-in general-purpose browser engine for NORT's compatibility target. Rust is valuable in the coordination layer; it is not a shortcut to an engine.
 
 **Verdict:** **Rejected.**
 
 ## 4. Comparison summary
 
-Ratings are qualitative and relative to NOVA's constraints. They are not benchmark scores.
+Ratings are qualitative and relative to NORT's constraints. They are not benchmark scores.
 
 | Criterion | CEF | Content API / custom embedder | Full fork | Thin fork |
 |---|---|---|---|---|
@@ -160,7 +160,7 @@ Ratings are qualitative and relative to NOVA's constraints. They are not benchma
 | Long-term cost | Medium | High | Extreme | High |
 | Fit for an independent team now | **Best for a spike** | Poor | Unacceptable | Poor until funded |
 
-**Important:** CEF does not have a memory advantage by definition. All Chromium-based options inherit Chromium's process model and baseline. NOVA's differentiation must come from policy, restore scheduling, shell efficiency, and measurement discipline.
+**Important:** CEF does not have a memory advantage by definition. All Chromium-based options inherit Chromium's process model and baseline. NORT's differentiation must come from policy, restore scheduling, shell efficiency, and measurement discipline.
 
 ## 5. Proposed architecture
 
@@ -168,7 +168,7 @@ Ratings are qualitative and relative to NOVA's constraints. They are not benchma
 
 ```text
 ┌──────────────────────────────────────────────────────────────┐
-│ NOVA browser process                                         │
+│ NORT browser process                                         │
 │                                                              │
 │  ┌────────────────────────┐   ┌───────────────────────────┐  │
 │  │ Native shell           │   │ Rust coordination core    │  │
@@ -319,7 +319,7 @@ The project must define, before public alpha:
 - A signed-update and rollback procedure.
 - A private vulnerability-reporting channel.
 
-The two-week Chrome cadence [S1] means "we will update when convenient" is not a plan. If NOVA cannot staff the update path, it should not ship a Chromium-based browser to the public.
+The two-week Chrome cadence [S1] means "we will update when convenient" is not a plan. If NORT cannot staff the update path, it should not ship a Chromium-based browser to the public.
 
 ## 7. Build, CI, and release
 
@@ -364,7 +364,7 @@ The spike must produce a written `ENGINE-SPIKE.md` with raw measurements and a g
 | **G3 — Security** | Are sandbox and Site Isolation actually active? Are unsafe switches absent? | Process-model test, security review. | Stop. Do not ship or continue with a security regression. |
 | **G4 — Compatibility** | Do the site suite, media/codecs, DRM, and the chosen extension target work? | Compatibility matrix, extension test, media test. | Re-scope the product or evaluate a thin fork with funding. |
 | **G5 — Performance** | What are startup, tab-switch, memory, restore, and input-latency baselines versus Chrome/Edge on the same machine? | `BENCHMARKS.md` protocol, raw data. | Optimize the shell/policy or reconsider the engine; do not invent a win. |
-| **G6 — Update viability** | Can NOVA track CEF/Chromium security releases and ship a patched build? | Update runbook, dry-run, source-build estimate. | Do not ship publicly; a browser without a security-update path is not viable. |
+| **G6 — Update viability** | Can NORT track CEF/Chromium security releases and ship a patched build? | Update runbook, dry-run, source-build estimate. | Do not ship publicly; a browser without a security-update path is not viable. |
 | **G7 — Product decision** | Does CEF meet the target with acceptable cost? | ADR-0002. | Move to a thin fork only with a funded plan, or re-scope. |
 
 ## 9. Consequences
@@ -382,7 +382,7 @@ The spike must produce a written `ENGINE-SPIKE.md` with raw measurements and a g
 - CEF may not satisfy extension parity, media/DRM requirements, or update responsiveness.
 - The project becomes a two-language system (C++ host + Rust core), with FFI and build complexity.
 - The native shell requires significant UI, accessibility, and IME work.
-- CEF inherits Chromium's memory baseline; NOVA may not be dramatically lighter than Chrome.
+- CEF inherits Chromium's memory baseline; NORT may not be dramatically lighter than Chrome.
 - A public Chromium-based browser still carries a permanent security-update burden.
 
 ### Risks and mitigations
@@ -420,7 +420,7 @@ Without those, "more control" is not a sufficient reason to fork.
 4. Is a Rust static library with C ABI sufficient, or is a separate process needed for crash containment?
 5. What is the measured CEF release lag after a Chromium security release?
 6. Can the project build CEF from source on its CI within a reasonable time and cost?
-7. How much of Chrome's profile/session behavior can NOVA reuse without inheriting unwanted services or telemetry?
+7. How much of Chrome's profile/session behavior can NORT reuse without inheriting unwanted services or telemetry?
 8. What is the minimum viable shell for the spike: one window, tabs, address bar, downloads, permissions, and a session journal?
 9. What performance baseline is required to justify continuing after the spike?
 10. What is the fallback if CEF cannot meet the extension or DRM requirement without a fork?

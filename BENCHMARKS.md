@@ -1,12 +1,12 @@
 # Benchmark Plan and Protocol
 
-**Status:** No benchmark results exist yet. Do not present targets, simulations, vendor claims, or one-off observations as measured NOVA results.
+**Status:** No benchmark results exist yet. Do not present targets, simulations, vendor claims, or one-off observations as measured NORT results.
 **Date:** 2026-11-17
 **Related:** [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md), [ARCHITECTURE.md](ARCHITECTURE.md), [MARKET_RESEARCH.md](MARKET_RESEARCH.md).
 
 ## 1. Purpose
 
-NOVA's promise is that a modest Windows PC **feels faster while browsing**. That claim can only be supported by repeatable measurements of startup, input responsiveness, tab switching, restore, memory pressure, stability, and energy.
+NORT's promise is that a modest Windows PC **feels faster while browsing**. That claim can only be supported by repeatable measurements of startup, input responsiveness, tab switching, restore, memory pressure, stability, and energy.
 
 This document defines:
 
@@ -27,7 +27,7 @@ It does not contain results. The first baseline is a Phase 1 deliverable.
 6. **Do not double-count shared memory.** Summing per-process working sets overstates unique memory.
 7. **Measure the cost of memory savings.** A discard that causes a reload storm is not a win.
 8. **Never disable sandboxing or Site Isolation to improve a result.** Such a result is invalid.
-9. **Label vendor claims as vendor claims.** Do not turn "up to 85%" into "NOVA saves 85%."
+9. **Label vendor claims as vendor claims.** Do not turn "up to 85%" into "NORT saves 85%."
 10. **Publish the method and raw data** for any public performance claim.
 11. **Report failures and crashes.** Hiding them invalidates the comparison.
 12. **Do not compare different site mixes, extensions, or account states as if they were equivalent.**
@@ -64,7 +64,7 @@ A virtual machine may be used for destructive memory-pressure tests, but publish
 
 ### 4.1 Startup
 
-**Cold start:** launch with no NOVA/Chrome/Edge browser process running, using a profile that has not been used since the last full exit. State whether the OS file cache was cleared; if not, call it "cold-ish" rather than "cold."
+**Cold start:** launch with no NORT/Chrome/Edge browser process running, using a profile that has not been used since the last full exit. State whether the OS file cache was cleared; if not, call it "cold-ish" rather than "cold."
 
 **Warm start:** full exit, then relaunch with the same profile and warm OS cache.
 
@@ -131,7 +131,7 @@ Sampling points:
 - During induced pressure.
 - After the active tab is used again.
 
-Report per-process values and the aggregate method. Never publish a single "NOVA uses X MB" number without its definition.
+Report per-process values and the aggregate method. Never publish a single "NORT uses X MB" number without its definition.
 
 ### 4.5 System pressure
 
@@ -270,7 +270,7 @@ Record tool versions and command lines. Do not treat Task Manager's "Memory" col
 
 ### 8.2 Results
 
-| Metric | Chrome | Edge | NOVA | Notes |
+| Metric | Chrome | Edge | NORT | Notes |
 |---|---:|---:|---:|---|
 | Cold start to address bar (median, IQR) | | | | |
 | Selected tab first paint | | | | |
@@ -310,7 +310,7 @@ Do **not**:
 - Compare Task Manager "Memory" across browsers without defining the metric.
 - Sum per-process working sets and call the result unique memory.
 - Use one run per browser.
-- Compare a fresh Chrome profile to a NOVA profile restored with 50 tabs.
+- Compare a fresh Chrome profile to a NORT profile restored with 50 tabs.
 - Compare different site lists, extensions, or account states.
 - Measure memory after closing tabs but before the engine settles.
 - Count a discarded tab as a memory win while ignoring its reload cost.
@@ -323,7 +323,7 @@ Do **not**:
 
 ## 11. Current status
 
-- No NOVA benchmark results exist.
+- No NORT benchmark results exist.
 - No CEF build has been run.
 - The audit machine cannot build Chromium and does not have Rust installed.
 - The first baseline will be produced in the Phase 1 engine spike on a supported machine.

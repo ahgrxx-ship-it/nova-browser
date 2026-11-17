@@ -1,14 +1,16 @@
-# NOVA Browser
+# NORT Browser
 
 **More speed. Less waste.**
 
-NOVA is a Windows-first browser project focused on making modest computers (4 GB, 8 GB, and 16 GB RAM) feel fast while browsing: quick startup, immediate interface response, fluid tab switching, intelligent memory management, progressive session restore, strong web compatibility, a clean premium interface, and credible security and privacy.
+Formerly NOVA Browser. The private repository retains the name `nova-browser`.
+
+NORT is a Windows-first browser project focused on making modest computers (4 GB, 8 GB, and 16 GB RAM) feel fast while browsing: quick startup, immediate interface response, fluid tab switching, intelligent memory management, progressive session restore, strong web compatibility, a clean premium interface, and credible security and privacy.
 
 > **Honest status:** this repository is an audited development foundation, not a usable browser. It does not embed Chromium, render web pages, provide a desktop GUI, or support extensions. No benchmark results exist yet. The current Rust scaffold contains policy types and tests only.
 
 ## What this repository is
 
-- A documented product and engineering foundation for NOVA.
+- A documented product and engineering foundation for NORT.
 - A pure Rust policy scaffold: tab state, suspension eligibility, resource-pressure policy, navigation/profile validation, configuration types.
 - A record of the engine decision: CEF for a timeboxed feasibility spike, Rust for coordination/policy, native shell for browser chrome, no full Chromium fork authorized.
 - A benchmark and security plan designed to prevent invented performance or safety claims.
@@ -55,6 +57,8 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the full decision, alternatives, and 
 | [USER_PAIN_POINTS.md](USER_PAIN_POINTS.md) | Pain-point register separating technical mechanisms from preferences. |
 | [SECURITY.md](SECURITY.md) | Threat model, non-negotiable controls, update obligations, and release checklist. |
 | [BENCHMARKS.md](BENCHMARKS.md) | Metric definitions, workloads, protocol, reporting template, and anti-patterns. |
+| [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) | Validation and current work. |
+| [CEF-SPIKE-PLAN.md](CEF-SPIKE-PLAN.md) | Windows prototype scope, dependencies, and acceptance criteria. |
 | [AI_HANDOFF.md](AI_HANDOFF.md) | Mission handoff, current state, guardrails, and recommended next mission. |
 | [MISSION-001-REPORT.md](MISSION-001-REPORT.md) | Audit findings, claim verification, changed files, validation results, risks, and Mission 002 scope. |
 
@@ -114,16 +118,9 @@ cargo check
 
 These commands compile and test the Rust scaffold only. They do not validate a browser engine.
 
-### Current validation status (2026-11-17)
+### Current validation status
 
-- `cargo fmt --check`: **not run** — Rust is not installed on the audit machine.
-- `cargo test`: **not run** — Rust is not installed.
-- `cargo check`: **not run** — Rust is not installed.
-- Benchmark results: **none**.
-- Engine build: **not attempted**; the audit machine cannot build Chromium.
-- Git repository: **not initialized**; the project has no version history yet.
-
-Do not treat documentation as evidence of implementation. The next mission must provision a supported toolchain with permission and run the checks.
+The Rust scaffold passes formatting, compilation checks, and all 21 unit tests on Windows x64 with Rust 1.100.0. See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) for CI status and [CEF-SPIKE-PLAN.md](CEF-SPIKE-PLAN.md) for the next experiment.
 
 ## Roadmap at a glance
 
@@ -150,7 +147,7 @@ See [ROADMAP.md](ROADMAP.md) for exit criteria and risks.
 
 ## Security
 
-NOVA is not safe for sensitive browsing. See [SECURITY.md](SECURITY.md) for the threat model, non-negotiable controls, update requirements, and release checklist.
+NORT is not safe for sensitive browsing. See [SECURITY.md](SECURITY.md) for the threat model, non-negotiable controls, update requirements, and release checklist.
 
 ## License
 

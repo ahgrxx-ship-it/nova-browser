@@ -1,18 +1,18 @@
 # Security Policy
 
-**Status:** Mission 001 baseline. NOVA is not yet a usable browser and does not currently implement a browser security boundary.
+**Status:** Mission 001 baseline. NORT is not yet a usable browser and does not currently implement a browser security boundary.
 **Date:** 2026-11-17
 **Related:** [ARCHITECTURE.md](ARCHITECTURE.md), [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md), [ROADMAP.md](ROADMAP.md).
 
 ## 1. Current status
 
-NOVA is an experimental scaffold. It has no engine, renderer, network stack, profile store, installer, or update channel. It must not be used for sensitive browsing, authentication, or confidential data.
+NORT is an experimental scaffold. It has no engine, renderer, network stack, profile store, installer, or update channel. It must not be used for sensitive browsing, authentication, or confidential data.
 
 The security requirements below are **release-blocking** for any future build that claims to be a browser. They are written now so that engine and UI decisions are evaluated against them rather than retrofitted later.
 
 ## 2. Threat model
 
-A browser is a security boundary between untrusted web content and the user's data, operating system, and other applications. NOVA's threat model includes:
+A browser is a security boundary between untrusted web content and the user's data, operating system, and other applications. NORT's threat model includes:
 
 | Threat | Examples | Primary controls |
 |---|---|---|
@@ -108,7 +108,7 @@ The extension target is a Phase 1 decision. Until it is approved:
 - Profiles live outside the installation directory and the source tree.
 - Profile files use OS user-bound permissions.
 - Cookies, tokens, and credentials use engine/OS protection where available.
-- NOVA does not duplicate secrets into its own logs or session journal.
+- NORT does not duplicate secrets into its own logs or session journal.
 - Uninstall asks whether to keep or delete profile data.
 
 ### 5.2 Secrets
@@ -132,7 +132,7 @@ The extension target is a Phase 1 decision. Until it is approved:
 - Nonessential calls are disabled by default.
 - A packet capture of a fresh install and a normal browsing session is reviewed before beta.
 - The UI explains what leaves the device and how to disable it.
-- No browsing history or page content is sent to a NOVA-operated service without explicit consent.
+- No browsing history or page content is sent to a NORT-operated service without explicit consent.
 
 See PRIV-001 through PRIV-005 in [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md).
 
@@ -142,7 +142,7 @@ See PRIV-001 through PRIV-005 in [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.
 
 Chrome moved to a two-week stable release cycle starting with Chrome 153 in September 2026; Extended Stable remains on an eight-week cadence. Chromium security fixes can land at any time. CEF releases track Chromium milestones but may lag.
 
-NOVA must maintain:
+NORT must maintain:
 
 - A pinned CEF/Chromium version and build manifest.
 - A process for monitoring Chromium and CEF security advisories.
@@ -177,7 +177,7 @@ A browser without a credible update path must not be distributed publicly.
 
 ## 9. Vulnerability reporting
 
-Before public alpha, NOVA must publish:
+Before public alpha, NORT must publish:
 
 - A private security-reporting contact or form.
 - A statement that exploit details should not be posted publicly.
@@ -231,7 +231,7 @@ Before beta, define:
 ## 12. Open security decisions
 
 1. CEF version and update model.
-2. Whether NOVA will maintain a source-build/emergency-patch capability.
+2. Whether NORT will maintain a source-build/emergency-patch capability.
 3. Extension compatibility target and install policy.
 4. DRM/codec licensing and component-update model.
 5. Signing-key storage and release access control.

@@ -2,9 +2,9 @@
 
 **Updated:** 2026-11-17
 **Repository:** `nova-browser/`
-**Current mission status:** Mission 001 (audit, research, architecture, safe foundation) complete except for Rust/toolchain validation, which is blocked.
+**Current mission status:** The Mission 001 foundation is under Git and passed the Mission 002 local Rust checks. See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md).
 **Mission 001 report:** [MISSION-001-REPORT.md](MISSION-001-REPORT.md)
-**Next mission:** Phase 1 engine feasibility spike and build-environment provisioning.
+**Next mission:** Phase 1 engine feasibility spike and build-environment provisioning. Begin with [CEF-SPIKE-PLAN.md](CEF-SPIKE-PLAN.md).
 
 ## 1. Read this first
 
@@ -20,8 +20,8 @@
    - [MARKET_RESEARCH.md](MARKET_RESEARCH.md)
    - [USER_PAIN_POINTS.md](USER_PAIN_POINTS.md)
 4. Inspect the Rust source and tests.
-5. Check whether the repository is under Git. It was **not** initialized during Mission 001.
-6. If this is not the NOVA repository, STOP. Do not create NOVA inside an unrelated project.
+5. Check the active Git branch and working tree before making changes.
+6. If this is not the NORT repository, STOP. Do not create NORT inside an unrelated project.
 
 ## 2. Current state
 
@@ -32,7 +32,7 @@ A pure Rust policy scaffold with:
 - `TabActivity` and `TabState`, including a conservative `eligible_for_suspension` check.
 - A pure `ResourcePressure`/`BackgroundAction` policy.
 - `NavigationTarget` and `ProfileId` validation.
-- `NovaConfig` and `ResourceMode`.
+- `NortConfig` and `ResourceMode`.
 - A `BrowserEngine` trait placeholder.
 - `MemorySnapshot` metric container.
 - Placeholder `security` and `diagnostics` modules.
@@ -63,9 +63,9 @@ It does **not** contain:
 
 ### What is blocked
 
-- Rust is not installed on the audit machine. `cargo fmt --check`, `cargo test`, and `cargo check` could not run.
+- The local Rust baseline passed using an isolated toolchain. The CEF sample needs a supported Windows C++ build environment.
 - The audit machine has 8 GB RAM, about 25.3 GB free disk, Windows 11 Home, and no CMake, MSVC, Visual Studio Build Tools, or depot_tools. It cannot build Chromium.
-- The repository is not a Git repository.
+- The project lives in the private GitHub repository `ahgrxx-ship-it/nova-browser`.
 
 Do not install Rust, Visual Studio, CMake, or any other global tool without explicit permission.
 
@@ -88,13 +88,13 @@ Full rationale and alternatives: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 This is not the mission to build the full browser. It is the mission to answer:
 
-- Can NOVA embed CEF safely on Windows?
+- Can NORT embed CEF safely on Windows?
 - Do navigation, tabs, downloads, PDF, permissions, and profiles work?
 - Are sandboxing and Site Isolation actually active?
 - Do the target sites and media/DRM work?
 - What is the real extension gap?
 - What are startup, memory, tab-switch, and restore baselines versus Chrome/Edge?
-- Can NOVA track CEF/Chromium security releases and ship a patched build?
+- Can NORT track CEF/Chromium security releases and ship a patched build?
 - What native shell + CEF composition problems appear (airspace, IME, accessibility, resize)?
 
 ## 5. Mission 002 tasks
@@ -105,7 +105,7 @@ This is not the mission to build the full browser. It is the mission to answer:
 - Prefer a dedicated Windows workstation or CI runner over modifying the audit machine.
 - Record the toolchain versions and install locations.
 - Run `cargo fmt --check`, `cargo test`, and `cargo check` on the existing scaffold and report the actual output.
-- Initialize Git only with explicit permission.
+- Keep changes on a reviewed branch in the existing Git repository.
 
 ### Task 1 — CEF sample
 
@@ -167,15 +167,15 @@ Follow [BENCHMARKS.md](BENCHMARKS.md). At minimum:
 - Crash/OOM observations.
 - Chrome and Edge on the same machine and workload as references.
 
-Do not publish a "NOVA wins" claim from the spike. The output is a baseline and a list of gaps.
+Do not publish a "NORT wins" claim from the spike. The output is a baseline and a list of gaps.
 
 ### Task 6 — Update viability
 
 - Identify the CEF version's Chromium base and release date.
 - Measure or estimate the lag after a Chromium security release.
-- Determine whether NOVA can build CEF from source on its CI.
+- Determine whether NORT can build CEF from source on its CI.
 - Draft an update runbook: monitor, triage, rebuild, test, sign, ship, roll back.
-- If NOVA cannot maintain an update path, document that as a go/no-go failure.
+- If NORT cannot maintain an update path, document that as a go/no-go failure.
 
 ### Task 7 — Native shell composition
 
@@ -214,7 +214,7 @@ Mission 002 is complete only when:
 - Sandbox and Site Isolation are verified with evidence, not a flag check.
 - At least one extension target is tested and documented.
 - Media/codec/DRM status is documented.
-- Startup, memory, tab-switch, and restore baselines exist for NOVA and at least one reference browser.
+- Startup, memory, tab-switch, and restore baselines exist for NORT and at least one reference browser.
 - The CEF update path is assessed.
 - `ENGINE-SPIKE.md` and ADR-0002 are written.
 - No security mechanism was disabled to obtain a result.
@@ -245,7 +245,7 @@ Mission 002 is complete only when:
 4. Is a native shell acceptable if visual iteration is slower than a web UI?
 5. Is there access to a 16–32 GB Windows build workstation or CI runner?
 6. Is there permission to install Rust and the C++ toolchain?
-7. Should the repository be initialized under Git now?
+7. Which Windows environment should host the CEF validation?
 8. Who owns security triage and the update process?
 9. Is there a budget for code signing, CI, and a build machine?
 10. What evidence would justify moving from CEF to a thin Chromium fork?
@@ -254,8 +254,8 @@ Mission 002 is complete only when:
 
 Do **not** open a browser engine integration PR. First:
 
-1. Ask for permission to provision the toolchain and a build environment.
-2. Run the existing Rust checks.
+1. Select a supported Windows environment for the pinned CEF sample. Request permission if global installation is needed.
+2. Confirm the Rust checks on the branch used for the spike.
 3. Download and run the official CEF sample.
 4. Only then create the isolated spike.
 
