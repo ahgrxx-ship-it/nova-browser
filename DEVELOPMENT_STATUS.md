@@ -68,3 +68,19 @@ El cliente solicita el sandbox de red de Chromium desde CEF. Consultar
 [ENGINE-SPIKE.md](ENGINE-SPIKE.md) para la distinción entre configuración
 y evidencia en ejecución. Localmente pasaron formato, compilación y las
 21 pruebas Rust.
+
+### Resultado verificado
+
+La [PR #5](https://github.com/ahgrxx-ship-it/nova-browser/pull/5) queda
+abierta contra la rama del prototipo. La CI de Windows detectó primero
+el error 32 de uso compartido. El limpiador diferido espera la salida
+del proceso exacto y vuelve a verificar la identidad del perfil. Pasaron
+las pruebas de archivos y dos ciclos de HTTPS, cierre y reapertura, sin
+procesos ni perfiles residuales. Pasó también la CI de Rust.
+
+En Windows 11 x64, el artefacto aprobado mostró el servicio de red como
+`Network` y Windows confirmó un token AppContainer. Se mantuvieron el
+sandbox de renderizadores y Site Isolation. Pasaron HTTPS, Atrás,
+Adelante, Recargar y el cierre local. La comparación con el cliente
+oficial sigue abierta. La próxima tarea es reproducir el aislamiento
+en otro equipo Windows limpio y registrar si Chromium hace fallback.

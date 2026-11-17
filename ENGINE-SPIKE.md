@@ -97,3 +97,33 @@ listed `NetworkServiceSandbox` as enabled. Its actual network utility still
 reported `Not Sandboxed` and launched with sandbox type `none`. Chromium's
 network context manager checks platform support and policy and can fall back
 following a failed launch. The reason for the result here is unconfirmed.
+
+### Verified result
+
+[Windows CI](https://github.com/ahgrxx-ship-it/nova-browser/actions/runs/44099168056)
+passed the profile regression cases and two consecutive HTTPS startup/shutdown
+cycles on code commit `5f4b1c4`. Both cycles ended with zero NORT browser
+processes and zero residual profiles or diagnostics. [Rust CI](https://github.com/ahgrxx-ship-it/nova-browser/actions/runs/44099167903)
+also passed. The artifact digest matched the Windows job.
+
+On Windows 11 x64 build 26200, the same NORT package showed the live
+Network Service as `Network` in `chrome://sandbox/`. The process command
+line reported `--service-sandbox-type=network` and Windows
+`TokenIsAppContainer` returned true. The network row showed legacy
+Lockdown as None, while AppContainer isolation was present. Renderer tokens
+remained restricted at integrity RID 0. The cross-site fixture again
+showed the parent and iframe in separate site-locked processes (16 and 20).
+
+Example Domain loaded over HTTPS. Back restored that document, Forward
+restored the diagnostic page, and Reload sent new requests for both
+fixture frames. Local closure left no NORT or cleaner process and no
+profile in the test root. A startup with a regular file as the temporary
+location exited with code 1 and preserved the fixture.
+
+The official client comparison still showed an unsandboxed network
+service with the feature flag. This does not negate the NORT result with
+the packaged bootstrap and upstream ACL applied. The exact cause of the
+difference and results on other hosts are unverified. Before broader
+testing, reproduce the launch on a second clean Windows host with the
+same package ACL, then capture launch diagnostics if the service falls
+back to sandbox type `none`.
