@@ -2,21 +2,23 @@
 
 Actualizado el 17 de noviembre de 2026.
 
-NORT conserva la base Rust 0.2.0 y el informe de OpenCode. La PR #3 entró en
-`main` con el commit de fusión `2e5df2d` después de pasar CI. La PR #1 ya
-estaba incluida en su historial. El repositorio privado conserva el nombre
-`nova-browser`.
+La [PR #3](https://github.com/ahgrxx-ship-it/nova-browser/pull/3) pasó CI y se
+integró en `main` mediante `2e5df2d`. Sus commits ya contenían la PR #1.
+Se conservan la base Rust 0.2.0, el informe de OpenCode y el nombre del
+repositorio privado `nova-browser`.
 
-La Misión 003 añade un prototipo aislado en `spikes/cef-shell/`. Define una
-ventana Win32, una barra de direcciones, un visor CEF y controles de historial
-y recarga. El adaptador invoca la validación Rust. Usa CEF 156.0.30 para Windows
-x64 y el bootstrap oficial para conservar el sandbox.
+La [PR #4](https://github.com/ahgrxx-ship-it/nova-browser/pull/4) contiene
+un prototipo aislado en `spikes/cef-shell/`. El cliente NORT construido en
+GitHub Actions abrió Example Domain en Windows 11 x64. También pasó la
+navegación desde la barra y las pruebas de Atrás, Adelante y Recargar.
+Pasaron formato, compilación y las 21 pruebas unitarias Rust.
 
-El cliente oficial se abrió en Windows y mostró restricciones de sandbox de
-renderizador. La compilación y la ejecución del cliente NORT se verifican
-por separado. La CI Windows puede producir el paquete sin instalar herramientas
-globales en el equipo local. Ver [ENGINE-SPIKE.md](ENGINE-SPIKE.md) para
-resultados, pruebas pendientes y reproducción.
+El sandbox de renderizadores y la separación efectiva del iframe entre
+sitios quedaron comprobados. El diagnóstico mostró el servicio de red
+como `Not Sandboxed` y el cierre dejó el directorio del perfil temporal
+aunque todos los procesos terminaron. Ver [ENGINE-SPIKE.md](ENGINE-SPIKE.md)
+para la evidencia y las instrucciones de reproducción.
 
-La persistencia, las mediciones de rendimiento, el instalador y el análisis de
-disponibilidad de la marca siguen pendientes.
+Antes de ampliar la compatibilidad, investigar la limpieza del perfil
+temporal y evaluar la política del sandbox del servicio de red. Después,
+continuar con las mediciones y las puertas de seguridad de ADR-0001.

@@ -26,8 +26,28 @@ See [build and test instructions](spikes/cef-shell/README.md). The prototype
 uses the upstream sandbox bootstrap and rejects startup without sandbox data.
 The native shell sends commands to the CEF adapter. The adapter uses the
 existing Rust input policy and handles URL interpretation and engine callbacks.
-Site Isolation is requested programmatically. Build results and any runtime
-evidence for the NORT binary must be checked independently of the sample.
+Site Isolation is requested programmatically.
+
+### Windows validation
+
+The [Windows job](https://github.com/ahgrxx-ship-it/nova-browser/actions/runs/44040235538/job/133892749516)
+compiled and packaged commit `88a05fe`. The downloaded ZIP matched the
+SHA-256 printed in the job. The following tests ran on the extracted NORT
+artifact in Windows 11 x64 build 26200:
+
+| Check | Observed result |
+| --- | --- |
+| Startup and HTTPS | The native window opened and rendered Example Domain from `https://example.com/`. |
+| Toolbar | Enter from the address bar loaded the local fixture. Back restored Example Domain, Forward restored the fixture, and Reload sent new requests for the parent and iframe. |
+| Renderer sandbox | `chrome://sandbox/` recorded Lockdown with Untrusted integrity for the renderers. Windows token queries also returned restricted tokens with integrity RID 0. |
+| Site Isolation | A page served at `127.0.0.1` embedded a frame served at `localhost` on the same loopback server. After navigating to `chrome://process-internals/#web-contents`, the back-forward cached tree showed the parent and its OOPIF in distinct renderer process IDs (6 and 15) locked to their respective sites. |
+| Shutdown | Closing the window ended every NORT process. The temporary profile directory remained, so cleanup is pending. |
+| Rust | Formatting, compilation and all 21 foundation unit tests passed. The Rust static library also built for the Windows MSVC ABI. |
+
+The network service reports Not Sandboxed in both the upstream sample and
+NORT. Treat the build as an experiment for test pages. Investigate network
+service isolation, profile cleanup, and a reproducible security/update
+baseline before moving beyond the spike.
 
 - [CEF build catalog](https://cef-builds.spotifycdn.com/index.html)
 - [CEF branches and compatibility](https://github.com/chromiumembedded/cef/blob/6028375/docs/branches_and_building.md)
