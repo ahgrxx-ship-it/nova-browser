@@ -23,6 +23,6 @@ jobs:
       - name: Format
         run: cargo fmt --check
       - name: Check
-        run: cargo check
+        run: cargo check --locked
       - name: Test
-        run: cargo test
+        run: cargo test --locked
