@@ -7,11 +7,7 @@ pub struct MemorySnapshot {
 }
 
 impl MemorySnapshot {
-    pub fn new(
-        working_set_bytes: u64,
-        private_bytes: u64,
-        gpu_memory_bytes: Option<u64>,
-    ) -> Self {
+    pub fn new(working_set_bytes: u64, private_bytes: u64, gpu_memory_bytes: Option<u64>) -> Self {
         Self {
             working_set_bytes,
             private_bytes,
