@@ -14,10 +14,7 @@ pub enum BackgroundAction {
     ConsiderSuspension,
 }
 
-pub fn action_for_background_tab(
-    pressure: ResourcePressure,
-    tab: &TabState,
-) -> BackgroundAction {
+pub fn action_for_background_tab(pressure: ResourcePressure, tab: &TabState) -> BackgroundAction {
     if pressure != ResourcePressure::Normal && tab.eligible_for_suspension() {
         BackgroundAction::ConsiderSuspension
     } else {

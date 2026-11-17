@@ -38,9 +38,9 @@ Confidence refers to the strength of the evidence reviewed, **not** to how many 
 **Type:** Mixed.
 **Mechanism:** Chromium uses multiple processes for web content, GPU, network/utility work, and the browser itself [S12]. Each loaded tab can add renderer memory and background work. The effect is real; its severity depends on the sites, extensions, process count, and available memory.
 **Evidence:** Chromium's multi-process model and Site Isolation [S12]; Chrome Memory Saver and Edge Sleeping Tabs exist specifically to reduce this load [S2][S4]; Firefox unloads tabs under critical memory pressure [S10].
-**What is not established:** how many users experience unacceptable sluggishness, at what tab count, on which hardware, and how much of the problem is NOVA's addressable scope.
+**What is not established:** how many users experience unacceptable sluggishness, at what tab count, on which hardware, and how much of the problem is NORT's addressable scope.
 **Validation:** instrumented workload on 8 GB and 16 GB Windows machines; 5, 10, 20, and 50 tabs; measure active-tab input latency, tab-switch time, memory pressure, and reload frequency.
-**Product implication:** NOVA should not promise "less memory" in general. It should promise a specific, measured behavior under specific pressure, with protected work.
+**Product implication:** NORT should not promise "less memory" in general. It should promise a specific, measured behavior under specific pressure, with protected work.
 
 ### PAIN-002 — Background tabs consume resources
 
@@ -55,7 +55,7 @@ Confidence refers to the strength of the evidence reviewed, **not** to how many 
 
 **Type:** Technical.
 **Mechanism:** Restoring many pages recreates renderers, network requests, and JavaScript work. If all tabs restore at once, startup can compete with the tab the user actually wants.
-**Evidence:** Browser session restore is a standard feature; Chrome and Firefox document tab restoration behavior [S2][S10]. No controlled NOVA measurement exists.
+**Evidence:** Browser session restore is a standard feature; Chrome and Firefox document tab restoration behavior [S2][S10]. No controlled NORT measurement exists.
 **What is not established:** how much of perceived startup delay is engine initialization versus session restore versus extensions.
 **Validation:** restore 10, 25, and 50 tabs; measure time to first interactive tab, time to all visible tabs, peak memory, and input latency during restore.
 **Product implication:** restore the selected tab first, then visible/recent tabs, and keep the rest as placeholders. Never delete a session because one tab fails.
@@ -102,14 +102,14 @@ Confidence refers to the strength of the evidence reviewed, **not** to how many 
 **Mechanism:** "Memory" can mean working set, private bytes, commit, shared memory, or GPU memory. Summing per-process working sets can double-count shared pages. A single total can look precise while being misleading.
 **Evidence:** Chromium's process model [S12]; Chrome exposes per-tab memory usage [S2]; Firefox's engineers discuss commit space and physical memory separately [S10].
 **What is not established:** which presentation users understand best.
-**Validation:** compare NOVA's displayed numbers with OS/ETW measurements; run comprehension tests with users.
-**Product implication:** define every metric, separate CPU/GPU/shared memory, and explain what "NOVA memory" includes. Prefer a simple summary with drill-down over a fake-precise total.
+**Validation:** compare NORT's displayed numbers with OS/ETW measurements; run comprehension tests with users.
+**Product implication:** define every metric, separate CPU/GPU/shared memory, and explain what "NORT memory" includes. Prefer a simple summary with drill-down over a fake-precise total.
 
 ### PAIN-009 — Cold startup feels slow
 
 **Type:** Mixed.
 **Mechanism:** Engine initialization, GPU process startup, profile loading, extension startup, and session restore all contribute. The relative contribution varies by browser and configuration.
-**Evidence:** Browser vendors invest in startup and restore; Chrome and Firefox document session/tab behavior [S2][S10]. No NOVA measurement exists.
+**Evidence:** Browser vendors invest in startup and restore; Chrome and Firefox document session/tab behavior [S2][S10]. No NORT measurement exists.
 **What is not established:** the actual startup budget for a CEF-based shell on 4 GB, 8 GB, and 16 GB machines.
 **Validation:** cold and warm startup on a fixed machine; measure process start to address-bar readiness, first content paint, and session restore completion; record extensions and background load.
 **Product implication:** make the shell usable before the engine finishes restoring content. Do not block the address bar on background tabs.
@@ -119,7 +119,7 @@ Confidence refers to the strength of the evidence reviewed, **not** to how many 
 **Type:** Mixed.
 **Mechanism:** Rendering, JavaScript, video decode, background timers, and GPU work consume power. OS power policy and display brightness also matter.
 **Evidence:** Chrome Energy Saver, Edge efficiency features, Brave Energy Saver, and Safari's battery positioning all address this [S2][S4][S6][S9]. Vendor savings claims are not independent.
-**What is not established:** NOVA's energy profile on Windows laptops and whether tab policies produce a measurable battery improvement.
+**What is not established:** NORT's energy profile on Windows laptops and whether tab policies produce a measurable battery improvement.
 **Validation:** power-meter or ETW-based energy measurement on a fixed laptop; identical workload, brightness, network, and power plan; compare policies.
 **Product implication:** treat energy as a measured outcome, not a marketing slogan. Avoid aggressive background throttling that breaks audio, calls, or downloads.
 
@@ -139,7 +139,7 @@ Confidence refers to the strength of the evidence reviewed, **not** to how many 
 **Evidence:** Chrome shows per-tab memory and inactive-tab appearance [S2]; Firefox provides `about:unloads` for diagnostics [S10]. These are transparency features, but they are not universal.
 **What is not established:** how much explanation users want and whether too much detail increases confusion.
 **Validation:** usability test of a resource panel with three levels: summary, per-tab list, and policy explanation; measure comprehension and trust.
-**Product implication:** show *why* a tab was suspended, what was protected, and how to keep it active. Prefer "NOVA paused this tab because memory was low" over an opaque icon.
+**Product implication:** show *why* a tab was suspended, what was protected, and how to keep it active. Prefer "NORT paused this tab because memory was low" over an opaque icon.
 
 ## 4. Hypotheses that are not yet supported
 

@@ -1,4 +1,4 @@
-# NOVA Product Requirements
+# NORT Product Requirements
 
 **Status:** Mission 001 baseline. All requirements are **Proposed** unless explicitly marked otherwise. No product requirement is verified by the current scaffold.
 **Date:** 2026-11-17
@@ -23,7 +23,7 @@
 ### Evidence labels
 
 - **[DOC]** Supported by vendor/project documentation.
-- **[MEASURED]** Measured by NOVA with a documented method.
+- **[MEASURED]** Measured by NORT with a documented method.
 - **[HYPOTHESIS]** Plausible but not established; requires user or technical validation.
 - **[DECISION]** A product/architecture choice, not an empirical claim.
 
@@ -61,11 +61,11 @@
 
 ### PERF-001 — Active-tab priority (P0)
 
-**Requirement:** NOVA's own policies must never freeze, discard, throttle, or deprioritize the active tab, the tab being switched to, or the UI thread handling user input.
+**Requirement:** NORT's own policies must never freeze, discard, throttle, or deprioritize the active tab, the tab being switched to, or the UI thread handling user input.
 
 **Acceptance criteria:**
 
-- With 20 background tabs and induced memory pressure, no NOVA-initiated lifecycle action targets the active or restoring-selected tab.
+- With 20 background tabs and induced memory pressure, no NORT-initiated lifecycle action targets the active or restoring-selected tab.
 - Active-tab input-to-first-frame latency is no worse than the Phase 1 engine baseline by more than one 60 Hz frame (16.7 ms) at p95 on the reference machine.
 - A tab switch immediately marks the target tab as active before any background policy runs.
 - A test injects pressure during typing, scrolling, and tab switching and confirms no policy action against the foreground tab.
@@ -85,12 +85,12 @@
 - Provisional alpha gate: cold start to interactive address bar is no more than 15% slower than the faster of stable Chrome and Edge on the same machine and workload. A different target requires a documented ADR with evidence.
 - A startup trace identifies engine initialization, profile load, extension load, and session restore as separate phases.
 
-**Evidence:** [HYPOTHESIS] the 15% gate is a starting point, not a measured NOVA result.
+**Evidence:** [HYPOTHESIS] the 15% gate is a starting point, not a measured NORT result.
 **Depends on:** RESTORE-001, RESTORE-004, BENCH-001.
 
 ### PERF-003 — Memory metric integrity (P0)
 
-**Requirement:** Every memory number NOVA displays or publishes must name its metric and must not double-count shared memory.
+**Requirement:** Every memory number NORT displays or publishes must name its metric and must not double-count shared memory.
 
 **Acceptance criteria:**
 
@@ -120,7 +120,7 @@
 
 ### PERF-005 — Background-work containment (P1)
 
-**Requirement:** NOVA must be able to identify and report background tabs that consume significant CPU, and must not let nonessential background work starve the active tab.
+**Requirement:** NORT must be able to identify and report background tabs that consume significant CPU, and must not let nonessential background work starve the active tab.
 
 **Acceptance criteria:**
 
@@ -143,7 +143,7 @@
 - Energy Saver-like behavior never stops audio, calls, screen sharing, active downloads, or user-initiated work.
 - A regression in energy use is treated as a performance defect, not a cosmetic issue.
 
-**Evidence:** [DOC] Chrome/Edge/Brave/Safari energy features and claims; [HYPOTHESIS] NOVA's actual effect.
+**Evidence:** [DOC] Chrome/Edge/Brave/Safari energy features and claims; [HYPOTHESIS] NORT's actual effect.
 **Depends on:** FEATHER-003, FEATHER-007, BENCH-001.
 
 ## 3. Tab lifecycle
@@ -163,7 +163,7 @@
 - A closed tab cannot return to `Active` without an explicit restore action.
 - State changes emit an event for UI and diagnostics.
 
-**Evidence:** [DOC] Browser tab lifecycle concepts; [DECISION] NOVA's explicit model.
+**Evidence:** [DOC] Browser tab lifecycle concepts; [DECISION] NORT's explicit model.
 **Depends on:** TAB-002, TAB-008.
 
 ### TAB-002 — Protected activity (P0)
@@ -206,7 +206,7 @@
 - The active tab is never eligible.
 - A user can disable automatic suspension entirely.
 
-**Evidence:** [DOC] Firefox unloads only near critical memory; [DOC] Chrome exposes Memory Saver levels; [DECISION] NOVA's conservative default.
+**Evidence:** [DOC] Firefox unloads only near critical memory; [DOC] Chrome exposes Memory Saver levels; [DECISION] NORT's conservative default.
 **Depends on:** TAB-001, TAB-002, FEATHER-002, FEATHER-003.
 
 ### TAB-004 — Freeze before discard (P1)
@@ -221,7 +221,7 @@
 - A discard decision records the reason, the pressure state, and the estimated memory freed.
 - A test confirms a tab that can be frozen is not discarded on the first pressure event.
 
-**Evidence:** [DOC] Chrome discard behavior; [DOC] Firefox unload behavior; [DECISION] NOVA's safety ordering.
+**Evidence:** [DOC] Chrome discard behavior; [DOC] Firefox unload behavior; [DECISION] NORT's safety ordering.
 **Depends on:** TAB-002, FEATHER-003.
 
 ### TAB-005 — State restoration (P1)
@@ -250,7 +250,7 @@
 - Reloading the crashed tab does not duplicate it.
 - Repeated crashes are rate-limited and reported to diagnostics without uploading page content.
 
-**Evidence:** [DOC] Chromium multi-process architecture; [DECISION] NOVA requirement.
+**Evidence:** [DOC] Chromium multi-process architecture; [DECISION] NORT requirement.
 **Depends on:** TAB-008, REL-002.
 
 ### TAB-007 — User visibility and control (P1)
@@ -265,7 +265,7 @@
 - The user can manually suspend a tab.
 - A usability test confirms users can find and reverse suspension.
 
-**Evidence:** [DOC] Chrome inactive-tab appearance and exclusion list; [DOC] Firefox `about:unloads`; [HYPOTHESIS] NOVA UI design.
+**Evidence:** [DOC] Chrome inactive-tab appearance and exclusion list; [DOC] Firefox `about:unloads`; [HYPOTHESIS] NORT UI design.
 **Depends on:** TAB-001, UX-005.
 
 ### TAB-008 — Durable session journal (P0)
@@ -280,12 +280,12 @@
 - Simulated power loss/corruption recovers the last good session or reports a clear failure; it never silently deletes all tabs.
 - The journal contains no secrets, page contents, or form values.
 
-**Evidence:** [DECISION] NOVA reliability requirement.
+**Evidence:** [DECISION] NORT reliability requirement.
 **Depends on:** REL-001.
 
 ### TAB-009 — No silent data loss (P0)
 
-**Requirement:** NOVA must not discard a tab when doing so could destroy unsaved user input.
+**Requirement:** NORT must not discard a tab when doing so could destroy unsaved user input.
 
 **Acceptance criteria:**
 
@@ -310,7 +310,7 @@
 - A 50-tab session does not create an uncontrolled process/memory spike.
 - The priority order is logged for diagnostics.
 
-**Evidence:** [HYPOTHESIS] user expectation; [DECISION] NOVA restore policy.
+**Evidence:** [HYPOTHESIS] user expectation; [DECISION] NORT restore policy.
 **Depends on:** RESTORE-001, RESTORE-004.
 
 ## 4. Feather Engine
@@ -336,7 +336,7 @@
 - No policy action is based on a single sample.
 - The model exposes its current state and reasons to diagnostics.
 
-**Evidence:** [DOC] Firefox uses OS memory notification and commit space; [DOC] Windows QoS; [DECISION] NOVA design.
+**Evidence:** [DOC] Firefox uses OS memory notification and commit space; [DOC] Windows QoS; [DECISION] NORT design.
 **Depends on:** BENCH-002.
 
 ### FEATHER-002 — Hysteresis and debounce (P1)
@@ -350,7 +350,7 @@
 - A test feeds a noisy pressure trace and confirms no action flapping.
 - Reload/freeze counts are recorded and visible in diagnostics.
 
-**Evidence:** [HYPOTHESIS] control-system design; [DECISION] NOVA requirement.
+**Evidence:** [HYPOTHESIS] control-system design; [DECISION] NORT requirement.
 **Depends on:** FEATHER-001.
 
 ### FEATHER-003 — Conservative escalation (P0)
@@ -365,7 +365,7 @@
 - A sustained-pressure test confirms escalation and de-escalation.
 - The policy never kills a renderer process directly.
 
-**Evidence:** [DOC] Firefox only unloads near critical memory; [DOC] Chrome deactivation levels; [DECISION] NOVA conservative default.
+**Evidence:** [DOC] Firefox only unloads near critical memory; [DOC] Chrome deactivation levels; [DECISION] NORT conservative default.
 **Depends on:** FEATHER-001, FEATHER-002, TAB-003, TAB-004.
 
 ### FEATHER-004 — LRU and protection ordering (P1)
@@ -380,7 +380,7 @@
 - The ordering is deterministic and testable.
 - The user can pin or protect a tab/site.
 
-**Evidence:** [DOC] Firefox uses LRU and weights protected tabs; [DECISION] NOVA adaptation.
+**Evidence:** [DOC] Firefox uses LRU and weights protected tabs; [DECISION] NORT adaptation.
 **Depends on:** TAB-002, FEATHER-003.
 
 ### FEATHER-005 — Outcome metrics (P0)
@@ -404,7 +404,7 @@
 - A policy that reduces memory but increases crashes or reload storms fails the gate.
 - No metric is uploaded without explicit consent.
 
-**Evidence:** [DOC] Firefox's survivorship-bias lesson; [DECISION] NOVA evaluation policy.
+**Evidence:** [DOC] Firefox's survivorship-bias lesson; [DECISION] NORT evaluation policy.
 **Depends on:** BENCH-001, BENCH-002, PRIV-002.
 
 ### FEATHER-006 — User modes (P2)
@@ -421,12 +421,12 @@
 - The default is `Balanced`.
 - No hidden "extreme" mode that violates TAB-002.
 
-**Evidence:** [DOC] Chrome Memory Saver levels; [DOC] Opera GX resource limits; [HYPOTHESIS] NOVA mode design.
+**Evidence:** [DOC] Chrome Memory Saver levels; [DOC] Opera GX resource limits; [HYPOTHESIS] NORT mode design.
 **Depends on:** FEATHER-003, UX-005.
 
 ### FEATHER-007 — No direct process termination (P0)
 
-**Requirement:** NOVA must use supported engine lifecycle APIs, not OS process termination, to manage tabs.
+**Requirement:** NORT must use supported engine lifecycle APIs, not OS process termination, to manage tabs.
 
 **Acceptance criteria:**
 
@@ -440,7 +440,7 @@
 
 ### FEATHER-008 — Foreground application awareness (P2)
 
-**Requirement:** Optionally reduce NOVA-owned background work when a demanding foreground application is active, without interfering with user-critical browser activity.
+**Requirement:** Optionally reduce NORT-owned background work when a demanding foreground application is active, without interfering with user-critical browser activity.
 
 **Acceptance criteria:**
 
@@ -465,7 +465,7 @@
 - The restore scheduler yields to user input.
 - The priority decision is logged.
 
-**Evidence:** [DECISION] NOVA requirement; [HYPOTHESIS] user expectation.
+**Evidence:** [DECISION] NORT requirement; [HYPOTHESIS] user expectation.
 **Depends on:** TAB-010, RESTORE-004.
 
 ### RESTORE-002 — Placeholder tabs (P1)
@@ -479,7 +479,7 @@
 - A failed restore shows an error state with retry.
 - Placeholder state survives a UI restart.
 
-**Evidence:** [HYPOTHESIS] UX design; [DECISION] NOVA requirement.
+**Evidence:** [HYPOTHESIS] UX design; [DECISION] NORT requirement.
 **Depends on:** TAB-008, UX-007.
 
 ### RESTORE-003 — Versioned snapshot (P0)
@@ -493,7 +493,7 @@
 - Unknown newer versions are not silently overwritten; the user is warned.
 - Corrupt snapshots fall back to the last good copy.
 
-**Evidence:** [DECISION] NOVA reliability requirement.
+**Evidence:** [DECISION] NORT reliability requirement.
 **Depends on:** TAB-008.
 
 ### RESTORE-004 — Restore budget (P1)
@@ -508,7 +508,7 @@
 - A 50-tab restore does not exceed the documented peak-memory envelope.
 - The budget and its decisions are visible in diagnostics.
 
-**Evidence:** [HYPOTHESIS] scheduling design; [DECISION] NOVA requirement.
+**Evidence:** [HYPOTHESIS] scheduling design; [DECISION] NORT requirement.
 **Depends on:** FEATHER-001, RESTORE-001.
 
 ### RESTORE-005 — Failure handling (P0)
@@ -522,7 +522,7 @@
 - Retry is available.
 - The snapshot is not overwritten with a partial session until the user acts or a documented recovery policy applies.
 
-**Evidence:** [DECISION] NOVA reliability requirement.
+**Evidence:** [DECISION] NORT reliability requirement.
 **Depends on:** TAB-008, RESTORE-003.
 
 ### RESTORE-006 — Restore measurement (P1)
@@ -544,7 +544,7 @@
 - Results include hardware, versions, site list, and network conditions.
 - No restore claim is made without this data.
 
-**Evidence:** [DECISION] NOVA benchmark requirement.
+**Evidence:** [DECISION] NORT benchmark requirement.
 **Depends on:** BENCH-001, BENCH-002.
 
 ### RESTORE-007 — User control (P2)
@@ -560,7 +560,7 @@
 - The default is progressive restore.
 - The behavior is covered by tests.
 
-**Evidence:** [HYPOTHESIS] user preference; [DECISION] NOVA default.
+**Evidence:** [HYPOTHESIS] user preference; [DECISION] NORT default.
 **Depends on:** RESTORE-001, UX-001.
 
 ## 6. Instant experience and UI
@@ -627,7 +627,7 @@
 
 ### UX-005 — Resource transparency (P1)
 
-**Requirement:** Users can understand what NOVA is doing with resources without reading a technical manual.
+**Requirement:** Users can understand what NORT is doing with resources without reading a technical manual.
 
 **Acceptance criteria:**
 
@@ -637,7 +637,7 @@
 - The UI links to a plain-language explanation of memory metrics.
 - A comprehension test confirms users can answer: "Why did this tab reload?" and "What is using memory?"
 
-**Evidence:** [DOC] Chrome per-tab memory and inactive-tab appearance; [DOC] Firefox `about:unloads`; [HYPOTHESIS] NOVA UI.
+**Evidence:** [DOC] Chrome per-tab memory and inactive-tab appearance; [DOC] Firefox `about:unloads`; [HYPOTHESIS] NORT UI.
 **Depends on:** PERF-003, TAB-007, FEATHER-005.
 
 ### UX-006 — Privacy clarity (P1)
@@ -673,7 +673,7 @@
 
 ### COMP-001 — Engine behavior fidelity (P0)
 
-**Requirement:** NOVA must not fake, remove, or selectively alter web-platform behavior to improve a benchmark.
+**Requirement:** NORT must not fake, remove, or selectively alter web-platform behavior to improve a benchmark.
 
 **Acceptance criteria:**
 
@@ -709,11 +709,11 @@
 
 - The suite has a documented pass/fail rubric.
 - It runs with a clean profile and a realistic profile.
-- Failures are triaged as engine, network, protection, or NOVA-shell issues.
+- Failures are triaged as engine, network, protection, or NORT-shell issues.
 - A release gate requires no unexplained P0 regressions.
 - The suite is updated at least every release cycle.
 
-**Evidence:** [HYPOTHESIS] required coverage; [DECISION] NOVA quality gate.
+**Evidence:** [HYPOTHESIS] required coverage; [DECISION] NORT quality gate.
 **Depends on:** COMP-001.
 
 ### COMP-003 — Protection compatibility (P1)
@@ -728,12 +728,12 @@
 - Broken login, playback, checkout, and form flows are treated as release blockers for the aggressive mode.
 - The UI explains when protection may have caused a breakage.
 
-**Evidence:** [DOC] Brave Shields; [HYPOTHESIS] NOVA protection design.
+**Evidence:** [DOC] Brave Shields; [HYPOTHESIS] NORT protection design.
 **Depends on:** COMP-002, PRIV-004.
 
 ### COMP-004 — Extension target (P0 decision gate)
 
-**Requirement:** NOVA must choose and document an extension compatibility target before making any extension promise.
+**Requirement:** NORT must choose and document an extension compatibility target before making any extension promise.
 
 **Targets:**
 
@@ -787,7 +787,7 @@
 
 ### PRIV-001 — Data inventory (P0)
 
-**Requirement:** Document what NOVA stores, where, for how long, and whether it leaves the device.
+**Requirement:** Document what NORT stores, where, for how long, and whether it leaves the device.
 
 **Acceptance criteria:**
 
@@ -801,7 +801,7 @@
 
 ### PRIV-002 — No undisclosed telemetry (P0)
 
-**Requirement:** NOVA does not send telemetry, analytics, or usage data without clear disclosure and explicit opt-in.
+**Requirement:** NORT does not send telemetry, analytics, or usage data without clear disclosure and explicit opt-in.
 
 **Acceptance criteria:**
 
@@ -811,7 +811,7 @@
 - Crash reports are opt-in and scrubbed.
 - Engine/vendor services that make network calls are enumerated and disabled where nonessential.
 
-**Evidence:** [DOC] Browser telemetry/privacy concerns; [DECISION] NOVA principle.
+**Evidence:** [DOC] Browser telemetry/privacy concerns; [DECISION] NORT principle.
 **Depends on:** PRIV-001, PRIV-004, PRIV-005.
 
 ### PRIV-003 — User controls (P1)
@@ -838,7 +838,7 @@
 - Nonessential calls are disabled by default.
 - Required calls are explained in the UI.
 - A packet capture verifies the list for a fresh install and a normal browsing session.
-- No page content or browsing history is sent to a NOVA-operated service without consent.
+- No page content or browsing history is sent to a NORT-operated service without consent.
 
 **Evidence:** [DECISION] privacy/security requirement; [DOC] Chromium-based engines can contact vendor services.
 **Depends on:** ARCHITECTURE engine decision.
@@ -867,7 +867,7 @@
 
 - The engine runs with sandboxing enabled on Windows.
 - Site Isolation is enabled and verified with a process-model test.
-- No NOVA flag or setting disables either mechanism.
+- No NORT flag or setting disables either mechanism.
 - A security review confirms the browser process does not expose unsafe IPC.
 - Renderer, GPU, network, and utility processes run at the appropriate privilege level.
 
@@ -887,7 +887,7 @@
 - The two-week Chrome cadence is accounted for in staffing and CI.
 - Users receive signed updates with version notes.
 
-**Evidence:** [DOC] Chrome two-week release cycle; [DOC] Chromium build requirements; [DECISION] NOVA release requirement.
+**Evidence:** [DOC] Chrome two-week release cycle; [DOC] Chromium build requirements; [DECISION] NORT release requirement.
 **Depends on:** OPS-003, SEC-006.
 
 ### SEC-003 — Secrets and cryptography (P0)
@@ -1174,11 +1174,11 @@
 2. Is DRM-protected video (Netflix, Spotify, premium video) required for alpha?
 3. Which Windows versions and hardware configurations are the minimum supported target?
 4. Is a native shell acceptable if it slows visual iteration, or is a web UI required for design velocity?
-5. Should NOVA ship a built-in ad/tracker blocker, or rely on extensions?
+5. Should NORT ship a built-in ad/tracker blocker, or rely on extensions?
 6. What is the acceptable reload latency for a suspended tab on the reference machine?
 7. How much resource detail should be visible by default?
 8. Is a "gaming mode" a real user need or a feature looking for a problem?
-9. What is the update cadence and support window for NOVA itself?
+9. What is the update cadence and support window for NORT itself?
 10. What evidence would justify moving from CEF to a thin Chromium fork?
 
 These questions should be resolved by the Phase 1 spike, user research, and ADRs, not by assumption.

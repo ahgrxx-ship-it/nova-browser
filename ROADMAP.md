@@ -1,6 +1,6 @@
-# NOVA Roadmap
+# NORT Roadmap
 
-**Status:** Mission 001 baseline. No phase is complete merely because it is documented.
+**Status:** Mission 002 preparation. No phase is complete merely because it is documented.
 **Date:** 2026-11-17
 **Architecture decision:** [ARCHITECTURE.md](ARCHITECTURE.md) — CEF feasibility spike first; no full Chromium fork authorized.
 **Requirements:** [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md).
@@ -9,7 +9,7 @@
 
 | Phase | Name | Status |
 |---|---|---|
-| 0 | Foundation | **In progress.** Documentation and architecture decision updated; Rust validation blocked because the toolchain is not installed; repository is not under Git. |
+| 0 | Foundation | **In review.** Rust checks passed on Windows x64; review the CI result and remaining license file gap. |
 | 1 | Engine feasibility spike | Not started. |
 | 2 | Native shell and navigation | Not started. |
 | 3 | Tab lifecycle and session model | Not started. |
@@ -45,11 +45,11 @@ No calendar estimates are given. Duration depends on staffing, the engine decisi
 - The repository has a Git history and a documented contribution workflow.
 - No unused dependencies or dead scaffold code remain without a documented reason.
 
-**Current gap:** Rust is not installed on the audit machine, so the cargo checks could not run. The repository is not a Git repository. These must be closed before Phase 0 is marked complete.
+**Current gap:** Review the Rust baseline PR and resolve the license file gap. See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md).
 
 ## Phase 1 — Engine Feasibility Spike
 
-**Objective:** Generate evidence for the engine decision. Do not build the product yet.
+**Objective:** Generate evidence for the engine decision. Start with the one-tab milestone in [CEF-SPIKE-PLAN.md](CEF-SPIKE-PLAN.md), then evaluate the broader Phase 1 gates.
 
 **Work**
 
@@ -179,7 +179,7 @@ No calendar estimates are given. Duration depends on staffing, the engine decisi
 
 ## Phase 6 — Compatibility and Extension Gate
 
-**Objective:** Prove that NOVA is compatible enough for its chosen scope, and decide the extension target.
+**Objective:** Prove that NORT is compatible enough for its chosen scope, and decide the extension target.
 
 **Work**
 
@@ -188,7 +188,7 @@ No calendar estimates are given. Duration depends on staffing, the engine decisi
 - Test codecs and DRM.
 - Test protection off/standard/aggressive.
 - Test the chosen extension target and document gaps.
-- Triage failures as engine, network, protection, or NOVA-shell issues.
+- Triage failures as engine, network, protection, or NORT-shell issues.
 - Record the extension decision in an ADR.
 
 **Dependencies:** Phases 2–5; stable shell and engine integration.
