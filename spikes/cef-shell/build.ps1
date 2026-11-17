@@ -25,3 +25,4 @@ if (-not (Test-Path -LiteralPath (Join-Path $cefRoot 'cmake/FindCEF.cmake'))) {
 $build = Join-Path $BuildRoot 'build'
 cmake -S $PSScriptRoot -B $build -A x64 "-DCEF_ROOT=$cefRoot"
 cmake --build $build --config Release --parallel
+ctest --test-dir $build -C Release --output-on-failure

@@ -22,3 +22,49 @@ para la evidencia y las instrucciones de reproducción.
 Antes de ampliar la compatibilidad, investigar la limpieza del perfil
 temporal y evaluar la política del sandbox del servicio de red. Después,
 continuar con las mediciones y las puertas de seguridad de ADR-0001.
+
+## Auditoría ligera 003.5
+
+El cierre llega a `CefShutdown()` antes de intentar borrar el perfil. El
+código llama a `remove_all` una sola vez y descarta su error, también si
+falla la inicialización. El perfil residual todavía contenía `cef.log`
+y datos de CEF. La hipótesis principal es un archivo abierto al intentar
+borrar, por ejemplo el log alojado dentro del perfil. También es posible
+un problema de permisos. El fallo exacto queda por medir.
+
+Pasos mínimos para la Misión 004:
+
+1. Registrar el resultado de la limpieza y el código de error de Windows,
+   sin URLs ni rutas de usuario. Si el error apunta al log, separarlo del
+   perfil o cerrar su escritor antes del borrado. Reintentar de forma
+   acotada solo ante bloqueos transitorios. Si un recurso vive hasta la
+   salida del proceso, diferir ese caso hasta que el proceso haya terminado.
+2. Usar una raíz temporal exclusiva por usuario, con permisos restringidos,
+   y borrar solo el directorio único creado por esa ejecución. Validar la
+   identidad del directorio y su pertenencia a la raíz registrada. El
+   borrado debe rechazar puntos de reanálisis sin seguirlos y abortar si
+   cambia la identidad comprobada. Evitar barridos por prefijo o borrar un
+   directorio preexistente ante un fallo de creación.
+3. Aceptar el cambio cuando el cierre normal elimine solo el perfil propio,
+   un archivo bloqueado produzca un diagnóstico y un fallo controlado si
+   persiste, y dos sesiones simultáneas, un directorio vecino y un destino
+   externo de una junction queden intactos.
+4. El servicio de red figura como `Not Sandboxed` en NORT y en el cliente
+   oficial de la misma distribución. Esto apunta al comportamiento de la
+   distribución y del entorno, sin establecer su causa. El sandbox de
+   renderizadores y Site Isolation tienen evidencia independiente. Si se
+   ensaya una configuración compatible, verificar el estado del servicio
+   en `chrome://sandbox/` y que HTTPS funciona. Si sigue sin aislamiento,
+   registrar el resultado exacto y mantener el uso limitado a pruebas.
+
+## Misión 004
+
+El host usa un perfil creado de forma exclusiva y lo limpia mediante
+identificadores y handles de Windows. Los errores persistentes conservan
+el directorio y generan un diagnóstico por sesión. Windows CI comprueba
+la seguridad del borrado y dos ciclos de HTTPS, cierre y reapertura.
+
+El cliente solicita el sandbox de red de Chromium desde CEF. Consultar
+[ENGINE-SPIKE.md](ENGINE-SPIKE.md) para la distinción entre configuración
+y evidencia en ejecución. Localmente pasaron formato, compilación y las
+21 pruebas Rust.

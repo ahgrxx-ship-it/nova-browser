@@ -52,3 +52,33 @@ baseline before moving beyond the spike.
 - [CEF build catalog](https://cef-builds.spotifycdn.com/index.html)
 - [CEF branches and compatibility](https://github.com/chromiumembedded/cef/blob/6028375/docs/branches_and_building.md)
 - [Windows sandbox setup](https://chromiumembedded.github.io/cef/sandbox_setup)
+
+## Mission 004 changes
+
+The Windows host now creates its profile atomically under a retained temporary
+directory handle. Cleanup compares the original directory identity, opens
+entries relative to verified directory handles without following reparse
+points, and preflights the tree before deleting. Profiles with reparse
+points or unexpected hard links are retained. Only sharing and lock
+violations get three retries. A persistent failure leaves the root and emits
+the operation and Win32 error to a per-session diagnostic beside the profile,
+with debugger and stderr fallback. CEF file logging is disabled for the
+spike so its process-lifetime logger cannot hold a file inside the profile.
+The original Mission 003 cleanup error was not captured.
+
+In Chromium 156.0.8078.96, the network sandbox feature defaults to disabled
+and the implementation limits Windows support to Windows 10 build 19041 or
+later on supported architectures. The CEF client requests
+`NetworkServiceSandbox` using its browser-process command-line callback
+while retaining Site Isolation and external argument filtering. A switch
+does not establish isolation. Verify the utility process in
+`chrome://sandbox/`, public HTTPS navigation, and the renderer sandbox
+against the exact built artifact.
+
+The Windows job runs a profile regression test (junction, replaced directory,
+second session, and persistent sharing violation) and two browser cycles
+with HTTPS navigation, normal shutdown and no residual process or profile.
+Local Windows Rust formatting, compilation and all 21 foundation tests passed.
+
+- [Pinned Chromium network sandbox feature](https://github.com/chromium/chromium/blob/156.0.8078.96/sandbox/policy/features.cc)
+- [CEF command-line callback at the pinned revision](https://github.com/chromiumembedded/cef/blob/6028375/include/cef_app.h)
