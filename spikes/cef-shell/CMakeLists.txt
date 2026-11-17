@@ -32,7 +32,7 @@ add_custom_target(nort_policy
   VERBATIM)
 
 set(CEF_TARGET_OUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/package")
-add_library(nort-spike SHARED src/cef_host.cpp src/native_shell.cpp)
+add_library(nort-spike SHARED src/cef_host.cpp src/native_shell.cpp src/temporary_profile.cpp)
 SET_LIBRARY_TARGET_PROPERTIES(nort-spike)
 set_target_properties(nort-spike PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CEF_TARGET_OUT_DIR}")
@@ -40,7 +40,7 @@ target_compile_definitions(nort-spike PRIVATE NOMINMAX)
 add_dependencies(nort-spike nort_policy libcef_dll_wrapper)
 target_link_libraries(nort-spike PRIVATE
   libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS} "${policy_lib}"
-  userenv ntdll dbghelp synchronization)
+  userenv ntdll dbghelp synchronization ole32)
 
 COPY_SINGLE_FILE(nort-spike "${CEF_BINARY_DIR}/bootstrap.exe" "${CEF_TARGET_OUT_DIR}/nort-spike.exe")
 COPY_FILES(nort-spike "${CEF_BINARY_FILES}" "${CEF_BINARY_DIR}" "${CEF_TARGET_OUT_DIR}")
@@ -48,3 +48,18 @@ COPY_FILES(nort-spike "${CEF_RESOURCE_FILES}" "${CEF_RESOURCE_DIR}" "${CEF_TARGE
 COPY_SINGLE_FILE(nort-spike "${CEF_ROOT}/LICENSE.txt" "${CEF_TARGET_OUT_DIR}/CEF-LICENSE.txt")
 COPY_SINGLE_FILE(nort-spike "${CEF_ROOT}/CREDITS.html" "${CEF_TARGET_OUT_DIR}/CEF-CREDITS.html")
 SET_LPAC_ACLS(nort-spike)
+
+add_executable(nort-profile-cleaner src/profile_cleaner_main.cpp src/temporary_profile.cpp)
+target_compile_features(nort-profile-cleaner PRIVATE cxx_std_20)
+target_link_libraries(nort-profile-cleaner PRIVATE ntdll ole32)
+set_target_properties(nort-profile-cleaner PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CEF_TARGET_OUT_DIR}"
+  MSVC_RUNTIME_LIBRARY MultiThreaded)
+
+enable_testing()
+add_executable(temporary_profile_test tests/temporary_profile_test.cpp src/temporary_profile.cpp)
+target_compile_features(temporary_profile_test PRIVATE cxx_std_20)
+target_include_directories(temporary_profile_test PRIVATE src)
+target_link_libraries(temporary_profile_test PRIVATE ntdll ole32)
+add_test(NAME temporary_profile COMMAND temporary_profile_test)
+set_tests_properties(temporary_profile PROPERTIES TIMEOUT 15)

@@ -1,10 +1,10 @@
 #include "native_shell.h"
+#include "temporary_profile.h"
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cwctype>
-#include <filesystem>
 #include <string>
 
 #include "include/cef_app.h"
@@ -181,7 +181,12 @@ class PrototypeApp final : public CefApp, public CefBrowserProcessHandler {
 
   void OnBeforeCommandLineProcessing(const CefString& process_type,
                                      CefRefPtr<CefCommandLine> command_line) override {
-    if (process_type.empty()) command_line->AppendSwitch("site-per-process");
+    if (process_type.empty()) {
+      command_line->AppendSwitch("site-per-process");
+      auto features = command_line->GetSwitchValue("enable-features").ToString();
+      if (!features.empty()) features += ",";
+      command_line->AppendSwitchWithValue("enable-features", features + "NetworkServiceSandbox");
+    }
   }
 
   void OnContextInitialized() override {
@@ -205,26 +210,46 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int, void* sandb
   const int subprocess_result = CefExecuteProcess(args, nullptr, sandbox_info);
   if (subprocess_result >= 0) return subprocess_result;
 
-  std::error_code error;
-  const auto temp = std::filesystem::temp_directory_path(error);
-  if (error) return 1;
-  const auto profile = temp / (L"nort-cef-" + std::to_wstring(GetCurrentProcessId()) +
-                               L"-" + std::to_wstring(GetTickCount64()));
-  if (!std::filesystem::create_directory(profile, error)) return 1;
+  TemporaryProfile profile;
+  if (const DWORD error = profile.Create()) {
+    profile.Report("profile creation", error);
+    return 1;
+  }
+
+  const auto clean = [&profile] {
+    const DWORD error = profile.Clean();
+    if (!error) return;
+    if (error == ERROR_SHARING_VIOLATION || error == ERROR_LOCK_VIOLATION) {
+      if (const DWORD launch_error = profile.Defer()) {
+        profile.Report("profile cleaner startup", launch_error);
+      } else {
+        profile.Report("profile cleanup deferred", error, false);
+        return;
+      }
+    }
+    profile.Report("profile cleanup", error);
+  };
 
   CefSettings settings;
   settings.command_line_args_disabled = true;
-  CefString(&settings.root_cache_path) = profile.wstring();
-  CefString(&settings.log_file) = (profile / L"cef.log").wstring();
+  CefString(&settings.root_cache_path) = profile.Path().wstring();
+  // Chromium's file logger can outlive CefShutdown. Keep it out of the
+  // profile deletion path. NORT records startup and cleanup failures itself.
+  settings.log_severity = LOGSEVERITY_DISABLE;
   CefRefPtr<PrototypeApp> app = new PrototypeApp(instance);
   if (!CefInitialize(args, settings, app, sandbox_info)) {
-    std::filesystem::remove_all(profile, error);
-    return CefGetExitCode();
+    const int exit_code = CefGetExitCode();
+    app = nullptr;
+    if (exit_code) profile.Report("CEF initialization", static_cast<DWORD>(exit_code));
+    clean();
+    return exit_code;
   }
+
   CefRunMessageLoop();
   const bool started = app->Started();
   app = nullptr;
   CefShutdown();
-  std::filesystem::remove_all(profile, error);
+  if (!started) profile.Report("window startup", ERROR_GEN_FAILURE);
+  clean();
   return started ? 0 : 1;
 }
