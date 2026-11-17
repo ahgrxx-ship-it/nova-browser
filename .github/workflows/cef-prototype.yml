@@ -1,0 +1,35 @@
+name: Windows CEF prototype
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/cef-prototype.yml'
+      - 'spikes/cef-shell/**'
+      - 'src/**'
+      - 'Cargo.*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prototype:
+    runs-on: windows-2025
+    timeout-minutes: 14
+    steps:
+      - name: Check out prototype
+        uses: actions/checkout@v4
+      - name: Select Rust for the Windows ABI
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - name: Build against pinned CEF binaries
+        shell: pwsh
+        run: ./spikes/cef-shell/build.ps1 -BuildRoot "${{ runner.temp }}/nort-cef"
+      - name: Upload test package
+        uses: actions/upload-artifact@v4
+        with:
+          name: nort-cef-windows-x64
+          path: "${{ runner.temp }}/nort-cef/build/package"
+          if-no-files-found: error
+          retention-days: 3

@@ -1,0 +1,49 @@
+cmake_minimum_required(VERSION 3.21)
+set(CMAKE_CONFIGURATION_TYPES Release CACHE STRING "CEF configurations" FORCE)
+set(CMAKE_BUILD_TYPE Release CACHE STRING "CEF configuration" FORCE)
+project(nort_cef_spike LANGUAGES C CXX)
+
+if(NOT WIN32 OR NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+  message(FATAL_ERROR "Use a Windows x64 MSVC toolchain")
+endif()
+if(NOT IS_DIRECTORY "${CEF_ROOT}/cmake")
+  message(FATAL_ERROR "Set CEF_ROOT to the pinned Windows x64 binary distribution")
+endif()
+
+list(APPEND CMAKE_MODULE_PATH "${CEF_ROOT}/cmake")
+find_package(CEF REQUIRED)
+if(NOT USE_SANDBOX)
+  message(FATAL_ERROR "This target requires the CEF sandbox")
+endif()
+add_subdirectory("${CEF_LIBCEF_DLL_WRAPPER_PATH}" libcef_dll_wrapper)
+ADD_LOGICAL_TARGET("libcef_lib" "${CEF_LIB_DEBUG}" "${CEF_LIB_RELEASE}")
+
+find_program(CARGO_EXECUTABLE cargo REQUIRED)
+set(policy_manifest "${CMAKE_CURRENT_SOURCE_DIR}/policy/Cargo.toml")
+set(rust_target "${CMAKE_CURRENT_BINARY_DIR}/rust-target")
+set(policy_lib "${rust_target}/x86_64-pc-windows-msvc/release/nort_spike_policy.lib")
+add_custom_target(nort_policy
+  COMMAND "${CMAKE_COMMAND}" -E env "RUSTFLAGS=-C target-feature=+crt-static"
+    "${CARGO_EXECUTABLE}" build --locked --release
+    --target x86_64-pc-windows-msvc --manifest-path "${policy_manifest}"
+    --target-dir "${rust_target}"
+  BYPRODUCTS "${policy_lib}"
+  VERBATIM)
+
+set(CEF_TARGET_OUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/package")
+add_library(nort-spike SHARED src/cef_host.cpp src/native_shell.cpp)
+SET_LIBRARY_TARGET_PROPERTIES(nort-spike)
+set_target_properties(nort-spike PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CEF_TARGET_OUT_DIR}")
+target_compile_definitions(nort-spike PRIVATE NOMINMAX)
+add_dependencies(nort-spike nort_policy libcef_dll_wrapper)
+target_link_libraries(nort-spike PRIVATE
+  libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS} "${policy_lib}"
+  userenv ntdll dbghelp synchronization)
+
+COPY_SINGLE_FILE(nort-spike "${CEF_BINARY_DIR}/bootstrap.exe" "${CEF_TARGET_OUT_DIR}/nort-spike.exe")
+COPY_FILES(nort-spike "${CEF_BINARY_FILES}" "${CEF_BINARY_DIR}" "${CEF_TARGET_OUT_DIR}")
+COPY_FILES(nort-spike "${CEF_RESOURCE_FILES}" "${CEF_RESOURCE_DIR}" "${CEF_TARGET_OUT_DIR}")
+COPY_SINGLE_FILE(nort-spike "${CEF_ROOT}/LICENSE.txt" "${CEF_TARGET_OUT_DIR}/CEF-LICENSE.txt")
+COPY_SINGLE_FILE(nort-spike "${CEF_ROOT}/CREDITS.html" "${CEF_TARGET_OUT_DIR}/CEF-CREDITS.html")
+SET_LPAC_ACLS(nort-spike)

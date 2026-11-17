@@ -1,0 +1,53 @@
+# NORT CEF prototype
+
+This experiment has one browser view, a native Windows address bar and Back,
+Forward, Reload and Go controls. The Win32 shell calls the CEF adapter through
+`BrowserCommands`. The adapter calls the Rust navigation policy through a
+synchronous C ABI and leaves URL parsing and rendering to CEF.
+
+## Build and run on Windows x64
+
+Use PowerShell 7, CMake, Visual Studio 2022 with the C++ desktop workload and
+Windows SDK, and Rust with target `x86_64-pc-windows-msvc`. From the repository
+root, choose an output location outside the checkout and run:
+
+```powershell
+rustup target add x86_64-pc-windows-msvc
+./spikes/cef-shell/build.ps1 -BuildRoot "$env:TEMP/nort-cef-build"
+& "$env:TEMP/nort-cef-build/build/package/nort-spike.exe"
+```
+
+The build checks the CEF archive digest and uses the official bootstrap to load
+`nort-spike.dll` with sandbox information. The build fails if configured without
+the sandbox. The application refuses missing sandbox information, disables
+external Chromium switches, requests Site Isolation, and keeps the test
+profile outside the checkout. It packages the CEF notices alongside the DLLs.
+
+The private Windows CI job publishes the same package as a short-lived test
+artifact. After extracting the package into a dedicated folder, apply the
+upstream read/execute ACL only to that extracted directory before launching:
+
+```powershell
+icacls "$package" /grant '*S-1-15-2-2:(OI)(CI)(RX)'
+& "$package/nort-spike.exe"
+```
+
+Use test pages without accounts. The prototype blocks pop-ups, explicit
+downloads and main-frame schemes outside HTTP(S) and two diagnostic pages.
+It has no installer, updater, or product security review.
+
+## Manual validation
+
+1. Open the application and confirm Example Domain renders. Enter a second
+   HTTPS URL and confirm Back, Forward and Reload.
+2. Open `chrome://sandbox/` and confirm renderer restrictions. For Site
+   Isolation, open `chrome://process-internals/` and check the mode and
+   renderer identifiers for a controlled cross-site iframe. A switch alone is
+   insufficient evidence. The official `cefclient` can keep a diagnostic tab
+   open beside the fixture.
+3. Close the window and verify that its child processes exit. Record the
+   result, any failures, and the exact Windows and CEF versions in
+   [ENGINE-SPIKE.md](../../ENGINE-SPIKE.md).
+
+Upstream references include [binary builds](https://cef-builds.spotifycdn.com/index.html)
+and [Windows sandbox setup](https://chromiumembedded.github.io/cef/sandbox_setup).
