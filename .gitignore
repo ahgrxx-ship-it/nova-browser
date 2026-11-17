@@ -1,0 +1,45 @@
+# Rust build output
+/target/
+**/*.rs.bk
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+
+# Local profiles and runtime data
+.nova/
+profiles/
+user-data/
+
+# Secrets and local credentials
+.env
+.env.*
+.envrc
+*.pem
+*.key
+*.pfx
+*.p12
+*.kdbx
+credentials.json
+secrets.json
+.netrc
+
+# Backups, temporary files, and local build products
+backup/
+backups/
+*.bak
+*.backup
+*.old
+*.tmp
+*.swp
+*.dmp
+*.zip
+*.7z
+*.tar
+*.tar.gz
+/dist/
+/build/
+/out/
