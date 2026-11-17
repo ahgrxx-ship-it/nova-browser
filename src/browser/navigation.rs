@@ -3,12 +3,12 @@ pub struct NavigationTarget(String);
 
 impl NavigationTarget {
     pub fn parse(input: &str) -> Result<Self, &'static str> {
+        if input.chars().any(char::is_control) {
+            return Err("navigation target contains control characters");
+        }
         let value = input.trim();
         if value.is_empty() {
             return Err("navigation target cannot be empty");
-        }
-        if value.chars().any(char::is_control) {
-            return Err("navigation target contains control characters");
         }
         Ok(Self(value.to_owned()))
     }
