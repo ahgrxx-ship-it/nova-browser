@@ -216,6 +216,20 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int, void* sandb
     return 1;
   }
 
+  const auto clean = [&profile] {
+    const DWORD error = profile.Clean();
+    if (!error) return;
+    if (error == ERROR_SHARING_VIOLATION || error == ERROR_LOCK_VIOLATION) {
+      if (const DWORD launch_error = profile.Defer()) {
+        profile.Report("profile cleaner startup", launch_error);
+      } else {
+        profile.Report("profile cleanup deferred", error, false);
+        return;
+      }
+    }
+    profile.Report("profile cleanup", error);
+  };
+
   CefSettings settings;
   settings.command_line_args_disabled = true;
   CefString(&settings.root_cache_path) = profile.Path().wstring();
@@ -227,7 +241,7 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int, void* sandb
     const int exit_code = CefGetExitCode();
     app = nullptr;
     if (exit_code) profile.Report("CEF initialization", static_cast<DWORD>(exit_code));
-    if (const DWORD error = profile.Clean()) profile.Report("profile cleanup", error);
+    clean();
     return exit_code;
   }
 
@@ -236,6 +250,6 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int, void* sandb
   app = nullptr;
   CefShutdown();
   if (!started) profile.Report("window startup", ERROR_GEN_FAILURE);
-  if (const DWORD error = profile.Clean()) profile.Report("profile cleanup", error);
+  clean();
   return started ? 0 : 1;
 }

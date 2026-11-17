@@ -82,3 +82,18 @@ Local Windows Rust formatting, compilation and all 21 foundation tests passed.
 
 - [Pinned Chromium network sandbox feature](https://github.com/chromium/chromium/blob/156.0.8078.96/sandbox/policy/features.cc)
 - [CEF command-line callback at the pinned revision](https://github.com/chromiumembedded/cef/blob/6028375/include/cef_app.h)
+
+### First Windows run
+
+The [Windows CTest run](https://github.com/ahgrxx-ship-it/nova-browser/actions/runs/44097217127/job/134087415390)
+passed the filesystem cases. The first browser cycle reached HTTPS and
+exited but logged Win32 error 32 (sharing violation) even after all in-process
+retries. The cleaner now inherits only the parent directory, profile identity
+and exact browser-process handles. It waits for process exit before retrying,
+uses the same tree checks, and records a diagnostic if cleanup still fails.
+
+On Windows 11 x64, the official CEF client accepted the feature flag and
+listed `NetworkServiceSandbox` as enabled. Its actual network utility still
+reported `Not Sandboxed` and launched with sandbox type `none`. Chromium's
+network context manager checks platform support and policy and can fall back
+following a failed launch. The reason for the result here is unconfirmed.

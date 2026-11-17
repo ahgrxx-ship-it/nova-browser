@@ -4,6 +4,8 @@
 #include <winternl.h>
 
 #include <array>
+#include <cstdint>
+#include <cstddef>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -21,6 +23,10 @@ class Handle {
   Handle(Handle&& other) noexcept : value_(other.Release()) {}
   HANDLE Get() const { return value_; }
   HANDLE Release() { return std::exchange(value_, INVALID_HANDLE_VALUE); }
+  void Reset(HANDLE value) {
+    if (value_ != INVALID_HANDLE_VALUE) CloseHandle(value_);
+    value_ = value;
+  }
 
  private:
   HANDLE value_;
@@ -175,7 +181,7 @@ DWORD TemporaryProfile::Clean() {
   return error;
 }
 
-void TemporaryProfile::Report(const char* operation, DWORD error) const {
+void TemporaryProfile::Report(const char* operation, DWORD error, bool persist) const {
   std::string line = std::string("NORT ") + operation + " error=" +
                      std::to_string(error) + "\r\n";
   OutputDebugStringA(line.c_str());
@@ -184,7 +190,7 @@ void TemporaryProfile::Report(const char* operation, DWORD error) const {
   if (stderr_handle && stderr_handle != INVALID_HANDLE_VALUE) {
     WriteFile(stderr_handle, line.data(), static_cast<DWORD>(line.size()), &written, nullptr);
   }
-  if (name_.empty()) return;
+  if (!persist || name_.empty()) return;
   HANDLE raw = INVALID_HANDLE_VALUE;
   const std::string_view stage(operation);
   const auto diagnostic = name_ + L"." + std::wstring(stage.begin(), stage.end()) +
@@ -194,4 +200,84 @@ void TemporaryProfile::Report(const char* operation, DWORD error) const {
     const Handle log(raw);
     WriteFile(log.Get(), line.data(), static_cast<DWORD>(line.size()), &written, nullptr);
   }
+}
+
+DWORD TemporaryProfile::Defer() const {
+  if (identity_ == INVALID_HANDLE_VALUE) return ERROR_INVALID_HANDLE;
+  const auto self = GetCurrentProcess();
+  const Handle process(OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION,
+                                   FALSE, GetCurrentProcessId()));
+  if (!process.Get()) return GetLastError();
+
+  std::array<Handle, 3> duplicates;
+  const std::array<HANDLE, 3> original{parent_, identity_, process.Get()};
+  std::array<HANDLE, 3> inherited{};
+  for (size_t i = 0; i < inherited.size(); ++i) {
+    HANDLE copy = INVALID_HANDLE_VALUE;
+    if (!DuplicateHandle(self, original[i], self, &copy, 0, TRUE,
+                         DUPLICATE_SAME_ACCESS)) {
+      return GetLastError();
+    }
+    duplicates[i].Reset(copy);
+    inherited[i] = copy;
+  }
+
+  std::array<wchar_t, MAX_PATH> module{};
+  const DWORD length = GetModuleFileNameW(nullptr, module.data(),
+                                         static_cast<DWORD>(module.size()));
+  if (!length || length >= module.size()) return ERROR_BAD_PATHNAME;
+  const auto helper = std::filesystem::path(module.data()).parent_path() /
+                      L"nort-profile-cleaner.exe";
+  auto command = L"\"" + helper.wstring() + L"\"";
+  for (const auto handle : inherited) {
+    command += L" " + std::to_wstring(reinterpret_cast<std::uintptr_t>(handle));
+  }
+  command += L" " + name_;
+
+  SIZE_T size = 0;
+  InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
+  if (!size) return GetLastError();
+  std::vector<std::byte> storage(size);
+  const auto attributes = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(storage.data());
+  if (!InitializeProcThreadAttributeList(attributes, 1, 0, &size)) return GetLastError();
+  if (!UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+                                 inherited.data(), sizeof(inherited), nullptr, nullptr)) {
+    const DWORD error = GetLastError();
+    DeleteProcThreadAttributeList(attributes);
+    return error;
+  }
+
+  STARTUPINFOEXW startup{};
+  startup.StartupInfo.cb = sizeof(startup);
+  startup.lpAttributeList = attributes;
+  PROCESS_INFORMATION child{};
+  const BOOL launched = CreateProcessW(helper.c_str(), command.data(), nullptr, nullptr,
+      TRUE, CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT, nullptr, nullptr,
+      &startup.StartupInfo, &child);
+  const DWORD error = launched ? ERROR_SUCCESS : GetLastError();
+  DeleteProcThreadAttributeList(attributes);
+  if (launched) {
+    CloseHandle(child.hThread);
+    CloseHandle(child.hProcess);
+  }
+  return error;
+}
+
+DWORD TemporaryProfile::FinishDeferred(HANDLE parent, HANDLE identity, HANDLE process,
+                                       const std::wstring& name) {
+  GUID id{};
+  if (name.size() != 47 || name.compare(0, 9, L"nort-cef-") != 0 ||
+      FAILED(CLSIDFromString(name.c_str() + 9, &id)) || !GetProcessId(process)) {
+    return ERROR_INVALID_PARAMETER;
+  }
+  const Handle browser(process);
+  TemporaryProfile profile;
+  profile.parent_ = parent;
+  profile.identity_ = identity;
+  profile.name_ = name;
+  const DWORD waiting = WaitForSingleObject(browser.Get(), 15000);
+  const DWORD error = waiting == WAIT_OBJECT_0 ? profile.Clean() :
+                      (waiting == WAIT_FAILED ? GetLastError() : waiting);
+  if (error) profile.Report("deferred profile cleanup", error);
+  return error;
 }

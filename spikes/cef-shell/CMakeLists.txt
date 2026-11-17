@@ -49,6 +49,13 @@ COPY_SINGLE_FILE(nort-spike "${CEF_ROOT}/LICENSE.txt" "${CEF_TARGET_OUT_DIR}/CEF
 COPY_SINGLE_FILE(nort-spike "${CEF_ROOT}/CREDITS.html" "${CEF_TARGET_OUT_DIR}/CEF-CREDITS.html")
 SET_LPAC_ACLS(nort-spike)
 
+add_executable(nort-profile-cleaner src/profile_cleaner_main.cpp src/temporary_profile.cpp)
+target_compile_features(nort-profile-cleaner PRIVATE cxx_std_20)
+target_link_libraries(nort-profile-cleaner PRIVATE ntdll ole32)
+set_target_properties(nort-profile-cleaner PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CEF_TARGET_OUT_DIR}"
+  MSVC_RUNTIME_LIBRARY MultiThreaded)
+
 enable_testing()
 add_executable(temporary_profile_test tests/temporary_profile_test.cpp src/temporary_profile.cpp)
 target_compile_features(temporary_profile_test PRIVATE cxx_std_20)

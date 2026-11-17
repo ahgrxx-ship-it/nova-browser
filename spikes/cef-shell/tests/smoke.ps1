@@ -37,7 +37,11 @@ try {
             $orphans = @(Get-CimInstance Win32_Process -Filter "name = 'nort-spike.exe'" |
                 Where-Object ExecutablePath -EQ $exe)
             if ($orphans.Count) { throw 'NORT subprocesses remained after shutdown' }
-            $remaining = @(Get-ChildItem -LiteralPath $FixtureRoot -Filter 'nort-cef-*')
+            $cleanupDeadline = [DateTime]::UtcNow.AddSeconds(5)
+            do {
+                $remaining = @(Get-ChildItem -LiteralPath $FixtureRoot -Filter 'nort-cef-*')
+                if ($remaining.Count) { Start-Sleep -Milliseconds 100 }
+            } while ($remaining.Count -and [DateTime]::UtcNow -lt $cleanupDeadline)
             if ($remaining.Count) {
                 $remaining | Where-Object Name -Like '*.diagnostic.txt' |
                     ForEach-Object { Get-Content -LiteralPath $_.FullName }

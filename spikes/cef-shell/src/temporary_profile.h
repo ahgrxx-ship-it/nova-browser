@@ -14,7 +14,10 @@ class TemporaryProfile {
 
   DWORD Create();
   DWORD Clean();
-  void Report(const char* operation, DWORD error) const;
+  DWORD Defer() const;
+  static DWORD FinishDeferred(HANDLE parent, HANDLE identity, HANDLE process,
+                              const std::wstring& name);
+  void Report(const char* operation, DWORD error, bool persist = true) const;
   const std::filesystem::path& Path() const { return path_; }
 
  private:
