@@ -1,0 +1,48 @@
+#include "tab_manager.h"
+
+bool TabManager::Add(int id) {
+  if (id <= 0 || Find(id)) return false;
+  tabs_.push_back(TabState{id});
+  active_id_ = id;
+  return true;
+}
+
+bool TabManager::Remove(int id) {
+  const int index = IndexOf(id);
+  if (index < 0) return false;
+  tabs_.erase(tabs_.begin() + index);
+  if (active_id_ == id) {
+    active_id_ = IdAt(index);
+    if (!active_id_ && !tabs_.empty()) active_id_ = tabs_.back().id;
+  }
+  return true;
+}
+
+bool TabManager::Select(int id) {
+  if (!Find(id) || active_id_ == id) return false;
+  active_id_ = id;
+  return true;
+}
+
+bool TabManager::Cycle(bool backwards) {
+  if (tabs_.size() < 2) return false;
+  const auto index = static_cast<std::size_t>(IndexOf(active_id_));
+  const auto step = backwards ? tabs_.size() - 1 : 1;
+  return Select(IdAt((index + step) % tabs_.size()));
+}
+
+TabState* TabManager::Find(int id) {
+  const int index = IndexOf(id);
+  return index < 0 ? nullptr : &tabs_[index];
+}
+
+int TabManager::IdAt(std::size_t index) const {
+  return index < tabs_.size() ? tabs_[index].id : 0;
+}
+
+int TabManager::IndexOf(int id) const {
+  for (std::size_t index = 0; index < tabs_.size(); ++index) {
+    if (tabs_[index].id == id) return static_cast<int>(index);
+  }
+  return -1;
+}

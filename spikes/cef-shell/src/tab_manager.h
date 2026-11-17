@@ -1,0 +1,31 @@
+#pragma once
+
+#include <cstddef>
+#include <string>
+#include <vector>
+
+struct TabState {
+  int id;
+  std::wstring title = L"New tab";
+  std::wstring address;
+  bool can_go_back = false;
+  bool can_go_forward = false;
+};
+
+// GUI-thread state only. Browser instances and windows are owned by the CEF adapter.
+class TabManager {
+ public:
+  bool Add(int id);
+  bool Remove(int id);
+  bool Select(int id);
+  bool Cycle(bool backwards);
+  TabState* Find(int id);
+  const std::vector<TabState>& Tabs() const { return tabs_; }
+  int ActiveId() const { return active_id_; }
+  int IdAt(std::size_t index) const;
+  int IndexOf(int id) const;
+
+ private:
+  std::vector<TabState> tabs_;
+  int active_id_ = 0;
+};
