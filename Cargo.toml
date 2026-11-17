@@ -1,8 +1,8 @@
 [package]
-name = "nova-browser"
+name = "nort-browser"
 version = "0.2.0"
 edition = "2021"
-description = "NOVA Browser foundation scaffold"
+description = "NORT Browser foundation scaffold"
 license = "MIT"
 
 [dependencies]
