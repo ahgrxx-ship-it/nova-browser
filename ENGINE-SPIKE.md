@@ -11,7 +11,11 @@ index and Chromium security releases before using this pin for another run.
 The test machine ran Windows 11 x64 build 26200. The official prebuilt
 `cefclient` archive matched the published SHA-1 digest, and its
 `chrome://sandbox/` page displayed Renderer job and token lockdown with
-Untrusted integrity. GPU and utility restrictions are process-specific.
+Untrusted integrity. The network service was reported as Not Sandboxed
+with this upstream build. GPU lockdown was Limited. The same sample loaded
+Example Domain over HTTPS and rendered both sides of a controlled fixture.
+The frame tree reported a locked top-level renderer for `127.0.0.1` and a
+different locked out-of-process iframe renderer for `localhost`.
 The local environment lacks MSVC, the Windows SDK and CMake. The private
 GitHub Windows job builds the NORT DLL against the pinned release without
 building Chromium.

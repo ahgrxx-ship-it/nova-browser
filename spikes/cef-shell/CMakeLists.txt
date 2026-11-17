@@ -10,6 +10,7 @@ if(NOT IS_DIRECTORY "${CEF_ROOT}/cmake")
   message(FATAL_ERROR "Set CEF_ROOT to the pinned Windows x64 binary distribution")
 endif()
 
+file(TO_CMAKE_PATH "${CEF_ROOT}" CEF_ROOT)
 list(APPEND CMAKE_MODULE_PATH "${CEF_ROOT}/cmake")
 find_package(CEF REQUIRED)
 if(NOT USE_SANDBOX)
