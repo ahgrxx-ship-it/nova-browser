@@ -16,6 +16,7 @@ enum Shortcut { kOpen, kClose, kNext, kPrevious };
 constexpr UINT kShortcutMessage = WM_APP + 1;
 constexpr UINT kFinishTabCloseMessage = WM_APP + 2;
 constexpr UINT kContinueWindowCloseMessage = WM_APP + 3;
+constexpr UINT kAddressFocusMessage = WM_APP + 4;
 thread_local NativeShell* active_shell = nullptr;
 }  // namespace
 
@@ -164,6 +165,10 @@ void NativeShell::PostWindowCloseContinuation() {
   PostMessageW(window_, kContinueWindowCloseMessage, 0, 0);
 }
 
+void NativeShell::PostAddressFocus() {
+  PostMessageW(window_, kAddressFocusMessage, 0, 0);
+}
+
 bool NativeShell::PostShortcut(int key, bool control, bool shift, bool alt, bool repeat) {
   if (!control || alt) return false;
   int shortcut;
@@ -263,6 +268,9 @@ LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
       return 0;
     case kContinueWindowCloseMessage:
       browser_.ContinueWindowClose();
+      return 0;
+    case kAddressFocusMessage:
+      if (GetForegroundWindow() == window_) FocusAddress();
       return 0;
     case WM_CLOSE:
       browser_.CloseWindow();

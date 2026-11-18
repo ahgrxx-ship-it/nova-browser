@@ -166,6 +166,7 @@ class CefHost final : public BrowserCommands,
     const int id = browser->GetIdentifier();
     const auto entry = browsers_.find(id);
     if (entry == browsers_.end()) return;
+    const bool was_active = id == tabs_.ActiveId();
     const HWND container = entry->second.container;
     browsers_.erase(entry);
     tabs_.Remove(id);
@@ -177,6 +178,7 @@ class CefHost final : public BrowserCommands,
     }
     RefreshTabs();
     if (shutting_down_) shell_.PostWindowCloseContinuation();
+    else if (was_active) shell_.PostAddressFocus();
   }
 
   bool OnBeforeUnloadDialog(CefRefPtr<CefBrowser>, const CefString&, bool is_reload,

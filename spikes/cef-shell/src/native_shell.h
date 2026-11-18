@@ -38,6 +38,7 @@ class NativeShell {
   void SetStatus(const std::wstring& status);
   void PostTabClose(int browser_id);
   void PostWindowCloseContinuation();
+  void PostAddressFocus();
   bool PostShortcut(int key, bool control, bool shift, bool alt, bool repeat);
   void Destroy();
 
