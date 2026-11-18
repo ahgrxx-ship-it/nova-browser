@@ -1,5 +1,8 @@
 use nort_browser::browser::navigation::NavigationTarget;
 
+mod storage;
+mod storage_ffi;
+
 /// Validates raw address-bar input before the CEF adapter interprets the URL.
 ///
 /// # Safety

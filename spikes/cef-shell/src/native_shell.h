@@ -22,6 +22,9 @@ class BrowserCommands {
   virtual void Reload() = 0;
   virtual void Resize(const RECT& bounds) = 0;
   virtual void CloseWindow() = 0;
+  virtual void ToggleFavorite() = 0;
+  virtual void OpenLibrary() = 0;
+  virtual void StorageReply() = 0;
 };
 
 class NativeShell {
@@ -37,6 +40,8 @@ class NativeShell {
   void FocusAddress();
   void SetHistory(bool can_go_back, bool can_go_forward);
   void SetLoading(bool loading);
+  void SetFavorite(bool enabled, bool saved);
+  POINT LibraryAnchor() const;
   void SetStatus(const std::wstring& status);
   void PostTabClose(int browser_id);
   void PostWindowCloseContinuation();
@@ -71,9 +76,12 @@ class NativeShell {
   HWND reload_ = nullptr;
   HWND address_ = nullptr;
   HWND go_ = nullptr;
+  HWND favorite_ = nullptr;
+  HWND library_ = nullptr;
   UINT dpi_ = 96;
   bool high_contrast_ = false;
   bool loading_ = false;
+  bool favorite_saved_ = false;
   int pressed_close_ = -1;
   int hover_tab_ = -1;
   bool hover_close_ = false;

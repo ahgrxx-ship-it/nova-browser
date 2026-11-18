@@ -11,6 +11,10 @@ struct TabState {
   bool loading = false;
   bool can_go_back = false;
   bool can_go_forward = false;
+  bool track_visit = false;
+  bool visit_written = false;
+  std::string completed_url;
+  std::string visit_title;
 };
 
 // GUI-thread state only. Browser instances and windows are owned by the CEF adapter.

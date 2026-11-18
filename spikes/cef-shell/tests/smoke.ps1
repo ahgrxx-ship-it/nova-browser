@@ -9,6 +9,7 @@ $ErrorActionPreference = 'Stop'
 Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
+using System.Text;
 public static class NortTabSmoke {
     [DllImport("user32.dll")]
     public static extern IntPtr GetDlgItem(IntPtr window, int id);
@@ -19,6 +20,9 @@ public static class NortTabSmoke {
     [DllImport("user32.dll", CharSet=CharSet.Unicode, ExactSpelling=true, SetLastError=true)]
     public static extern IntPtr SendMessageTimeoutW(IntPtr hwnd, uint msg, IntPtr wparam,
         string lparam, uint flags, uint timeout, out UIntPtr result);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode, ExactSpelling=true, SetLastError=true)]
+    public static extern IntPtr SendMessageTimeoutW(IntPtr hwnd, uint msg, IntPtr wparam,
+        StringBuilder lparam, uint flags, uint timeout, out UIntPtr result);
     [DllImport("user32.dll", SetLastError=true)]
     public static extern IntPtr SendMessageTimeoutW(IntPtr hwnd, uint msg, IntPtr wparam,
         IntPtr lparam, uint flags, uint timeout, out UIntPtr result);
@@ -36,6 +40,19 @@ function Wait-TabCount([IntPtr] $Strip, [int] $Expected) {
     throw "Tab count did not reach $Expected"
 }
 
+function Wait-ButtonLabel([IntPtr] $Button, [string] $Label) {
+    $deadline = [DateTime]::UtcNow.AddSeconds(8)
+    do {
+        $buffer = [System.Text.StringBuilder]::new(80)
+        $result = [UIntPtr]::Zero
+        $sent = [NortTabSmoke]::SendMessageTimeoutW($Button, 0x000D, [IntPtr]80,
+            $buffer, 2, 500, [ref]$result)
+        if ($sent -ne [IntPtr]::Zero -and $buffer.ToString() -eq $Label) { return }
+        Start-Sleep -Milliseconds 75
+    } while ([DateTime]::UtcNow -lt $deadline)
+    throw "Favorite button did not show '$Label'"
+}
+
 function Wait-WindowTitle([System.Diagnostics.Process] $Process, [string] $Title) {
     $deadline = [DateTime]::UtcNow.AddSeconds(40)
     do {
@@ -51,9 +68,12 @@ $Package = (Resolve-Path -LiteralPath $Package).Path
 $exe = Join-Path $Package 'nort-spike.exe'
 $oldTemp = $env:TEMP
 $oldTmp = $env:TMP
+$oldStorage = $env:NORT_TEST_STORAGE_ROOT
 New-Item -ItemType Directory -Path $FixtureRoot | Out-Null
 $FixtureRoot = (Resolve-Path -LiteralPath $FixtureRoot).Path
 $env:TEMP = $env:TMP = $FixtureRoot
+$env:NORT_TEST_STORAGE_ROOT = Join-Path $FixtureRoot 'persistent'
+$database = Join-Path $env:NORT_TEST_STORAGE_ROOT 'NORT Browser/browser.sqlite3'
 try {
     foreach ($attempt in 1..2) {
         $process = Start-Process -FilePath $exe -WorkingDirectory $Package -PassThru
@@ -80,6 +100,15 @@ try {
                 throw 'Could not submit a public HTTPS URL through the native address bar'
             }
             Wait-WindowTitle $process 'Example Domain'
+            $favorite = [NortTabSmoke]::GetDlgItem($window, 107)
+            if ($favorite -eq [IntPtr]::Zero) { throw 'Missing favorite button' }
+            if ($attempt -eq 1) {
+                Wait-ButtonLabel $favorite 'Add favorite'
+                if (-not [NortTabSmoke]::PostMessageW($window, 0x0111, [IntPtr]107, $favorite)) {
+                    throw 'Could not invoke the favorite button'
+                }
+            }
+            Wait-ButtonLabel $favorite 'Remove favorite'
             foreach ($count in 2..3) {
                 if (-not [NortTabSmoke]::PostMessageW($window, 0x0111, [IntPtr]106, $plus)) {
                     throw 'Could not invoke the new-tab button'
@@ -114,7 +143,10 @@ try {
                     ForEach-Object { Get-Content -LiteralPath $_.FullName }
                 throw 'NORT left a profile or diagnostic after normal shutdown'
             }
-            Write-Host "Cycle $attempt passed local home, HTTPS, three-tab creation, tab close, window shutdown, and profile cleanup."
+            if (-not (Test-Path -LiteralPath $database -PathType Leaf)) {
+                throw 'Temporary profile cleanup removed the persistent database'
+            }
+            Write-Host "Cycle $attempt passed HTTPS, favorite persistence, tabs, shutdown, and profile cleanup."
         }
         finally {
             $process.Refresh()
@@ -126,4 +158,5 @@ try {
 finally {
     $env:TEMP = $oldTemp
     $env:TMP = $oldTmp
+    $env:NORT_TEST_STORAGE_ROOT = $oldStorage
 }

@@ -1,4 +1,5 @@
 #include "native_shell.h"
+#include "browser_data.h"
 
 #include <commctrl.h>
 #include <dwmapi.h>
@@ -50,7 +51,8 @@ void Line(HDC dc, int x, int y, int to_x, int to_y) {
   LineTo(dc, to_x, to_y);
 }
 constexpr int kMaxAddressLength = 4096;
-enum ControlId { kBack = 100, kForward, kReload, kAddress, kGo, kTabs, kNewTab };
+enum ControlId { kBack = 100, kForward, kReload, kAddress, kGo, kTabs, kNewTab,
+                 kFavorite, kLibrary };
 enum Shortcut { kOpen, kClose, kNext, kPrevious };
 constexpr UINT kShortcutMessage = WM_APP + 1;
 constexpr UINT kFinishTabCloseMessage = WM_APP + 2;
@@ -112,7 +114,10 @@ bool NativeShell::CreateControls() {
   reload_ = add(L"BUTTON", L"Reload", BS_OWNERDRAW, kReload);
   address_ = add(L"EDIT", L"", ES_LEFT | ES_AUTOHSCROLL, kAddress);
   go_ = add(L"BUTTON", L"Go", BS_OWNERDRAW, kGo);
-  if (!tabs_ || !new_tab_ || !back_ || !forward_ || !reload_ || !address_ || !go_) {
+  favorite_ = add(L"BUTTON", L"Add favorite", BS_OWNERDRAW, kFavorite);
+  library_ = add(L"BUTTON", L"Favorites and history", BS_OWNERDRAW, kLibrary);
+  if (!tabs_ || !new_tab_ || !back_ || !forward_ || !reload_ || !address_ || !go_ ||
+      !favorite_ || !library_) {
     return false;
   }
   SetWindowLongPtrW(address_, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
@@ -120,7 +125,7 @@ bool NativeShell::CreateControls() {
       address_, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(AddressProc)));
   SendMessageW(address_, EM_SETLIMITTEXT, kMaxAddressLength, 0);
   SendMessageW(address_, EM_SETCUEBANNER, FALSE, reinterpret_cast<LPARAM>(L"Enter an address"));
-  for (const auto control : {tabs_, new_tab_, back_, forward_, reload_, go_}) {
+  for (const auto control : {tabs_, new_tab_, back_, forward_, reload_, go_, favorite_, library_}) {
     if (!SetWindowSubclass(control, SurfaceProc, 1, reinterpret_cast<DWORD_PTR>(this))) {
       return false;
     }
@@ -164,7 +169,8 @@ void NativeShell::UpdateFont() {
       DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
       CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
   const auto font = font_ ? reinterpret_cast<HGDIOBJ>(font_) : GetStockObject(DEFAULT_GUI_FONT);
-  for (const auto control : {tabs_, new_tab_, back_, forward_, reload_, address_, go_}) {
+  for (const auto control : {tabs_, new_tab_, back_, forward_, reload_, address_, go_,
+                             favorite_, library_}) {
     SendMessageW(control, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
   }
   if (previous) DeleteObject(previous);
@@ -174,7 +180,7 @@ void NativeShell::UpdateFont() {
 
 void NativeShell::Layout() {
   const RECT bounds = ContentBounds();
-  const int go_x = std::max(Px(161), static_cast<int>(bounds.right) - Px(44));
+  const int go_x = std::max(Px(161), static_cast<int>(bounds.right) - Px(116));
   const int available = std::max(1, static_cast<int>(bounds.right) - Px(60));
   const int count = std::max(1, TabCtrl_GetItemCount(tabs_));
   const int tab_width = std::clamp((available - Px(6)) / count, Px(92), Px(204));
@@ -188,8 +194,23 @@ void NativeShell::Layout() {
   MoveWindow(reload_, Px(82), row + Px(4), Px(32), Px(34), TRUE);
   MoveWindow(address_, Px(131), row + Px(11), std::max(1, go_x - Px(139)), Px(21), TRUE);
   MoveWindow(go_, go_x, row + Px(4), Px(32), Px(34), TRUE);
+  MoveWindow(favorite_, go_x + Px(36), row + Px(4), Px(32), Px(34), TRUE);
+  MoveWindow(library_, go_x + Px(72), row + Px(4), Px(32), Px(34), TRUE);
   InvalidateRect(window_, nullptr, FALSE);
   browser_.Resize(bounds);
+}
+
+void NativeShell::SetFavorite(bool enabled, bool saved) {
+  favorite_saved_ = saved;
+  SetWindowTextW(favorite_, saved ? L"Remove favorite" : L"Add favorite");
+  EnableWindow(favorite_, enabled);
+  InvalidateRect(favorite_, nullptr, FALSE);
+}
+
+POINT NativeShell::LibraryAnchor() const {
+  RECT bounds{};
+  GetWindowRect(library_, &bounds);
+  return {bounds.right, bounds.bottom};
 }
 
 void NativeShell::SetLoading(bool loading) {
@@ -269,6 +290,21 @@ void NativeShell::DrawButton(const DRAWITEMSTRUCT& item) {
   if (item.CtlID == kNewTab) {
     Line(dc, x - d, y, x + d + 1, y);
     Line(dc, x, y - d, x, y + d + 1);
+  } else if (item.CtlID == kFavorite) {
+    const POINT star[] = {{x, y-Px(7)}, {x+Px(2), y-Px(2)}, {x+Px(7), y-Px(2)},
+                          {x+Px(3), y+Px(1)}, {x+Px(4), y+Px(6)}, {x, y+Px(3)},
+                          {x-Px(4), y+Px(6)}, {x-Px(3), y+Px(1)}, {x-Px(7), y-Px(2)},
+                          {x-Px(2), y-Px(2)}};
+    const HBRUSH filled = favorite_saved_ ? CreateSolidBrush(ink) : nullptr;
+    const auto old_brush = SelectObject(dc, filled ? filled : GetStockObject(NULL_BRUSH));
+    Polygon(dc, star, ARRAYSIZE(star));
+    SelectObject(dc, old_brush);
+    if (filled) DeleteObject(filled);
+  } else if (item.CtlID == kLibrary) {
+    for (int row = -1; row <= 1; ++row) {
+      const int line_y = y + row * Px(4);
+      Line(dc, x-d, line_y, x+d+1, line_y);
+    }
   } else if (item.CtlID == kReload) {
     Arc(dc, x - d, y - d, x + d + 1, y + d + 1, x + d, y - d, x + d, y);
     Line(dc, x + d, y - d, x + d, y + 1);
@@ -492,7 +528,7 @@ LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
       toolbar.top = 0;
       PaintRect(dc, toolbar, high_contrast_ ? GetSysColor(COLOR_BTNFACE) : kBackground);
       if (!high_contrast_) {
-        const RECT field{Px(121), Px(kTabRowHeight + 4), toolbar.right - Px(49),
+        const RECT field{Px(121), Px(kTabRowHeight + 4), toolbar.right - Px(121),
                          Px(kToolbarHeight - 6)};
         PaintRounded(dc, field, Px(16), kSurface, kBorder);
         const RECT line{0, toolbar.bottom - Px(2), toolbar.right, toolbar.bottom};
@@ -530,6 +566,8 @@ LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
           case kReload: browser_.Reload(); return 0;
           case kGo: SubmitAddress(); return 0;
           case kNewTab: browser_.NewTab(); return 0;
+          case kFavorite: browser_.ToggleFavorite(); return 0;
+          case kLibrary: browser_.OpenLibrary(); return 0;
         }
       }
       break;
@@ -557,6 +595,9 @@ LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
       return 0;
     case kAddressFocusMessage:
       if (GetForegroundWindow() == window_) FocusAddress();
+      return 0;
+    case BrowserData::kReplyMessage:
+      browser_.StorageReply();
       return 0;
     case WM_CLOSE:
       browser_.CloseWindow();

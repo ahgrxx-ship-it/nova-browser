@@ -1,9 +1,11 @@
 #include "native_shell.h"
+#include "browser_data.h"
 #include "tab_manager.h"
 #include "new_tab_html.h"
 #include "temporary_profile.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -60,6 +62,36 @@ bool IsWebUrl(const CefURLParts& parts) {
          CefString(&parts.username).empty() && CefString(&parts.password).empty();
 }
 
+std::string SavedUrl(const CefString& url) {
+  CefURLParts parts;
+  if (!CefParseURL(url, parts) || !IsWebUrl(parts) ||
+      CefString(&parts.host) == "nort.invalid") return {};
+  auto result = url.ToString();
+  if (const auto cutoff = result.find_first_of("?#"); cutoff != std::string::npos) {
+    result.resize(cutoff);
+  }
+  return result.size() <= 8192 ? result : std::string();
+}
+
+std::int64_t RowId(const CefString& id) {
+  const auto value = id.ToString();
+  std::int64_t result = 0;
+  const auto parsed = std::from_chars(value.data(), value.data() + value.size(), result);
+  return parsed.ec == std::errc() && parsed.ptr == value.data() + value.size() ? result : 0;
+}
+
+std::wstring MenuLabel(std::wstring label) {
+  if (label.size() > 66) {
+    label.resize(66);
+    if (label.back() >= 0xd800 && label.back() <= 0xdbff) label.pop_back();
+    label += L"\u2026";
+  }
+  for (std::size_t index = 0; (index = label.find(L'&', index)) != std::wstring::npos; index += 2) {
+    label.insert(index, 1, L'&');
+  }
+  return label;
+}
+
 class CefHost final : public BrowserCommands,
                       public CefClient,
                       public CefLifeSpanHandler,
@@ -74,12 +106,52 @@ class CefHost final : public BrowserCommands,
 
   bool Start(HINSTANCE instance) {
     if (!shell_.Create(instance)) return false;
+    data_.Start(shell_.Window());
     if (!CreateTab(kStartPage)) {
       shell_.Destroy();
       return false;
     }
     ShowWindow(shell_.Window(), SW_SHOWNORMAL);
     return true;
+  }
+
+  void ToggleFavorite() override {
+    const auto* tab = tabs_.Find(tabs_.ActiveId());
+    if (!tab) return;
+    const CefString address(tab->address);
+    const auto url = SavedUrl(address);
+    if (url.empty() || favorite_request_ == 0) return;
+    const auto title = url == address.ToString() ? CefString(tab->title).ToString() : url;
+    favorite_request_ = data_.Send(BrowserData::Op::Toggle, url, title);
+    shell_.SetFavorite(false, false);
+    if (!favorite_request_) StorageError();
+  }
+
+  void OpenLibrary() override {
+    const HMENU menu = CreatePopupMenu();
+    if (!menu) return;
+    AppendMenuW(menu, MF_STRING, 1, L"Favorites");
+    AppendMenuW(menu, MF_STRING, 2, L"History");
+    const auto selected = ShowMenu(menu);
+    DestroyMenu(menu);
+    if (selected) RequestPage(selected == 2, BrowserData::kFirstPage);
+  }
+
+  void StorageReply() override {
+    while (const auto reply = data_.Poll()) {
+      const auto serial = static_cast<std::uint32_t>(reply->GetInt("serial"));
+      if (!reply->GetBool("ok")) {
+        StorageError();
+        continue;
+      }
+      if (serial == favorite_request_) {
+        shell_.SetFavorite(true, reply->GetBool("saved"));
+      } else if (serial == library_request_) {
+        library_request_ = 0;
+        const auto rows = reply->GetList("rows");
+        if (rows && GetForegroundWindow() == shell_.Window()) ShowEntries(rows);
+      }
+    }
   }
 
   void NewTab() override {
@@ -256,12 +328,19 @@ class CefHost final : public BrowserCommands,
     return true;
   }
 
-  bool OnBeforeBrowse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
-                      CefRefPtr<CefRequest> request, bool, bool) override {
+  bool OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                      CefRefPtr<CefRequest> request, bool, bool redirect) override {
     if (!frame->IsMain() || request->GetURL() == "about:blank") return false;
     CefURLParts parts;
-    return !CefParseURL(request->GetURL(), parts) ||
-           (!IsWebUrl(parts) && !IsDiagnosticUrl(parts));
+    if (!CefParseURL(request->GetURL(), parts) ||
+        (!IsWebUrl(parts) && !IsDiagnosticUrl(parts))) return true;
+    if (auto* tab = tabs_.Find(browser->GetIdentifier()); tab && !redirect) {
+      tab->track_visit = request->GetMethod() == "GET";
+      tab->visit_written = false;
+      tab->completed_url.clear();
+      tab->visit_title.clear();
+    }
+    return false;
   }
 
   void OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
@@ -272,13 +351,17 @@ class CefHost final : public BrowserCommands,
     const auto address = (url == kStartPage || url == "about:blank") ? std::wstring() : url.ToWString();
     if (tab->address == address) return;
     tab->address = address;
-    if (tab->id == tabs_.ActiveId()) shell_.SetAddress(tab->address);
+    if (tab->id == tabs_.ActiveId()) {
+      shell_.SetAddress(tab->address);
+      CheckFavorite();
+    }
   }
 
   void OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString& title) override {
     auto* tab = tabs_.Find(browser->GetIdentifier());
     if (!tab) return;
     const auto name = title.empty() || title == "about:blank" ? L"New tab" : title.ToWString();
+    tab->visit_title = title.ToString();
     if (tab->title == name) return;
     tab->title = name;
     shell_.SetTabTitle(tabs_.IndexOf(tab->id), tab->title);
@@ -292,9 +375,25 @@ class CefHost final : public BrowserCommands,
     tab->loading = loading;
     tab->can_go_back = can_go_back;
     tab->can_go_forward = can_go_forward;
+    if (!loading && !tab->visit_written && !tab->completed_url.empty()) {
+      tab->visit_written = true;
+      const auto url = SavedUrl(tab->completed_url);
+      if (!url.empty()) {
+        const auto& title = url == tab->completed_url && !tab->visit_title.empty() ?
+            tab->visit_title : url;
+        if (!data_.Send(BrowserData::Op::Visit, url, title)) StorageError();
+      }
+    }
     if (tab->id == tabs_.ActiveId()) {
       shell_.SetHistory(can_go_back, can_go_forward);
       shell_.SetLoading(loading);
+    }
+  }
+
+  void OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int status) override {
+    if (!frame->IsMain() || status < 200 || status >= 400) return;
+    if (auto* tab = tabs_.Find(browser->GetIdentifier()); tab && tab->track_visit) {
+      tab->completed_url = frame->GetURL().ToString();
     }
   }
 
@@ -306,6 +405,82 @@ class CefHost final : public BrowserCommands,
   }
 
  private:
+  void StorageError() {
+    if (shell_.Window()) shell_.SetStatus(L"Local storage unavailable");
+  }
+
+  void CheckFavorite() {
+    const auto* tab = tabs_.Find(tabs_.ActiveId());
+    const auto url = tab ? SavedUrl(CefString(tab->address)) : std::string();
+    favorite_request_ = url.empty() ? 0 : data_.Send(BrowserData::Op::Check, url);
+    shell_.SetFavorite(false, false);
+    if (!url.empty() && !favorite_request_) StorageError();
+  }
+
+  UINT ShowMenu(HMENU menu) const {
+    const auto anchor = shell_.LibraryAnchor();
+    return static_cast<UINT>(TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTALIGN | TPM_NONOTIFY,
+        anchor.x, anchor.y, 0, shell_.Window(), nullptr));
+  }
+
+  void RequestPage(bool history, std::int64_t before) {
+    show_history_ = history;
+    library_request_ = data_.Send(history ? BrowserData::Op::History : BrowserData::Op::Bookmarks,
+                                  {}, {}, before);
+    if (!library_request_) StorageError();
+  }
+
+  void ShowEntries(CefRefPtr<CefListValue> rows) {
+    constexpr UINT kPageSize = 12;
+    constexpr UINT kRemove = 100;
+    constexpr UINT kFirst = 201, kOlder = 202, kClear = 203;
+    const bool history = show_history_;
+    const auto count = std::min<std::size_t>(rows->GetSize(), kPageSize);
+    const HMENU menu = CreatePopupMenu();
+    if (!menu) return;
+    if (!count) AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, history ? L"No visits" : L"No favorites");
+    for (UINT i = 0; i < count; ++i) {
+      const auto entry = rows->GetDictionary(i);
+      if (!entry) continue;
+      auto title = entry->GetString("title").ToWString();
+      if (title.empty()) title = entry->GetString("url").ToWString();
+      auto label = MenuLabel(std::move(title));
+      if (history) label += L"   " + entry->GetString("date").ToWString();
+      const HMENU actions = CreatePopupMenu();
+      if (!actions) continue;
+      AppendMenuW(actions, MF_STRING, i + 1, L"Open");
+      AppendMenuW(actions, MF_STRING, kRemove + i, L"Remove");
+      if (!AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(actions), label.c_str())) {
+        DestroyMenu(actions);
+      }
+    }
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, MF_STRING, kFirst, L"Most recent");
+    if (rows->GetSize() > count) AppendMenuW(menu, MF_STRING, kOlder, L"Older entries");
+    if (history) AppendMenuW(menu, MF_STRING, kClear, L"Clear history...");
+    const auto selected = ShowMenu(menu);
+    DestroyMenu(menu);
+    using Op = BrowserData::Op;
+    if (selected >= 1 && selected <= count) {
+      const auto row = rows->GetDictionary(selected - 1);
+      if (row) Navigate(row->GetString("url").ToWString());
+    } else if (selected >= kRemove && selected < kRemove + count) {
+      const auto row = rows->GetDictionary(selected - kRemove);
+      if (row && !data_.Send(history ? Op::RemoveVisit : Op::RemoveBookmark, {}, {},
+                            RowId(row->GetString("id")))) StorageError();
+      if (!history) CheckFavorite();
+    } else if (selected == kFirst) {
+      RequestPage(history, BrowserData::kFirstPage);
+    } else if (selected == kOlder) {
+      const auto row = rows->GetDictionary(count - 1);
+      if (row) RequestPage(history, RowId(row->GetString("id")));
+    } else if (selected == kClear && history &&
+               MessageBoxW(shell_.Window(), L"Delete all locally saved browsing history?",
+                           L"NORT Browser", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES) {
+      if (!data_.Send(Op::ClearHistory)) StorageError();
+    }
+  }
+
   struct BrowserEntry {
     CefRefPtr<CefBrowser> browser;
     HWND container;
@@ -363,6 +538,7 @@ class CefHost final : public BrowserCommands,
       shell_.SetStatus(tab->title);
       shell_.SetHistory(tab->can_go_back, tab->can_go_forward);
       shell_.SetLoading(tab->loading);
+      CheckFavorite();
     }
     if (focus_content) {
       if (const auto browser = ActiveBrowser()) browser->GetHost()->SetFocus(true);
@@ -370,10 +546,14 @@ class CefHost final : public BrowserCommands,
   }
 
   NativeShell shell_;
+  BrowserData data_;
   TabManager tabs_;
   std::map<int, BrowserEntry> browsers_;
   HWND creating_parent_ = nullptr;
   bool shutting_down_ = false;
+  std::uint32_t favorite_request_ = 0;
+  std::uint32_t library_request_ = 0;
+  bool show_history_ = false;
   IMPLEMENT_REFCOUNTING(CefHost);
 };
 
