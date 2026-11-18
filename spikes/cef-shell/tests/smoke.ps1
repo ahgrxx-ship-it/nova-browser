@@ -14,6 +14,9 @@ public static class NortTabSmoke {
     public static extern IntPtr GetDlgItem(IntPtr window, int id);
     [DllImport("user32.dll", SetLastError=true)]
     public static extern bool PostMessageW(IntPtr hwnd, uint msg, IntPtr wparam, IntPtr lparam);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode, ExactSpelling=true, SetLastError=true)]
+    public static extern IntPtr SendMessageTimeoutW(IntPtr hwnd, uint msg, IntPtr wparam,
+        string lparam, uint flags, uint timeout, out UIntPtr result);
     [DllImport("user32.dll", SetLastError=true)]
     public static extern IntPtr SendMessageTimeoutW(IntPtr hwnd, uint msg, IntPtr wparam,
         IntPtr lparam, uint flags, uint timeout, out UIntPtr result);
@@ -31,6 +34,17 @@ function Wait-TabCount([IntPtr] $Strip, [int] $Expected) {
     throw "Tab count did not reach $Expected"
 }
 
+function Wait-WindowTitle([System.Diagnostics.Process] $Process, [string] $Title) {
+    $deadline = [DateTime]::UtcNow.AddSeconds(40)
+    do {
+        $Process.Refresh()
+        if ($Process.HasExited) { throw "NORT exited with code $($Process.ExitCode)" }
+        if ($Process.MainWindowTitle -eq "NORT Browser | $Title") { return }
+        Start-Sleep -Milliseconds 150
+    } while ([DateTime]::UtcNow -lt $deadline)
+    throw "Expected '$Title', saw '$($Process.MainWindowTitle)'"
+}
+
 $Package = (Resolve-Path -LiteralPath $Package).Path
 $exe = Join-Path $Package 'nort-spike.exe'
 $oldTemp = $env:TEMP
@@ -42,17 +56,7 @@ try {
     foreach ($attempt in 1..2) {
         $process = Start-Process -FilePath $exe -WorkingDirectory $Package -PassThru
         try {
-            $deadline = [DateTime]::UtcNow.AddSeconds(40)
-            do {
-                Start-Sleep -Milliseconds 150
-                $process.Refresh()
-                if ($process.HasExited) {
-                    throw "NORT exited before navigation with code $($process.ExitCode)"
-                }
-            } until ($process.MainWindowTitle -like '* | Example Domain' -or [DateTime]::UtcNow -ge $deadline)
-            if ($process.MainWindowTitle -notlike '* | Example Domain') {
-                throw 'NORT did not reach the expected HTTPS title'
-            }
+            Wait-WindowTitle $process 'NORT Home'
             $window = $process.MainWindowHandle
             $strip = [NortTabSmoke]::GetDlgItem($window, 105)
             $plus = [NortTabSmoke]::GetDlgItem($window, 106)
@@ -60,11 +64,22 @@ try {
                 throw 'Missing native tab controls'
             }
             Wait-TabCount $strip 1
+            $address = [NortTabSmoke]::GetDlgItem($window, 103)
+            $go = [NortTabSmoke]::GetDlgItem($window, 104)
+            $result = [UIntPtr]::Zero
+            if ($address -eq [IntPtr]::Zero -or $go -eq [IntPtr]::Zero -or
+                [NortTabSmoke]::SendMessageTimeoutW($address, 0x000C, [IntPtr]::Zero,
+                    'https://example.com/', 2, 1000, [ref]$result) -eq [IntPtr]::Zero -or
+                -not [NortTabSmoke]::PostMessageW($window, 0x0111, [IntPtr]104, $go)) {
+                throw 'Could not submit a public HTTPS URL through the native address bar'
+            }
+            Wait-WindowTitle $process 'Example Domain'
             foreach ($count in 2..3) {
                 if (-not [NortTabSmoke]::PostMessageW($window, 0x0111, [IntPtr]106, $plus)) {
                     throw 'Could not invoke the new-tab button'
                 }
                 Wait-TabCount $strip $count
+                Wait-WindowTitle $process 'NORT Home'
             }
             if (-not [NortTabSmoke]::PostMessageW($window, 0x8001, [IntPtr]1, [IntPtr]::Zero)) {
                 throw 'Could not invoke the close-tab command'
@@ -93,7 +108,7 @@ try {
                     ForEach-Object { Get-Content -LiteralPath $_.FullName }
                 throw 'NORT left a profile or diagnostic after normal shutdown'
             }
-            Write-Host "Cycle $attempt passed HTTPS, three-tab creation, tab close, window shutdown, and profile cleanup."
+            Write-Host "Cycle $attempt passed local home, HTTPS, three-tab creation, tab close, window shutdown, and profile cleanup."
         }
         finally {
             $process.Refresh()

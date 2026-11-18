@@ -1,5 +1,6 @@
 #include "native_shell.h"
 #include "tab_manager.h"
+#include "new_tab_html.h"
 #include "temporary_profile.h"
 
 #include <algorithm>
@@ -7,16 +8,42 @@
 #include <cstdint>
 #include <map>
 #include <string>
+#include <utility>
 
 #include "include/cef_app.h"
 #include "include/cef_client.h"
 #include "include/cef_parser.h"
 #include "include/cef_sandbox_win.h"
+#include "include/cef_scheme.h"
+#include "include/wrapper/cef_stream_resource_handler.h"
 
 extern "C" bool nort_navigation_input_valid(const std::uint8_t* data, std::size_t length);
 
 namespace {
-constexpr char kStartPage[] = "https://example.com/";
+constexpr char kStartPage[] = "https://nort.invalid/";
+
+class StartPageFactory final : public CefSchemeHandlerFactory {
+ public:
+  CefRefPtr<CefResourceHandler> Create(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
+                                       const CefString&, CefRefPtr<CefRequest> request) override {
+    const bool allowed = frame && frame->IsMain() &&
+        request->GetResourceType() == RT_MAIN_FRAME &&
+        request->GetMethod() == "GET" && request->GetURL() == kStartPage;
+    static char not_found[] = "Not found";
+    CefResponse::HeaderMap headers;
+    headers.emplace("Content-Security-Policy",
+        "default-src 'none'; style-src 'unsafe-inline'; "
+        "form-action https://duckduckgo.com; frame-ancestors 'none'; base-uri 'none'");
+    headers.emplace("Referrer-Policy", "no-referrer");
+    headers.emplace("X-Content-Type-Options", "nosniff");
+    headers.emplace("Cache-Control", "no-store");
+    return new CefStreamResourceHandler(allowed ? 200 : 404, allowed ? "OK" : "Not Found",
+        allowed ? "text/html" : "text/plain", std::move(headers),
+        CefStreamReader::CreateForData(allowed ? kNewTabHtml : not_found,
+            allowed ? sizeof(kNewTabHtml) - 1 : sizeof(not_found) - 1));
+  }
+  IMPLEMENT_REFCOUNTING(StartPageFactory);
+};
 
 bool IsDiagnosticUrl(const CefURLParts& parts) {
   const auto scheme = CefString(&parts.scheme);
@@ -57,7 +84,7 @@ class CefHost final : public BrowserCommands,
 
   void NewTab() override {
     if (shutting_down_) return;
-    if (CreateTab("about:blank")) {
+    if (CreateTab(kStartPage)) {
       shell_.FocusAddress();
     } else {
       shell_.SetStatus(L"Could not open a tab");
@@ -66,6 +93,14 @@ class CefHost final : public BrowserCommands,
 
   void CloseActiveTab() override {
     if (!shutting_down_) RequestActiveClose();
+  }
+
+  void CloseTab(std::size_t index) override {
+    if (shutting_down_) return;
+    const auto entry = browsers_.find(tabs_.IdAt(index));
+    if (entry != browsers_.end() && entry->second.container) {
+      entry->second.browser->GetHost()->CloseBrowser(false);
+    }
   }
 
   void SelectTab(std::size_t index) override {
@@ -234,7 +269,7 @@ class CefHost final : public BrowserCommands,
     if (!frame->IsMain()) return;
     auto* tab = tabs_.Find(browser->GetIdentifier());
     if (!tab) return;
-    const auto address = url == "about:blank" ? std::wstring() : url.ToWString();
+    const auto address = (url == kStartPage || url == "about:blank") ? std::wstring() : url.ToWString();
     if (tab->address == address) return;
     tab->address = address;
     if (tab->id == tabs_.ActiveId()) shell_.SetAddress(tab->address);
@@ -250,13 +285,17 @@ class CefHost final : public BrowserCommands,
     if (tab->id == tabs_.ActiveId()) shell_.SetStatus(tab->title);
   }
 
-  void OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool, bool can_go_back,
+  void OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool loading, bool can_go_back,
                             bool can_go_forward) override {
     auto* tab = tabs_.Find(browser->GetIdentifier());
     if (!tab) return;
+    tab->loading = loading;
     tab->can_go_back = can_go_back;
     tab->can_go_forward = can_go_forward;
-    if (tab->id == tabs_.ActiveId()) shell_.SetHistory(can_go_back, can_go_forward);
+    if (tab->id == tabs_.ActiveId()) {
+      shell_.SetHistory(can_go_back, can_go_forward);
+      shell_.SetLoading(loading);
+    }
   }
 
   void OnLoadError(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, ErrorCode error,
@@ -323,6 +362,7 @@ class CefHost final : public BrowserCommands,
       shell_.SetAddress(tab->address);
       shell_.SetStatus(tab->title);
       shell_.SetHistory(tab->can_go_back, tab->can_go_forward);
+      shell_.SetLoading(tab->loading);
     }
     if (focus_content) {
       if (const auto browser = ActiveBrowser()) browser->GetHost()->SetFocus(true);
@@ -357,7 +397,8 @@ class PrototypeApp final : public CefApp, public CefBrowserProcessHandler {
 
   void OnContextInitialized() override {
     host_ = new CefHost();
-    started_ = host_->Start(instance_);
+    started_ = CefRegisterSchemeHandlerFactory("https", "nort.invalid", new StartPageFactory()) &&
+               host_->Start(instance_);
     if (!started_) CefQuitMessageLoop();
   }
 

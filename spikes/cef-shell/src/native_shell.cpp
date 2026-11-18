@@ -1,15 +1,36 @@
 #include "native_shell.h"
 
 #include <commctrl.h>
+#include <dwmapi.h>
+#include <windowsx.h>
 
 #include <algorithm>
 #include <array>
+#include <utility>
 
 namespace {
 constexpr wchar_t kWindowClass[] = L"NortCefPrototype";
 constexpr wchar_t kWindowTitle[] = L"NORT Browser";
-constexpr int kTabRowHeight = 32;
-constexpr int kToolbarHeight = kTabRowHeight + 40;
+constexpr int kTabRowHeight = 42;
+constexpr int kToolbarHeight = kTabRowHeight + 47;
+constexpr COLORREF kBackground = RGB(16, 17, 22);
+constexpr COLORREF kSurface = RGB(25, 27, 34);
+constexpr COLORREF kElevated = RGB(36, 38, 48);
+constexpr COLORREF kAccent = RGB(239, 51, 64);
+constexpr COLORREF kText = RGB(245, 245, 247);
+constexpr COLORREF kMuted = RGB(155, 157, 168);
+constexpr COLORREF kBorder = RGB(52, 54, 64);
+
+void PaintRect(HDC dc, const RECT& bounds, COLORREF color) {
+  const auto brush = CreateSolidBrush(color);
+  FillRect(dc, &bounds, brush);
+  DeleteObject(brush);
+}
+
+void Line(HDC dc, int x, int y, int to_x, int to_y) {
+  MoveToEx(dc, x, y, nullptr);
+  LineTo(dc, to_x, to_y);
+}
 constexpr int kMaxAddressLength = 4096;
 enum ControlId { kBack = 100, kForward, kReload, kAddress, kGo, kTabs, kNewTab };
 enum Shortcut { kOpen, kClose, kNext, kPrevious };
@@ -60,13 +81,13 @@ bool NativeShell::CreateControls() {
     }
     return control;
   };
-  tabs_ = add(WC_TABCONTROLW, L"Tabs", TCS_FIXEDWIDTH | TCS_FOCUSONBUTTONDOWN, kTabs);
-  new_tab_ = add(L"BUTTON", L"+", BS_PUSHBUTTON, kNewTab);
-  back_ = add(L"BUTTON", L"Back", BS_PUSHBUTTON, kBack);
-  forward_ = add(L"BUTTON", L"Forward", BS_PUSHBUTTON, kForward);
-  reload_ = add(L"BUTTON", L"Reload", BS_PUSHBUTTON, kReload);
-  address_ = add(L"EDIT", L"", ES_LEFT | ES_AUTOHSCROLL, kAddress, WS_EX_CLIENTEDGE);
-  go_ = add(L"BUTTON", L"Go", BS_PUSHBUTTON, kGo);
+  tabs_ = add(WC_TABCONTROLW, L"Tabs", TCS_FIXEDWIDTH | TCS_FOCUSONBUTTONDOWN | WS_CLIPCHILDREN, kTabs);
+  new_tab_ = add(L"BUTTON", L"+", BS_OWNERDRAW, kNewTab);
+  back_ = add(L"BUTTON", L"Back", BS_OWNERDRAW, kBack);
+  forward_ = add(L"BUTTON", L"Forward", BS_OWNERDRAW, kForward);
+  reload_ = add(L"BUTTON", L"Reload", BS_OWNERDRAW, kReload);
+  address_ = add(L"EDIT", L"", ES_LEFT | ES_AUTOHSCROLL, kAddress);
+  go_ = add(L"BUTTON", L"Go", BS_OWNERDRAW, kGo);
   if (!tabs_ || !new_tab_ || !back_ || !forward_ || !reload_ || !address_ || !go_) {
     return false;
   }
@@ -74,6 +95,14 @@ bool NativeShell::CreateControls() {
   original_address_proc_ = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(
       address_, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(AddressProc)));
   SendMessageW(address_, EM_SETLIMITTEXT, kMaxAddressLength, 0);
+  SendMessageW(address_, EM_SETCUEBANNER, FALSE, reinterpret_cast<LPARAM>(L"Enter an address"));
+  for (const auto control : {tabs_, new_tab_, back_, forward_, reload_, go_}) {
+    if (!SetWindowSubclass(control, SurfaceProc, 1, reinterpret_cast<DWORD_PTR>(this))) {
+      return false;
+    }
+  }
+  UpdateTheme();
+  UpdateFont();
   SetHistory(false, false);
   Layout();
   return original_address_proc_ != nullptr;
@@ -82,27 +111,201 @@ bool NativeShell::CreateControls() {
 RECT NativeShell::ContentBounds() const {
   RECT bounds{};
   GetClientRect(window_, &bounds);
-  bounds.top = std::min<LONG>(kToolbarHeight, bounds.bottom);
+  bounds.top = std::min<LONG>(Px(kToolbarHeight), bounds.bottom);
   return bounds;
+}
+
+int NativeShell::Px(int value) const {
+  return MulDiv(value, static_cast<int>(dpi_), 96);
+}
+
+void NativeShell::UpdateTheme() {
+  const HIGHCONTRASTW initial{sizeof(HIGHCONTRASTW), 0, nullptr};
+  auto contrast = initial;
+  high_contrast_ = SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(contrast), &contrast, 0) &&
+                   (contrast.dwFlags & HCF_HIGHCONTRASTON) != 0;
+  const BOOL dark = !high_contrast_;
+  DwmSetWindowAttribute(window_, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof(dark));
+  if (!field_brush_) field_brush_ = CreateSolidBrush(kSurface);
+  RedrawWindow(window_, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
+}
+
+void NativeShell::UpdateFont() {
+  const auto previous = font_;
+  font_ = CreateFontW(-Px(14), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
+      DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+      CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+  const auto font = font_ ? reinterpret_cast<HGDIOBJ>(font_) : GetStockObject(DEFAULT_GUI_FONT);
+  for (const auto control : {tabs_, new_tab_, back_, forward_, reload_, address_, go_}) {
+    SendMessageW(control, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
+  }
+  if (previous) DeleteObject(previous);
+  SendMessageW(address_, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN,
+               MAKELPARAM(Px(3), Px(3)));
 }
 
 void NativeShell::Layout() {
   const RECT bounds = ContentBounds();
-  const int go_x = std::max<int>(232, bounds.right - 56);
-  const int tabs_width = std::max<int>(1, bounds.right - 52);
-  MoveWindow(tabs_, 8, 4, tabs_width, kTabRowHeight - 4, TRUE);
-  MoveWindow(new_tab_, tabs_width + 14, 4, 30, 24, TRUE);
+  const int go_x = std::max(Px(161), static_cast<int>(bounds.right) - Px(44));
+  const int tabs_width = std::max(1, static_cast<int>(bounds.right) - Px(60));
+  const int row = Px(kTabRowHeight);
+  MoveWindow(tabs_, Px(10), Px(5), tabs_width, Px(35), TRUE);
+  MoveWindow(new_tab_, tabs_width + Px(17), Px(7), Px(32), Px(30), TRUE);
   const int count = std::max(1, TabCtrl_GetItemCount(tabs_));
-  TabCtrl_SetItemSize(tabs_, std::clamp(tabs_width / count, 80, 180), 24);
-  MoveWindow(back_, 8, kTabRowHeight + 8, 56, 24, TRUE);
-  MoveWindow(forward_, 68, kTabRowHeight + 8, 68, 24, TRUE);
-  MoveWindow(reload_, 140, kTabRowHeight + 8, 62, 24, TRUE);
-  MoveWindow(address_, 208, kTabRowHeight + 8, go_x - 214, 24, TRUE);
-  MoveWindow(go_, go_x, kTabRowHeight + 8, 48, 24, TRUE);
+  TabCtrl_SetItemSize(tabs_, std::clamp(tabs_width / count, Px(92), Px(204)), Px(31));
+  MoveWindow(back_, Px(10), row + Px(6), Px(32), Px(33), TRUE);
+  MoveWindow(forward_, Px(46), row + Px(6), Px(32), Px(33), TRUE);
+  MoveWindow(reload_, Px(82), row + Px(6), Px(32), Px(33), TRUE);
+  MoveWindow(address_, Px(131), row + Px(13), std::max(1, go_x - Px(139)), Px(21), TRUE);
+  MoveWindow(go_, go_x, row + Px(6), Px(32), Px(33), TRUE);
+  InvalidateRect(window_, nullptr, FALSE);
   browser_.Resize(bounds);
 }
 
+void NativeShell::SetLoading(bool loading) {
+  if (loading_ == loading) return;
+  loading_ = loading;
+  RECT bounds = ContentBounds();
+  bounds.bottom = bounds.top;
+  bounds.top = std::max<LONG>(0, bounds.top - Px(2));
+  InvalidateRect(window_, &bounds, FALSE);
+}
+
+void NativeShell::DrawTabs(HWND window) {
+  PAINTSTRUCT paint{};
+  const auto dc = BeginPaint(window, &paint);
+  RECT area{};
+  GetClientRect(window, &area);
+  PaintRect(dc, area, kBackground);
+  SetBkMode(dc, TRANSPARENT);
+  if (font_) SelectObject(dc, font_);
+  const int selected = TabCtrl_GetCurSel(window);
+  POINT cursor{};
+  GetCursorPos(&cursor);
+  ScreenToClient(window, &cursor);
+  for (int index = 0; index < TabCtrl_GetItemCount(window); ++index) {
+    RECT tab{};
+    if (!TabCtrl_GetItemRect(window, index, &tab)) continue;
+    InflateRect(&tab, -Px(2), 0);
+    const bool active = index == selected;
+    const bool hover = PtInRect(&tab, cursor) != FALSE;
+    if (active || hover) PaintRect(dc, tab, active ? kElevated : kSurface);
+    if (active) {
+      const RECT rule{tab.left + Px(7), tab.bottom - Px(2), tab.right - Px(7), tab.bottom};
+      PaintRect(dc, rule, kAccent);
+    }
+    wchar_t label[128]{};
+    TCITEMW item{};
+    item.mask = TCIF_TEXT;
+    item.pszText = label;
+    item.cchTextMax = ARRAYSIZE(label);
+    SendMessageW(window, TCM_GETITEMW, index, reinterpret_cast<LPARAM>(&item));
+    RECT text{tab.left + Px(12), tab.top, tab.right - Px(33), tab.bottom - Px(2)};
+    SetTextColor(dc, active ? kText : kMuted);
+    DrawTextW(dc, label, -1, &text, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
+    const int x = tab.right - Px(15);
+    const int y = (tab.top + tab.bottom) / 2;
+    const auto pen = CreatePen(PS_SOLID, Px(1), hover && cursor.x > tab.right - Px(29)
+                                                  ? kAccent : kMuted);
+    const auto old = SelectObject(dc, pen);
+    Line(dc, x - Px(3), y - Px(3), x + Px(4), y + Px(4));
+    Line(dc, x + Px(3), y - Px(3), x - Px(4), y + Px(4));
+    SelectObject(dc, old);
+    DeleteObject(pen);
+    if (active && GetFocus() == tabs_) DrawFocusRect(dc, &text);
+  }
+  EndPaint(window, &paint);
+}
+
+void NativeShell::DrawButton(const DRAWITEMSTRUCT& item) {
+  POINT cursor{};
+  GetCursorPos(&cursor);
+  ScreenToClient(item.hwndItem, &cursor);
+  const bool hover = PtInRect(&item.rcItem, cursor) != FALSE;
+  const bool disabled = (item.itemState & ODS_DISABLED) != 0;
+  const auto dc = item.hDC;
+  const bool active = (item.itemState & ODS_SELECTED) != 0;
+  const COLORREF background = high_contrast_ ? GetSysColor(active ? COLOR_HIGHLIGHT : COLOR_BTNFACE) :
+      hover && !disabled ? kElevated : kBackground;
+  const COLORREF ink = high_contrast_ ? GetSysColor(disabled ? COLOR_GRAYTEXT :
+      active ? COLOR_HIGHLIGHTTEXT : COLOR_BTNTEXT) :
+      disabled ? kMuted : hover && (item.CtlID == kNewTab || item.CtlID == kGo) ? kAccent : kText;
+  PaintRect(dc, item.rcItem, background);
+  const int x = (item.rcItem.left + item.rcItem.right) / 2;
+  const int y = (item.rcItem.top + item.rcItem.bottom) / 2;
+  const auto pen = CreatePen(PS_SOLID, std::max(1, Px(2)), ink);
+  const auto previous = SelectObject(dc, pen);
+  const int d = Px(5);
+  if (item.CtlID == kNewTab) {
+    Line(dc, x - d, y, x + d + 1, y);
+    Line(dc, x, y - d, x, y + d + 1);
+  } else if (item.CtlID == kReload) {
+    Arc(dc, x - d, y - d, x + d + 1, y + d + 1, x + d, y, x, y - d);
+    Line(dc, x + d, y, x + d, y - Px(5));
+    Line(dc, x + d, y, x + Px(1), y);
+  } else {
+    const int direction = item.CtlID == kBack ? -1 : 1;
+    Line(dc, x - direction * d, y, x + direction * d, y);
+    Line(dc, x + direction * d, y, x, y - d);
+    Line(dc, x + direction * d, y, x, y + d);
+  }
+  SelectObject(dc, previous);
+  DeleteObject(pen);
+  if ((item.itemState & ODS_FOCUS) != 0) DrawFocusRect(dc, &item.rcItem);
+}
+
+LRESULT CALLBACK NativeShell::SurfaceProc(HWND window, UINT message, WPARAM wparam,
+    LPARAM lparam, UINT_PTR, DWORD_PTR data) {
+  auto* shell = reinterpret_cast<NativeShell*>(data);
+  if (window == shell->tabs_ && !shell->high_contrast_) {
+    if (message == WM_PAINT) {
+      shell->DrawTabs(window);
+      return 0;
+    }
+    if (message == WM_ERASEBKGND) return 1;
+    if (message == WM_LBUTTONDOWN || message == WM_LBUTTONUP || message == WM_MOUSEMOVE) {
+      TCHITTESTINFO hit{{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)}, 0};
+      const int index = TabCtrl_HitTest(window, &hit);
+      RECT tab{};
+      const bool on_close = index >= 0 && TabCtrl_GetItemRect(window, index, &tab) &&
+          hit.pt.x >= tab.right - shell->Px(28);
+      if (message == WM_LBUTTONDOWN && on_close) {
+        shell->pressed_close_ = index;
+        return 0;
+      }
+      if (message == WM_LBUTTONUP && shell->pressed_close_ >= 0) {
+        const int pressed = std::exchange(shell->pressed_close_, -1);
+        if (on_close && index == pressed) shell->browser_.CloseTab(static_cast<std::size_t>(index));
+        return 0;
+      }
+      if (message == WM_MOUSEMOVE) {
+        if (index != shell->hover_tab_ || on_close != shell->hover_close_) {
+          shell->hover_tab_ = index;
+          shell->hover_close_ = on_close;
+          InvalidateRect(window, nullptr, FALSE);
+        }
+      }
+    }
+    if (message == WM_MOUSELEAVE) {
+      shell->pressed_close_ = shell->hover_tab_ = -1;
+      shell->hover_close_ = false;
+    }
+  }
+  if (message == WM_MOUSEMOVE) {
+    TRACKMOUSEEVENT track{sizeof(track), TME_QUERY, window, 0};
+    if (!TrackMouseEvent(&track) || !(track.dwFlags & TME_LEAVE)) {
+      track = {sizeof(track), TME_LEAVE, window, 0};
+      TrackMouseEvent(&track);
+      if (window != shell->tabs_) InvalidateRect(window, nullptr, FALSE);
+    }
+  } else if (message == WM_MOUSELEAVE || message == WM_SETFOCUS || message == WM_KILLFOCUS) {
+    InvalidateRect(window, nullptr, FALSE);
+  }
+  return DefSubclassProc(window, message, wparam, lparam);
+}
+
 void NativeShell::SetTabs(const std::vector<std::wstring>& titles) {
+  pressed_close_ = -1;
   TabCtrl_DeleteAllItems(tabs_);
   for (int index = 0; index < static_cast<int>(titles.size()); ++index) {
     TCITEMW item{};
@@ -129,7 +332,10 @@ void NativeShell::SetTabTitle(int index, const std::wstring& title) {
   SendMessageW(tabs_, TCM_SETITEMW, index, reinterpret_cast<LPARAM>(&item));
 }
 
-void NativeShell::SetSelectedTab(int index) { TabCtrl_SetCurSel(tabs_, index); }
+void NativeShell::SetSelectedTab(int index) {
+  TabCtrl_SetCurSel(tabs_, index);
+  InvalidateRect(tabs_, nullptr, FALSE);
+}
 
 void NativeShell::FocusAddress() {
   SetFocus(address_);
@@ -229,12 +435,64 @@ LRESULT CALLBACK NativeShell::WindowProc(HWND window, UINT message, WPARAM wpara
 LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
   switch (message) {
     case WM_CREATE:
+      dpi_ = GetDpiForWindow(window_);
+      if (!dpi_) dpi_ = 96;
       return CreateControls() ? 0 : -1;
+    case WM_DPICHANGED: {
+      dpi_ = HIWORD(wparam);
+      const auto* frame = reinterpret_cast<const RECT*>(lparam);
+      UpdateFont();
+      SetWindowPos(window_, nullptr, frame->left, frame->top, frame->right - frame->left,
+                   frame->bottom - frame->top, SWP_NOZORDER | SWP_NOACTIVATE);
+      Layout();
+      return 0;
+    }
+    case WM_SETTINGCHANGE:
+    case WM_SYSCOLORCHANGE:
+      UpdateTheme();
+      break;
+    case WM_ERASEBKGND:
+      if (!high_contrast_) return 1;
+      break;
+    case WM_PAINT: {
+      PAINTSTRUCT paint{};
+      const auto dc = BeginPaint(window_, &paint);
+      RECT toolbar = ContentBounds();
+      toolbar.bottom = toolbar.top;
+      toolbar.top = 0;
+      PaintRect(dc, toolbar, high_contrast_ ? GetSysColor(COLOR_BTNFACE) : kBackground);
+      if (!high_contrast_) {
+        RECT border{Px(121), Px(kTabRowHeight + 6), toolbar.right - Px(49),
+                    Px(kToolbarHeight - 8)};
+        PaintRect(dc, border, kBorder);
+        InflateRect(&border, -Px(1), -Px(1));
+        PaintRect(dc, border, kSurface);
+        const RECT line{0, toolbar.bottom - Px(2), toolbar.right, toolbar.bottom};
+        PaintRect(dc, line, loading_ ? kAccent : kBorder);
+      }
+      EndPaint(window_, &paint);
+      return 0;
+    }
+    case WM_CTLCOLOREDIT:
+      if (!high_contrast_ && field_brush_ && reinterpret_cast<HWND>(lparam) == address_) {
+        const auto dc = reinterpret_cast<HDC>(wparam);
+        SetTextColor(dc, kText);
+        SetBkColor(dc, kSurface);
+        return reinterpret_cast<LRESULT>(field_brush_);
+      }
+      break;
+    case WM_DRAWITEM:
+      if (const auto* item = reinterpret_cast<const DRAWITEMSTRUCT*>(lparam);
+          item && item->CtlType == ODT_BUTTON) {
+        DrawButton(*item);
+        return TRUE;
+      }
+      break;
     case WM_SIZE:
       if (address_) Layout();
       return 0;
     case WM_GETMINMAXINFO:
-      reinterpret_cast<MINMAXINFO*>(lparam)->ptMinTrackSize = {360, 240};
+      reinterpret_cast<MINMAXINFO*>(lparam)->ptMinTrackSize = {Px(360), Px(265)};
       return 0;
     case WM_COMMAND:
       if (HIWORD(wparam) == BN_CLICKED && lparam != 0) {
@@ -282,6 +540,8 @@ LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
       if (active_shell == this) active_shell = nullptr;
       SetWindowLongPtrW(window, GWLP_USERDATA, 0);
       window_ = nullptr;
+      if (font_) DeleteObject(font_);
+      if (field_brush_) DeleteObject(field_brush_);
       return DefWindowProcW(window, message, wparam, lparam);
     }
   }

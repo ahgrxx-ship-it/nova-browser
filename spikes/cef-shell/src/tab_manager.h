@@ -8,6 +8,7 @@ struct TabState {
   int id;
   std::wstring title = L"New tab";
   std::wstring address;
+  bool loading = false;
   bool can_go_back = false;
   bool can_go_forward = false;
 };

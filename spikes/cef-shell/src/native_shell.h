@@ -11,6 +11,7 @@ class BrowserCommands {
   virtual ~BrowserCommands() = default;
   virtual void NewTab() = 0;
   virtual void CloseActiveTab() = 0;
+  virtual void CloseTab(std::size_t index) = 0;
   virtual void SelectTab(std::size_t index) = 0;
   virtual void CycleTab(bool backwards) = 0;
   virtual void FinishTabClose(int browser_id) = 0;
@@ -35,6 +36,7 @@ class NativeShell {
   void SetAddress(const std::wstring& address);
   void FocusAddress();
   void SetHistory(bool can_go_back, bool can_go_forward);
+  void SetLoading(bool loading);
   void SetStatus(const std::wstring& status);
   void PostTabClose(int browser_id);
   void PostWindowCloseContinuation();
@@ -49,7 +51,14 @@ class NativeShell {
                                       LPARAM lparam);
   static LRESULT CALLBACK MessageHook(int code, WPARAM wparam, LPARAM lparam);
   LRESULT HandleMessage(UINT message, WPARAM wparam, LPARAM lparam);
+  static LRESULT CALLBACK SurfaceProc(HWND window, UINT message, WPARAM wparam,
+      LPARAM lparam, UINT_PTR id, DWORD_PTR data);
   bool CreateControls();
+  int Px(int value) const;
+  void UpdateTheme();
+  void UpdateFont();
+  void DrawTabs(HWND window);
+  void DrawButton(const DRAWITEMSTRUCT& item);
   void SubmitAddress();
   void Layout();
 
@@ -62,6 +71,14 @@ class NativeShell {
   HWND reload_ = nullptr;
   HWND address_ = nullptr;
   HWND go_ = nullptr;
+  UINT dpi_ = 96;
+  bool high_contrast_ = false;
+  bool loading_ = false;
+  int pressed_close_ = -1;
+  int hover_tab_ = -1;
+  bool hover_close_ = false;
+  HFONT font_ = nullptr;
+  HBRUSH field_brush_ = nullptr;
   HHOOK key_hook_ = nullptr;
   WNDPROC original_address_proc_ = nullptr;
 };
