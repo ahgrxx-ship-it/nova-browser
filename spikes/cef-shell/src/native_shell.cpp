@@ -126,6 +126,10 @@ void NativeShell::UpdateTheme() {
                    (contrast.dwFlags & HCF_HIGHCONTRASTON) != 0;
   const BOOL dark = !high_contrast_;
   DwmSetWindowAttribute(window_, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof(dark));
+  const COLORREF caption = high_contrast_ ? DWMWA_COLOR_DEFAULT : kBackground;
+  const COLORREF ink = high_contrast_ ? DWMWA_COLOR_DEFAULT : kText;
+  DwmSetWindowAttribute(window_, DWMWA_CAPTION_COLOR, &caption, sizeof(caption));
+  DwmSetWindowAttribute(window_, DWMWA_TEXT_COLOR, &ink, sizeof(ink));
   if (!field_brush_) field_brush_ = CreateSolidBrush(kSurface);
   RedrawWindow(window_, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
 }
