@@ -115,3 +115,15 @@ de direcciones tienen esquinas redondeadas y el indicador de carga cambia
 a gris azulado. La brújula se incluye en NORT Home y en los recursos del
 ejecutable en cinco tamaños. La prueba Windows comprueba ambos iconos de
 clase, el inicio local, la navegación HTTPS y la limpieza del perfil.
+
+## Misión 007 — Persistent Browser Core
+
+La barra Slate añade una estrella para guardar o quitar la página actual y
+un menú nativo de favoritos e historial. Ambos permiten abrir y eliminar
+entradas. El historial también ofrece borrado completo con confirmación.
+
+Rust guarda ambos conjuntos en SQLite bajo `%LOCALAPPDATA%\NORT Browser`,
+separado del perfil temporal de Chromium. Un hilo procesa las operaciones
+de disco y devuelve resultados a Win32. La CI comprueba que un favorito
+sobrevive al cierre, a la limpieza del perfil y al siguiente inicio.
+La [guía del prototipo](spikes/cef-shell/README.md) describe qué se guarda.

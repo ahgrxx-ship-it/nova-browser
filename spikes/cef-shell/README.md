@@ -14,6 +14,33 @@ The Win32 shell calls the CEF adapter through
 `BrowserCommands`. The adapter calls the Rust navigation policy through a
 synchronous C ABI and leaves URL parsing and rendering to CEF.
 
+## Favorites and history
+
+Use the star to save or remove the active web page. The adjacent library
+button opens Favorites or History. Use an entry's submenu to open or remove
+it. History can also be cleared with a confirmation. The native Windows
+menu uses the system menu appearance.
+
+The Rust bridge owns one bundled SQLite connection on a worker thread.
+It uses a bounded command channel, parameterized writes, versioned
+transactions and 12-entry pages ordered by insertion ID. The initial
+schema is version 1. Newer unsupported schemas are left intact. Win32 and
+CEF send copied arguments and receive bounded result pages through the
+browser-process ABI. No web APIs expose the database.
+
+Windows resolves LocalAppData and stores `NORT Browser/browser.sqlite3`
+there. The temporary CEF profile and its cleaner do not use this path.
+The smoke test overrides the data root through `NORT_TEST_STORAGE_ROOT`
+in its isolated process, outside the temporary profile directory. Neither
+the database nor Chromium data belongs in Git artifacts.
+
+History records completed public HTTP(S) GET documents. Internal pages,
+failed loads and same-document navigation are excluded. URLs with userinfo
+are rejected. The query and fragment are discarded, and for these visits
+the sanitized URL also stands in for the page title. Routes that depend on
+these components may reopen differently. Cookie and form stores remain
+owned by CEF. There is no history sync or telemetry.
+
 ## Build and run on Windows x64
 
 Use PowerShell 7, CMake, Visual Studio 2022 with the C++ desktop workload and

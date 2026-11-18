@@ -1,0 +1,280 @@
+use rusqlite::{params, Connection, OpenFlags};
+use serde::Serialize;
+use std::{fs, path::Path, time::Duration};
+
+pub const PAGE_SIZE: usize = 12;
+
+pub struct Store(Connection);
+
+#[derive(Serialize)]
+pub struct Row {
+    id: String,
+    url: String,
+    title: String,
+    date: String,
+}
+
+pub fn web_address(input: &str) -> bool {
+    let Some((scheme, rest)) = input.split_once("://") else {
+        return false;
+    };
+    let authority = rest.split('/').next().unwrap_or_default();
+    (scheme == "https" || scheme == "http")
+        && !authority.is_empty()
+        && !authority.contains('@')
+        && !authority.eq_ignore_ascii_case("nort.invalid")
+        && !authority.to_ascii_lowercase().starts_with("nort.invalid:")
+        && !input.contains(['?', '#', '\\'])
+        && !input.chars().any(|c| c.is_control() || c.is_whitespace())
+}
+
+pub fn safe_title(title: &str) -> String {
+    title
+        .chars()
+        .filter(|c| {
+            !c.is_control() && !matches!(*c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        })
+        .take(240)
+        .collect()
+}
+
+impl Store {
+    pub fn open(directory: &Path) -> rusqlite::Result<Self> {
+        if !directory.is_absolute() {
+            return Err(rusqlite::Error::InvalidPath(directory.to_path_buf()));
+        }
+        fs::create_dir_all(directory)
+            .map_err(|_| rusqlite::Error::InvalidPath(directory.to_path_buf()))?;
+        let mut db = Connection::open_with_flags(
+            directory.join("browser.sqlite3"),
+            OpenFlags::SQLITE_OPEN_READ_WRITE
+                | OpenFlags::SQLITE_OPEN_CREATE
+                | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )?;
+        db.busy_timeout(Duration::from_millis(250))?;
+        db.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA secure_delete=ON;")?;
+        let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let version: i32 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        match version {
+            0 => tx.execute_batch(
+                "CREATE TABLE bookmarks (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    url TEXT NOT NULL UNIQUE, title TEXT NOT NULL,
+                    created_at INTEGER NOT NULL DEFAULT (unixepoch())
+                 ) STRICT;
+                 CREATE TABLE visits (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    url TEXT NOT NULL, title TEXT NOT NULL,
+                    created_at INTEGER NOT NULL DEFAULT (unixepoch())
+                 ) STRICT;
+                 PRAGMA user_version=1;",
+            )?,
+            1 => (),
+            _ => return Err(rusqlite::Error::InvalidQuery),
+        }
+        tx.commit()?;
+        Ok(Self(db))
+    }
+
+    pub fn bookmarked(&self, url: &str) -> rusqlite::Result<bool> {
+        self.0.query_row(
+            "SELECT EXISTS(SELECT 1 FROM bookmarks WHERE url = ?1)",
+            [url],
+            |r| r.get(0),
+        )
+    }
+
+    #[cfg(test)]
+    fn bookmark(&self, url: &str, title: &str) -> rusqlite::Result<()> {
+        self.0.execute(
+            "INSERT INTO bookmarks(url, title) VALUES (?1, ?2)
+             ON CONFLICT(url) DO NOTHING",
+            params![url, title],
+        )?;
+        Ok(())
+    }
+
+    pub fn visit(&self, url: &str, title: &str) -> rusqlite::Result<i64> {
+        self.0.execute(
+            "INSERT INTO visits(url, title) VALUES (?1, ?2)",
+            params![url, title],
+        )?;
+        Ok(self.0.last_insert_rowid())
+    }
+
+    pub fn toggle(&mut self, url: &str, title: &str) -> rusqlite::Result<bool> {
+        let tx = self
+            .0
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let removed = tx.execute("DELETE FROM bookmarks WHERE url = ?1", [url])? != 0;
+        if !removed {
+            tx.execute(
+                "INSERT INTO bookmarks(url, title) VALUES (?1, ?2)",
+                params![url, title],
+            )?;
+        }
+        tx.commit()?;
+        Ok(!removed)
+    }
+
+    pub fn list(&self, history: bool, before: i64) -> rusqlite::Result<Vec<Row>> {
+        let table = if history { "visits" } else { "bookmarks" };
+        let sql = format!(
+            "SELECT id,url,title,datetime(created_at,'unixepoch','localtime')
+             FROM {table} WHERE id < ?1 ORDER BY id DESC LIMIT ?2"
+        );
+        let mut stmt = self.0.prepare_cached(&sql)?;
+        let rows = stmt.query_map(params![before, PAGE_SIZE + 1], |row| {
+            Ok(Row {
+                id: row.get::<_, i64>(0)?.to_string(),
+                url: row.get(1)?,
+                title: row.get(2)?,
+                date: row.get(3)?,
+            })
+        })?;
+        rows.collect()
+    }
+
+    pub fn remove(&self, history: bool, id: i64) -> rusqlite::Result<()> {
+        let sql = if history {
+            "DELETE FROM visits WHERE id = ?1"
+        } else {
+            "DELETE FROM bookmarks WHERE id = ?1"
+        };
+        self.0.execute(sql, [id])?;
+        Ok(())
+    }
+
+    pub fn clear_history(&self) -> rusqlite::Result<()> {
+        self.0.execute("DELETE FROM visits", [])?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{
+        path::PathBuf,
+        sync::atomic::{AtomicU32, Ordering},
+        time::{SystemTime, UNIX_EPOCH},
+    };
+
+    const EXAMPLE: &str = "https://example.com/";
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+
+    struct Fixture(PathBuf);
+
+    impl Fixture {
+        fn new() -> Self {
+            let stamp = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos();
+            let path = std::env::temp_dir().join(format!(
+                "nort-storage-{}-{stamp}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            ));
+            fs::create_dir(&path).unwrap();
+            Self(path)
+        }
+    }
+
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn bookmark_is_unique_and_survives_reopen() {
+        let fixture = Fixture::new();
+        {
+            let store = Store::open(&fixture.0).unwrap();
+            store.bookmark(EXAMPLE, "Example").unwrap();
+            store.bookmark(EXAMPLE, "Other title").unwrap();
+        }
+        let mut store = Store::open(&fixture.0).unwrap();
+        let rows = store.list(false, i64::MAX).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].title, "Example");
+        assert!(store.bookmarked(EXAMPLE).unwrap());
+        assert!(!store.toggle(EXAMPLE, "Example").unwrap());
+        assert!(store.list(false, i64::MAX).unwrap().is_empty());
+    }
+
+    #[test]
+    fn history_pages_without_overlap_and_deletes_by_id() {
+        let fixture = Fixture::new();
+        let store = Store::open(&fixture.0).unwrap();
+        let first = store.visit(EXAMPLE, "Example").unwrap();
+        for _ in 0..PAGE_SIZE {
+            store.visit(EXAMPLE, "Example").unwrap();
+        }
+        let newest = store.list(true, i64::MAX).unwrap();
+        assert_eq!(newest.len(), PAGE_SIZE + 1);
+        assert!(!newest[0].date.is_empty());
+        let rest = store
+            .list(true, newest[PAGE_SIZE - 1].id.parse().unwrap())
+            .unwrap();
+        assert_eq!(rest.len(), 1);
+        assert_eq!(rest[0].id, first.to_string());
+        store.remove(true, first).unwrap();
+        assert!(store.list(true, first + 1).unwrap().is_empty());
+        assert_eq!(store.list(true, i64::MAX).unwrap().len(), PAGE_SIZE);
+    }
+
+    #[test]
+    fn history_clear_is_explicit_and_leaves_bookmarks() {
+        let fixture = Fixture::new();
+        let mut store = Store::open(&fixture.0).unwrap();
+        assert!(store.toggle(EXAMPLE, "Example").unwrap());
+        store.visit(EXAMPLE, "Example").unwrap();
+        drop(store);
+
+        let store = Store::open(&fixture.0).unwrap();
+        assert_eq!(store.list(true, i64::MAX).unwrap().len(), 1);
+        store.clear_history().unwrap();
+        assert!(store.list(true, i64::MAX).unwrap().is_empty());
+        assert!(store.bookmarked(EXAMPLE).unwrap());
+        let bookmark = &store.list(false, i64::MAX).unwrap()[0];
+        store.remove(false, bookmark.id.parse().unwrap()).unwrap();
+        assert!(!store.bookmarked(EXAMPLE).unwrap());
+    }
+
+    #[test]
+    fn storage_failure_does_not_replace_existing_data() {
+        let fixture = Fixture::new();
+        let blocked = fixture.0.join("blocked");
+        fs::write(&blocked, b"untouched").unwrap();
+        assert!(Store::open(&blocked).is_err());
+        assert_eq!(fs::read(blocked).unwrap(), b"untouched");
+
+        let store = Store::open(&fixture.0).unwrap();
+        store.bookmark(EXAMPLE, "Example").unwrap();
+        store.0.pragma_update(None, "user_version", 999).unwrap();
+        drop(store);
+        assert!(Store::open(&fixture.0).is_err());
+        let raw = Connection::open(fixture.0.join("browser.sqlite3")).unwrap();
+        let count: i64 = raw
+            .query_row("SELECT COUNT(*) FROM bookmarks", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(count, 1);
+    }
+
+    #[test]
+    fn rejects_internal_credentials_queries_and_fragments() {
+        assert!(web_address(EXAMPLE));
+        for url in [
+            "https://nort.invalid/",
+            "https://nort.invalid:443/",
+            "https://user:pass@example.com/",
+            "https://example.com/?q=secret",
+            "https://example.com/#local",
+            "file:///private",
+        ] {
+            assert!(!web_address(url), "{url}");
+        }
+    }
+}
