@@ -1,7 +1,13 @@
 # NORT CEF prototype
 
-This experiment has one browser view, a native Windows address bar and Back,
-Forward, Reload and Go controls. The Win32 shell calls the CEF adapter through
+The native tab strip provides a separate CEF browser view and history for
+each tab. The window starts on Example Domain. New tabs start blank.
+Use + or Ctrl+T to open a tab, Ctrl+W to close it, and Ctrl+Tab or
+Ctrl+Shift+Tab to cycle. Click a tab to select it. Closing the last tab
+closes NORT. Inactive views stay live and retain their page state. Sessions
+continue to share one temporary profile.
+
+The Win32 shell calls the CEF adapter through
 `BrowserCommands`. The adapter calls the Rust navigation policy through a
 synchronous C ABI and leaves URL parsing and rendering to CEF.
 
@@ -39,13 +45,14 @@ It has no installer, updater, or product security review.
 ## Manual validation
 
 1. Open the application and confirm Example Domain renders. Enter a second
-   HTTPS URL and confirm Back, Forward and Reload.
+   HTTPS URL and confirm Back, Forward and Reload. Open two additional tabs,
+   switch by click and keyboard, and check each URL and title after switching.
 2. Open `chrome://sandbox/` and confirm renderer restrictions. For Site
    Isolation, open `chrome://process-internals/` and check the mode and
    renderer identifiers for a controlled cross-site iframe. A switch alone is
    insufficient evidence. The official `cefclient` can keep a diagnostic tab
    open beside the fixture.
-3. Close the window and verify that its child processes exit. Record the
+3. Close one tab with Ctrl+W, then close the window with several tabs open and verify that its child processes exit and the temporary profile is removed. Record the
    result, any failures, and the exact Windows and CEF versions in
    [ENGINE-SPIKE.md](../../ENGINE-SPIKE.md).
 

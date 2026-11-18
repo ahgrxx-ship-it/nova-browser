@@ -1,10 +1,11 @@
 #include "native_shell.h"
+#include "tab_manager.h"
 #include "temporary_profile.h"
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <cwctype>
+#include <map>
 #include <string>
 
 #include "include/cef_app.h"
@@ -37,6 +38,8 @@ class CefHost final : public BrowserCommands,
                       public CefLifeSpanHandler,
                       public CefDisplayHandler,
                       public CefLoadHandler,
+                      public CefKeyboardHandler,
+                      public CefJSDialogHandler,
                       public CefRequestHandler,
                       public CefDownloadHandler {
  public:
@@ -44,13 +47,7 @@ class CefHost final : public BrowserCommands,
 
   bool Start(HINSTANCE instance) {
     if (!shell_.Create(instance)) return false;
-    CefWindowInfo window;
-    const auto bounds = shell_.ContentBounds();
-    window.SetAsChild(shell_.Window(), CefRect(0, bounds.top, bounds.right,
-                                             bounds.bottom - bounds.top));
-    window.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
-    if (!CefBrowserHost::CreateBrowserSync(window, this, kStartPage,
-                                           CefBrowserSettings(), nullptr, nullptr)) {
+    if (!CreateTab(kStartPage)) {
       shell_.Destroy();
       return false;
     }
@@ -58,8 +55,42 @@ class CefHost final : public BrowserCommands,
     return true;
   }
 
+  void NewTab() override {
+    if (shutting_down_) return;
+    if (CreateTab("about:blank")) {
+      shell_.FocusAddress();
+    } else {
+      shell_.SetStatus(L"Could not open a tab");
+    }
+  }
+
+  void CloseActiveTab() override {
+    if (!shutting_down_) RequestActiveClose();
+  }
+
+  void SelectTab(std::size_t index) override {
+    if (!shutting_down_ && tabs_.Select(tabs_.IdAt(index))) RefreshActive(true);
+  }
+
+  void CycleTab(bool backwards) override {
+    if (!shutting_down_ && tabs_.Cycle(backwards)) RefreshActive(true);
+  }
+
+  void FinishTabClose(int browser_id) override {
+    auto entry = browsers_.find(browser_id);
+    if (entry == browsers_.end() || !entry->second.container) return;
+    const auto container = entry->second.container;
+    entry->second.container = nullptr;
+    DestroyWindow(container);
+  }
+
+  void ContinueWindowClose() override {
+    if (shutting_down_) RequestActiveClose();
+  }
+
   void Navigate(const std::wstring& address) override {
-    if (!browser_) return;
+    const auto browser = ActiveBrowser();
+    if (!browser) return;
     const auto input = CefString(address).ToString();
     if (!nort_navigation_input_valid(
             reinterpret_cast<const std::uint8_t*>(input.data()), input.size())) {
@@ -76,30 +107,39 @@ class CefHost final : public BrowserCommands,
       shell_.SetStatus(L"Use an HTTP or HTTPS address");
       return;
     }
-    browser_->GetMainFrame()->LoadURL(CefString(&parts.spec));
-  }
-
-  void Back() override {
-    if (browser_ && browser_->CanGoBack()) browser_->GoBack();
-  }
-
-  void Forward() override {
-    if (browser_ && browser_->CanGoForward()) browser_->GoForward();
-  }
-
-  void Reload() override {
-    if (browser_) browser_->Reload();
-  }
-
-  void Resize(const RECT& bounds) override {
-    if (!browser_) return;
-    if (const auto window = browser_->GetHost()->GetWindowHandle()) {
-      MoveWindow(window, 0, bounds.top, bounds.right, bounds.bottom - bounds.top, TRUE);
+    if (const auto frame = browser->GetMainFrame()) {
+      frame->LoadURL(CefString(&parts.spec));
     }
   }
 
-  bool CanClose() override {
-    return !browser_ || browser_->GetHost()->TryCloseBrowser();
+  void Back() override {
+    if (const auto browser = ActiveBrowser(); browser && browser->CanGoBack()) browser->GoBack();
+  }
+
+  void Forward() override {
+    if (const auto browser = ActiveBrowser(); browser && browser->CanGoForward()) browser->GoForward();
+  }
+
+  void Reload() override {
+    if (const auto browser = ActiveBrowser()) browser->Reload();
+  }
+
+  void Resize(const RECT& bounds) override {
+    const int height = bounds.bottom - bounds.top;
+    for (const auto& item : browsers_) {
+      const auto& entry = item.second;
+      if (!entry.container) continue;
+      MoveWindow(entry.container, 0, bounds.top, bounds.right, height, TRUE);
+      if (const auto child = entry.browser->GetHost()->GetWindowHandle()) {
+        MoveWindow(child, 0, 0, bounds.right, height, TRUE);
+      }
+    }
+  }
+
+  void CloseWindow() override {
+    if (shutting_down_) return;
+    shutting_down_ = true;
+    RequestActiveClose();
   }
 
   CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
@@ -107,15 +147,60 @@ class CefHost final : public BrowserCommands,
   CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
   CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
   CefRefPtr<CefDownloadHandler> GetDownloadHandler() override { return this; }
+  CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override { return this; }
+  CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return this; }
 
   void OnAfterCreated(CefRefPtr<CefBrowser> browser) override {
-    browser_ = browser;
-    Resize(shell_.ContentBounds());
+    if (!creating_parent_) return;
+    const int id = browser->GetIdentifier();
+    if (tabs_.Add(id)) browsers_.emplace(id, BrowserEntry{browser, creating_parent_});
   }
 
-  void OnBeforeClose(CefRefPtr<CefBrowser>) override {
-    browser_ = nullptr;
-    CefQuitMessageLoop();
+  bool DoClose(CefRefPtr<CefBrowser> browser) override {
+    // A child tab must never trigger CEF's default WM_CLOSE on the whole shell.
+    shell_.PostTabClose(browser->GetIdentifier());
+    return true;
+  }
+
+  void OnBeforeClose(CefRefPtr<CefBrowser> browser) override {
+    const int id = browser->GetIdentifier();
+    const auto entry = browsers_.find(id);
+    if (entry == browsers_.end()) return;
+    const bool was_active = id == tabs_.ActiveId();
+    const HWND container = entry->second.container;
+    browsers_.erase(entry);
+    tabs_.Remove(id);
+    if (container) DestroyWindow(container);
+    if (browsers_.empty()) {
+      shell_.Destroy();
+      CefQuitMessageLoop();
+      return;
+    }
+    RefreshTabs();
+    if (shutting_down_) shell_.PostWindowCloseContinuation();
+    else if (was_active) shell_.PostAddressFocus();
+  }
+
+  bool OnBeforeUnloadDialog(CefRefPtr<CefBrowser>, const CefString&, bool is_reload,
+                            CefRefPtr<CefJSDialogCallback> callback) override {
+    const bool allow = MessageBoxW(shell_.Window(),
+        L"This page asks for confirmation before leaving. Continue?",
+        L"NORT Browser", MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2) == IDOK;
+    if (!allow && !is_reload) shutting_down_ = false;
+    callback->Continue(allow, CefString());
+    return true;
+  }
+
+  bool OnPreKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event,
+                     CefEventHandle, bool*) override {
+    if (browser->GetIdentifier() != tabs_.ActiveId() || event.type != KEYEVENT_RAWKEYDOWN) {
+      return false;
+    }
+    return shell_.PostShortcut(event.windows_key_code,
+        (event.modifiers & EVENTFLAG_CONTROL_DOWN) != 0,
+        (event.modifiers & EVENTFLAG_SHIFT_DOWN) != 0,
+        (event.modifiers & EVENTFLAG_ALT_DOWN) != 0,
+        (event.modifiers & EVENTFLAG_IS_REPEAT) != 0);
   }
 
   bool OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, int,
@@ -138,36 +223,117 @@ class CefHost final : public BrowserCommands,
 
   bool OnBeforeBrowse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
                       CefRefPtr<CefRequest> request, bool, bool) override {
-    if (!frame->IsMain()) return false;
+    if (!frame->IsMain() || request->GetURL() == "about:blank") return false;
     CefURLParts parts;
     return !CefParseURL(request->GetURL(), parts) ||
            (!IsWebUrl(parts) && !IsDiagnosticUrl(parts));
   }
 
-  void OnAddressChange(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
+  void OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                        const CefString& url) override {
-    if (frame->IsMain()) shell_.SetAddress(url.ToWString());
+    if (!frame->IsMain()) return;
+    auto* tab = tabs_.Find(browser->GetIdentifier());
+    if (!tab) return;
+    const auto address = url == "about:blank" ? std::wstring() : url.ToWString();
+    if (tab->address == address) return;
+    tab->address = address;
+    if (tab->id == tabs_.ActiveId()) shell_.SetAddress(tab->address);
   }
 
-  void OnTitleChange(CefRefPtr<CefBrowser>, const CefString& title) override {
-    shell_.SetStatus(title.ToWString());
+  void OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString& title) override {
+    auto* tab = tabs_.Find(browser->GetIdentifier());
+    if (!tab) return;
+    const auto name = title.empty() || title == "about:blank" ? L"New tab" : title.ToWString();
+    if (tab->title == name) return;
+    tab->title = name;
+    shell_.SetTabTitle(tabs_.IndexOf(tab->id), tab->title);
+    if (tab->id == tabs_.ActiveId()) shell_.SetStatus(tab->title);
   }
 
-  void OnLoadingStateChange(CefRefPtr<CefBrowser>, bool, bool can_go_back,
+  void OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool, bool can_go_back,
                             bool can_go_forward) override {
-    shell_.SetHistory(can_go_back, can_go_forward);
+    auto* tab = tabs_.Find(browser->GetIdentifier());
+    if (!tab) return;
+    tab->can_go_back = can_go_back;
+    tab->can_go_forward = can_go_forward;
+    if (tab->id == tabs_.ActiveId()) shell_.SetHistory(can_go_back, can_go_forward);
   }
 
-  void OnLoadError(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, ErrorCode error,
+  void OnLoadError(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, ErrorCode error,
                    const CefString& error_text, const CefString&) override {
-    if (frame->IsMain() && error != ERR_ABORTED) {
+    if (frame->IsMain() && error != ERR_ABORTED && browser->GetIdentifier() == tabs_.ActiveId()) {
       shell_.SetStatus(L"Navigation failed: " + error_text.ToWString());
     }
   }
 
  private:
+  struct BrowserEntry {
+    CefRefPtr<CefBrowser> browser;
+    HWND container;
+  };
+
+  bool CreateTab(const CefString& url) {
+    const auto bounds = shell_.ContentBounds();
+    const int height = bounds.bottom - bounds.top;
+    creating_parent_ = CreateWindowExW(0, L"STATIC", nullptr,
+        WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
+        0, bounds.top, bounds.right, height, shell_.Window(), nullptr,
+        reinterpret_cast<HINSTANCE>(GetWindowLongPtrW(shell_.Window(), GWLP_HINSTANCE)), nullptr);
+    if (!creating_parent_) return false;
+
+    CefWindowInfo window;
+    window.SetAsChild(creating_parent_, CefRect(0, 0, bounds.right, height));
+    window.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
+    const auto browser = CefBrowserHost::CreateBrowserSync(
+        window, this, url, CefBrowserSettings(), nullptr, nullptr);
+    const auto container = creating_parent_;
+    creating_parent_ = nullptr;
+    if (!browser) {
+      DestroyWindow(container);
+      return false;
+    }
+    RefreshTabs();
+    return true;
+  }
+
+  CefRefPtr<CefBrowser> ActiveBrowser() const {
+    const auto entry = browsers_.find(tabs_.ActiveId());
+    return entry == browsers_.end() || !entry->second.container ? nullptr : entry->second.browser;
+  }
+
+  void RequestActiveClose() {
+    if (const auto browser = ActiveBrowser()) browser->GetHost()->CloseBrowser(false);
+  }
+
+  void RefreshTabs() {
+    std::vector<std::wstring> titles;
+    titles.reserve(tabs_.Tabs().size());
+    for (const auto& tab : tabs_.Tabs()) titles.push_back(tab.title);
+    shell_.SetTabs(titles);
+    RefreshActive(false);
+  }
+
+  void RefreshActive(bool focus_content) {
+    const int id = tabs_.ActiveId();
+    for (const auto& [browser_id, entry] : browsers_) {
+      if (entry.container) ShowWindow(entry.container, browser_id == id ? SW_SHOWNA : SW_HIDE);
+    }
+    if (const auto* tab = tabs_.Find(id)) {
+      shell_.SetSelectedTab(tabs_.IndexOf(id));
+      shell_.SetAddress(tab->address);
+      shell_.SetStatus(tab->title);
+      shell_.SetHistory(tab->can_go_back, tab->can_go_forward);
+    }
+    if (focus_content) {
+      if (const auto browser = ActiveBrowser()) browser->GetHost()->SetFocus(true);
+    }
+  }
+
   NativeShell shell_;
-  CefRefPtr<CefBrowser> browser_;
+  TabManager tabs_;
+  std::map<int, BrowserEntry> browsers_;
+  HWND creating_parent_ = nullptr;
+  bool shutting_down_ = false;
   IMPLEMENT_REFCOUNTING(CefHost);
 };
 
@@ -190,13 +356,14 @@ class PrototypeApp final : public CefApp, public CefBrowserProcessHandler {
   }
 
   void OnContextInitialized() override {
-    CefRefPtr<CefHost> host = new CefHost();
-    started_ = host->Start(instance_);
+    host_ = new CefHost();
+    started_ = host_->Start(instance_);
     if (!started_) CefQuitMessageLoop();
   }
 
  private:
   HINSTANCE instance_;
+  CefRefPtr<CefHost> host_;
   bool started_ = false;
   IMPLEMENT_REFCOUNTING(PrototypeApp);
 };

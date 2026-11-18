@@ -32,7 +32,7 @@ add_custom_target(nort_policy
   VERBATIM)
 
 set(CEF_TARGET_OUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/package")
-add_library(nort-spike SHARED src/cef_host.cpp src/native_shell.cpp src/temporary_profile.cpp)
+add_library(nort-spike SHARED src/cef_host.cpp src/native_shell.cpp src/tab_manager.cpp src/temporary_profile.cpp)
 SET_LIBRARY_TARGET_PROPERTIES(nort-spike)
 set_target_properties(nort-spike PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CEF_TARGET_OUT_DIR}")
@@ -63,3 +63,9 @@ target_include_directories(temporary_profile_test PRIVATE src)
 target_link_libraries(temporary_profile_test PRIVATE ntdll ole32)
 add_test(NAME temporary_profile COMMAND temporary_profile_test)
 set_tests_properties(temporary_profile PROPERTIES TIMEOUT 15)
+
+add_executable(tab_manager_test tests/tab_manager_test.cpp src/tab_manager.cpp)
+target_compile_features(tab_manager_test PRIVATE cxx_std_20)
+target_include_directories(tab_manager_test PRIVATE src)
+add_test(NAME tab_manager COMMAND tab_manager_test)
+set_tests_properties(tab_manager PROPERTIES TIMEOUT 15)

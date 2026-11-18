@@ -84,3 +84,15 @@ sandbox de renderizadores y Site Isolation. Pasaron HTTPS, Atrás,
 Adelante, Recargar y el cierre local. La comparación con el cliente
 oficial sigue abierta. La próxima tarea es reproducir el aislamiento
 en otro equipo Windows limpio y registrar si Chromium hace fallback.
+
+## Misión 005 — Tab Core
+
+Cada pestaña tiene su propio navegador CEF, historial y estado de página.
+La barra Win32 incluye el botón +, títulos, selección y atajos. Las vistas
+inactivas permanecen vivas. Se conserva el perfil temporal de sesión y el
+cierre de CEF espera a que terminen todas las pestañas.
+
+Las pruebas del gestor cubren identificadores, selección, historial de
+controles y cierre. La prueba Windows abre tres pestañas, cierra una, vuelve
+a abrir una tercera y comprueba que el cierre de la ventana libera el perfil
+y termina los procesos. Los resultados se verifican en GitHub Actions.
