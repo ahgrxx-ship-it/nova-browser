@@ -32,8 +32,12 @@ add_custom_target(nort_policy
   VERBATIM)
 
 set(CEF_TARGET_OUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/package")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/resources/new_tab.html")
-file(READ "${CMAKE_CURRENT_SOURCE_DIR}/resources/new_tab.html" NORT_NEW_TAB_HTML)
+set(nort_resources "${CMAKE_CURRENT_SOURCE_DIR}/resources")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+  "${nort_resources}/new_tab.html" "${nort_resources}/compass.svg")
+file(READ "${nort_resources}/new_tab.html" NORT_NEW_TAB_TEMPLATE)
+file(READ "${nort_resources}/compass.svg" NORT_COMPASS)
+string(CONFIGURE "${NORT_NEW_TAB_TEMPLATE}" NORT_NEW_TAB_HTML @ONLY)
 configure_file(resources/new_tab.h.in "${CMAKE_CURRENT_BINARY_DIR}/new_tab_html.h" @ONLY)
 add_library(nort-spike SHARED src/cef_host.cpp src/native_shell.cpp src/tab_manager.cpp src/temporary_profile.cpp)
 SET_LIBRARY_TARGET_PROPERTIES(nort-spike)
@@ -46,7 +50,18 @@ target_link_libraries(nort-spike PRIVATE
   libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS} "${policy_lib}"
   userenv ntdll dbghelp synchronization ole32 dwmapi)
 
-COPY_SINGLE_FILE(nort-spike "${CEF_BINARY_DIR}/bootstrap.exe" "${CEF_TARGET_OUT_DIR}/nort-spike.exe")
+find_program(POWERSHELL_EXECUTABLE pwsh REQUIRED)
+set(nort_executable "${CEF_TARGET_OUT_DIR}/nort-spike.exe")
+set(nort_icon "${nort_resources}/nort.ico")
+set(nort_icon_script "${nort_resources}/set-bootstrap-icon.ps1")
+add_custom_command(
+  OUTPUT "${nort_executable}"
+  COMMAND "${CMAKE_COMMAND}" -E copy "${CEF_BINARY_DIR}/bootstrap.exe" "${nort_executable}"
+  COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -File "${nort_icon_script}"
+    -Executable "${nort_executable}" -Icon "${nort_icon}"
+  DEPENDS nort-spike "${CEF_BINARY_DIR}/bootstrap.exe" "${nort_icon}" "${nort_icon_script}"
+  VERBATIM)
+add_custom_target(nort_bootstrap ALL DEPENDS "${nort_executable}")
 COPY_FILES(nort-spike "${CEF_BINARY_FILES}" "${CEF_BINARY_DIR}" "${CEF_TARGET_OUT_DIR}")
 COPY_FILES(nort-spike "${CEF_RESOURCE_FILES}" "${CEF_RESOURCE_DIR}" "${CEF_TARGET_OUT_DIR}")
 COPY_SINGLE_FILE(nort-spike "${CEF_ROOT}/LICENSE.txt" "${CEF_TARGET_OUT_DIR}/CEF-LICENSE.txt")

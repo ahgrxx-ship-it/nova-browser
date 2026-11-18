@@ -11,20 +11,38 @@
 namespace {
 constexpr wchar_t kWindowClass[] = L"NortCefPrototype";
 constexpr wchar_t kWindowTitle[] = L"NORT Browser";
-constexpr int kTabRowHeight = 42;
-constexpr int kToolbarHeight = kTabRowHeight + 47;
-constexpr COLORREF kBackground = RGB(16, 17, 22);
-constexpr COLORREF kSurface = RGB(25, 27, 34);
-constexpr COLORREF kElevated = RGB(36, 38, 48);
-constexpr COLORREF kAccent = RGB(239, 51, 64);
-constexpr COLORREF kText = RGB(245, 245, 247);
-constexpr COLORREF kMuted = RGB(155, 157, 168);
-constexpr COLORREF kBorder = RGB(52, 54, 64);
+constexpr int kTabRowHeight = 38;
+constexpr int kToolbarHeight = kTabRowHeight + 44;
+constexpr COLORREF kBackground = RGB(16, 17, 24);
+constexpr COLORREF kSurface = RGB(30, 33, 48);
+constexpr COLORREF kElevated = RGB(48, 52, 69);
+constexpr COLORREF kText = RGB(245, 246, 250);
+constexpr COLORREF kMuted = RGB(154, 158, 175);
+constexpr COLORREF kBorder = RGB(54, 58, 76);
+constexpr WORD kBootstrapIcon = 32512;
 
 void PaintRect(HDC dc, const RECT& bounds, COLORREF color) {
   const auto brush = CreateSolidBrush(color);
   FillRect(dc, &bounds, brush);
   DeleteObject(brush);
+}
+
+void PaintRounded(HDC dc, const RECT& bounds, int roundness, COLORREF fill, COLORREF border) {
+  const auto brush = CreateSolidBrush(fill);
+  const auto pen = CreatePen(PS_SOLID, 1, border);
+  const auto old_brush = SelectObject(dc, brush);
+  const auto old_pen = SelectObject(dc, pen);
+  RoundRect(dc, bounds.left, bounds.top, bounds.right, bounds.bottom, roundness, roundness);
+  SelectObject(dc, old_pen);
+  SelectObject(dc, old_brush);
+  DeleteObject(pen);
+  DeleteObject(brush);
+}
+
+HPEN IconPen(int width, COLORREF ink) {
+  const LOGBRUSH brush{BS_SOLID, ink, 0};
+  return ExtCreatePen(PS_GEOMETRIC | PS_SOLID | PS_ENDCAP_ROUND | PS_JOIN_ROUND,
+                      width, &brush, 0, nullptr);
 }
 
 void Line(HDC dc, int x, int y, int to_x, int to_y) {
@@ -44,13 +62,19 @@ thread_local NativeShell* active_shell = nullptr;
 bool NativeShell::Create(HINSTANCE instance) {
   INITCOMMONCONTROLSEX common_controls{sizeof(common_controls), ICC_TAB_CLASSES};
   if (!InitCommonControlsEx(&common_controls)) return false;
-  WNDCLASSW window_class{};
+  const auto executable = GetModuleHandleW(nullptr);
+  const auto icon = MAKEINTRESOURCEW(kBootstrapIcon);
+  WNDCLASSEXW window_class{};
+  window_class.cbSize = sizeof(window_class);
   window_class.hInstance = instance;
+  window_class.hIcon = LoadIconW(executable, icon);
+  window_class.hIconSm = static_cast<HICON>(LoadImageW(executable, icon, IMAGE_ICON,
+      GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_SHARED));
   window_class.lpszClassName = kWindowClass;
   window_class.lpfnWndProc = WindowProc;
   window_class.hCursor = LoadCursorW(nullptr, IDC_ARROW);
   window_class.hbrBackground = GetSysColorBrush(COLOR_BTNFACE);
-  if (!RegisterClassW(&window_class)) {
+  if (!RegisterClassExW(&window_class)) {
     return false;
   }
   window_ = CreateWindowExW(0, kWindowClass, kWindowTitle,
@@ -156,14 +180,14 @@ void NativeShell::Layout() {
   const int tab_width = std::clamp((available - Px(6)) / count, Px(92), Px(204));
   const int tabs_width = std::min(available, tab_width * count + Px(6));
   const int row = Px(kTabRowHeight);
-  MoveWindow(tabs_, Px(10), Px(5), tabs_width, Px(35), TRUE);
-  MoveWindow(new_tab_, tabs_width + Px(13), Px(7), Px(32), Px(30), TRUE);
-  TabCtrl_SetItemSize(tabs_, tab_width, Px(31));
-  MoveWindow(back_, Px(10), row + Px(6), Px(32), Px(33), TRUE);
-  MoveWindow(forward_, Px(46), row + Px(6), Px(32), Px(33), TRUE);
-  MoveWindow(reload_, Px(82), row + Px(6), Px(32), Px(33), TRUE);
-  MoveWindow(address_, Px(131), row + Px(13), std::max(1, go_x - Px(139)), Px(21), TRUE);
-  MoveWindow(go_, go_x, row + Px(6), Px(32), Px(33), TRUE);
+  MoveWindow(tabs_, Px(10), Px(4), tabs_width, Px(33), TRUE);
+  MoveWindow(new_tab_, tabs_width + Px(13), Px(5), Px(32), Px(30), TRUE);
+  TabCtrl_SetItemSize(tabs_, tab_width, Px(29));
+  MoveWindow(back_, Px(10), row + Px(4), Px(32), Px(34), TRUE);
+  MoveWindow(forward_, Px(46), row + Px(4), Px(32), Px(34), TRUE);
+  MoveWindow(reload_, Px(82), row + Px(4), Px(32), Px(34), TRUE);
+  MoveWindow(address_, Px(131), row + Px(11), std::max(1, go_x - Px(139)), Px(21), TRUE);
+  MoveWindow(go_, go_x, row + Px(4), Px(32), Px(34), TRUE);
   InvalidateRect(window_, nullptr, FALSE);
   browser_.Resize(bounds);
 }
@@ -195,11 +219,7 @@ void NativeShell::DrawTabs(HWND window) {
     InflateRect(&tab, -Px(2), 0);
     const bool active = index == selected;
     const bool hover = PtInRect(&tab, cursor) != FALSE;
-    if (active || hover) PaintRect(dc, tab, active ? kElevated : kSurface);
-    if (active) {
-      const RECT rule{tab.left + Px(7), tab.bottom - Px(2), tab.right - Px(7), tab.bottom};
-      PaintRect(dc, rule, kAccent);
-    }
+    if (active || hover) PaintRounded(dc, tab, Px(12), active ? kElevated : kSurface, kBorder);
     wchar_t label[128]{};
     TCITEMW item{};
     item.mask = TCIF_TEXT;
@@ -211,8 +231,7 @@ void NativeShell::DrawTabs(HWND window) {
     DrawTextW(dc, label, -1, &text, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
     const int x = tab.right - Px(15);
     const int y = (tab.top + tab.bottom) / 2;
-    const auto pen = CreatePen(PS_SOLID, Px(1), hover && cursor.x > tab.right - Px(29)
-                                                  ? kAccent : kMuted);
+    const auto pen = IconPen(Px(1), hover && hover_close_ ? kText : kMuted);
     const auto old = SelectObject(dc, pen);
     Line(dc, x - Px(3), y - Px(3), x + Px(4), y + Px(4));
     Line(dc, x + Px(3), y - Px(3), x - Px(4), y + Px(4));
@@ -231,15 +250,20 @@ void NativeShell::DrawButton(const DRAWITEMSTRUCT& item) {
   const bool disabled = (item.itemState & ODS_DISABLED) != 0;
   const auto dc = item.hDC;
   const bool active = (item.itemState & ODS_SELECTED) != 0;
-  const COLORREF background = high_contrast_ ? GetSysColor(active ? COLOR_HIGHLIGHT : COLOR_BTNFACE) :
-      hover && !disabled ? kElevated : kBackground;
   const COLORREF ink = high_contrast_ ? GetSysColor(disabled ? COLOR_GRAYTEXT :
       active ? COLOR_HIGHLIGHTTEXT : COLOR_BTNTEXT) :
-      disabled ? kMuted : hover && (item.CtlID == kNewTab || item.CtlID == kGo) ? kAccent : kText;
-  PaintRect(dc, item.rcItem, background);
+      disabled ? kMuted : kText;
+  if (high_contrast_) {
+    PaintRect(dc, item.rcItem, GetSysColor(active ? COLOR_HIGHLIGHT : COLOR_BTNFACE));
+  } else {
+    PaintRect(dc, item.rcItem, kBackground);
+    if ((hover || active) && !disabled) {
+      PaintRounded(dc, item.rcItem, Px(12), active ? kElevated : kSurface, kBorder);
+    }
+  }
   const int x = (item.rcItem.left + item.rcItem.right) / 2;
   const int y = (item.rcItem.top + item.rcItem.bottom) / 2;
-  const auto pen = CreatePen(PS_SOLID, std::max(1, Px(2)), ink);
+  const auto pen = IconPen(Px(2), ink);
   const auto previous = SelectObject(dc, pen);
   const int d = Px(5);
   if (item.CtlID == kNewTab) {
@@ -468,13 +492,11 @@ LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
       toolbar.top = 0;
       PaintRect(dc, toolbar, high_contrast_ ? GetSysColor(COLOR_BTNFACE) : kBackground);
       if (!high_contrast_) {
-        RECT border{Px(121), Px(kTabRowHeight + 6), toolbar.right - Px(49),
-                    Px(kToolbarHeight - 8)};
-        PaintRect(dc, border, kBorder);
-        InflateRect(&border, -Px(1), -Px(1));
-        PaintRect(dc, border, kSurface);
+        const RECT field{Px(121), Px(kTabRowHeight + 4), toolbar.right - Px(49),
+                         Px(kToolbarHeight - 6)};
+        PaintRounded(dc, field, Px(16), kSurface, kBorder);
         const RECT line{0, toolbar.bottom - Px(2), toolbar.right, toolbar.bottom};
-        PaintRect(dc, line, loading_ ? kAccent : kBorder);
+        PaintRect(dc, line, loading_ ? kMuted : kBorder);
       }
       EndPaint(window_, &paint);
       return 0;

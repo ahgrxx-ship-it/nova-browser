@@ -12,6 +12,8 @@ using System.Runtime.InteropServices;
 public static class NortTabSmoke {
     [DllImport("user32.dll")]
     public static extern IntPtr GetDlgItem(IntPtr window, int id);
+    [DllImport("user32.dll", ExactSpelling=true)]
+    public static extern IntPtr GetClassLongPtrW(IntPtr window, int index);
     [DllImport("user32.dll", SetLastError=true)]
     public static extern bool PostMessageW(IntPtr hwnd, uint msg, IntPtr wparam, IntPtr lparam);
     [DllImport("user32.dll", CharSet=CharSet.Unicode, ExactSpelling=true, SetLastError=true)]
@@ -58,6 +60,10 @@ try {
         try {
             Wait-WindowTitle $process 'NORT Home'
             $window = $process.MainWindowHandle
+            if ([NortTabSmoke]::GetClassLongPtrW($window, -14) -eq [IntPtr]::Zero -or
+                [NortTabSmoke]::GetClassLongPtrW($window, -34) -eq [IntPtr]::Zero) {
+                throw 'The window is missing its large or small icon'
+            }
             $strip = [NortTabSmoke]::GetDlgItem($window, 105)
             $plus = [NortTabSmoke]::GetDlgItem($window, 106)
             if ($strip -eq [IntPtr]::Zero -or $plus -eq [IntPtr]::Zero) {

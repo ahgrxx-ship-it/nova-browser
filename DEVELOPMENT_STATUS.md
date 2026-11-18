@@ -107,3 +107,11 @@ en el binario. La búsqueda envía un formulario HTTPS a DuckDuckGo.
 La prueba Windows comprueba la página local, navegación HTTPS, apertura de
 varias pestañas, cierre y limpieza del perfil. Los resultados se registran
 en la PR de la misión.
+
+## Misión 006.5 — NORT Slate
+
+La interfaz Win32 y NORT Home usan la paleta Slate. Las pestañas y la barra
+de direcciones tienen esquinas redondeadas y el indicador de carga cambia
+a gris azulado. La brújula se incluye en NORT Home y en los recursos del
+ejecutable en cinco tamaños. La prueba Windows comprueba ambos iconos de
+clase, el inicio local, la navegación HTTPS y la limpieza del perfil.
