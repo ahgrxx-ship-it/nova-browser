@@ -32,15 +32,19 @@ add_custom_target(nort_policy
   VERBATIM)
 
 set(CEF_TARGET_OUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/package")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/resources/new_tab.html")
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/resources/new_tab.html" NORT_NEW_TAB_HTML)
+configure_file(resources/new_tab.h.in "${CMAKE_CURRENT_BINARY_DIR}/new_tab_html.h" @ONLY)
 add_library(nort-spike SHARED src/cef_host.cpp src/native_shell.cpp src/tab_manager.cpp src/temporary_profile.cpp)
 SET_LIBRARY_TARGET_PROPERTIES(nort-spike)
 set_target_properties(nort-spike PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CEF_TARGET_OUT_DIR}")
 target_compile_definitions(nort-spike PRIVATE NOMINMAX)
+target_include_directories(nort-spike PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 add_dependencies(nort-spike nort_policy libcef_dll_wrapper)
 target_link_libraries(nort-spike PRIVATE
   libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS} "${policy_lib}"
-  userenv ntdll dbghelp synchronization ole32)
+  userenv ntdll dbghelp synchronization ole32 dwmapi)
 
 COPY_SINGLE_FILE(nort-spike "${CEF_BINARY_DIR}/bootstrap.exe" "${CEF_TARGET_OUT_DIR}/nort-spike.exe")
 COPY_FILES(nort-spike "${CEF_BINARY_FILES}" "${CEF_BINARY_DIR}" "${CEF_TARGET_OUT_DIR}")

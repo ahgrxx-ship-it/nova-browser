@@ -1,0 +1,2 @@
+#pragma once
+inline char kNewTabHtml[] = R"NORT_HTML(@NORT_NEW_TAB_HTML@)NORT_HTML";

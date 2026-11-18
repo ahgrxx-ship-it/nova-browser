@@ -96,3 +96,14 @@ Las pruebas del gestor cubren identificadores, selección, historial de
 controles y cierre. La prueba Windows abre tres pestañas, cierra una, vuelve
 a abrir una tercera y comprueba que el cierre de la ventana libera el perfil
 y termina los procesos. Los resultados se verifican en GitHub Actions.
+
+## Misión 006 — Future UI
+
+El prototipo usa una barra Win32 oscura con pestañas compactas, botón de
+cierre por pestaña, iconos de navegación y un indicador de carga por pestaña.
+Conserva los controles nativos de ventana y adapta las barras al DPI de
+Windows. Inicio y Ctrl+T abren NORT Home, un recurso HTML y CSS incluido
+en el binario. La búsqueda envía un formulario HTTPS a DuckDuckGo.
+La prueba Windows comprueba la página local, navegación HTTPS, apertura de
+varias pestañas, cierre y limpieza del perfil. Los resultados se registran
+en la PR de la misión.
