@@ -27,7 +27,10 @@ rustup target add x86_64-pc-windows-msvc
 ```
 
 The build checks the CEF archive digest and uses the official bootstrap to load
-`nort-spike.dll` with sandbox information. The build fails if configured without
+`nort-spike.dll` with sandbox information. Packaging replaces the icon group in
+the packaged copy of the bootstrap with NORT Slate's compass at 16, 24, 32, 48,
+and 256 px. Win32 uses that same resource for the window class. NORT Home embeds
+the local SVG artwork. The build fails if configured without
 the sandbox. The application refuses missing sandbox information, disables
 external Chromium switches, requests Site Isolation, and keeps the test
 profile outside the checkout. It packages the CEF notices alongside the DLLs.

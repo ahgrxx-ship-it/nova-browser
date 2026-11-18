@@ -4,30 +4,51 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NORT Home</title>
 <style>
-:root{color-scheme:dark;font:16px/1.5 "Segoe UI",system-ui,sans-serif;color:#f5f5f7;background:#101116}
-*{box-sizing:border-box}
-body{margin:0;min-height:100svh;display:grid;place-items:center;padding:32px 20px}
-main{width:min(100%,670px);text-align:center;padding:20px 0 8vh}
-.mark{width:32px;height:32px;margin:0 auto 22px;border:2px solid #ef3340;border-radius:9px;display:grid;place-items:center}
-.mark:after{content:"";width:14px;height:2px;background:#ef3340;transform:rotate(-45deg)}
-h1{font-size:clamp(42px,9vw,86px);font-weight:750;line-height:1;letter-spacing:.15em;margin:0;text-indent:.15em}
-p{color:#9b9da8;margin:13px 0 34px}
-form{display:flex;gap:8px;background:#191b22;border:1px solid #343640;border-radius:13px;padding:7px;text-align:left}
-input,button,a{font:inherit;color:inherit}
-input{width:100%;min-width:0;background:transparent;border:0;padding:9px 12px}
-input::placeholder{color:#9b9da8}
-button{border:1px solid #343640;background:#242630;border-radius:8px;padding:8px 17px;cursor:pointer}
-button:hover,a:hover{border-color:#ef3340;background:#242630}
-:focus-visible{outline:2px solid #ef3340;outline-offset:3px}
-nav{margin-top:22px;display:flex;justify-content:center;gap:10px;flex-wrap:wrap}
-a{padding:7px 13px;border:1px solid #343640;border-radius:7px;text-decoration:none;color:#d0d1d8;font-size:.875rem}
-@media(forced-colors:active){.mark{border-color:CanvasText}.mark:after{background:CanvasText}}
+:root {
+  color-scheme: dark;
+  font: 16px/1.5 "Segoe UI", system-ui, sans-serif;
+  color: #f5f6fa;
+  background: #101118;
+  --surface: #1e2130;
+  --selected: #303445;
+  --secondary: #9a9eaf;
+  --border: #363a4c;
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100svh; display: grid; place-items: center; padding: 28px 20px; }
+main { width: min(100%, 596px); text-align: center; padding: 12px 0 7vh; }
+.mark { width: 64px; height: 64px; margin: 0 auto 18px; }
+.mark svg { display: block; width: 100%; height: 100%; }
+h1 { font-size: clamp(42px, 8vw, 64px); font-weight: 700; line-height: 1; letter-spacing: .085em; margin: 0; text-indent: .085em; }
+p { color: var(--secondary); margin: 10px 0 32px; }
+form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 6px;
+}
+.search-icon { flex: 0 0 18px; margin-inline-start: 9px; color: var(--secondary); }
+input, button, a { font: inherit; color: inherit; }
+input { width: 100%; min-width: 0; background: transparent; border: 0; border-radius: 8px; padding: 9px 3px; }
+input::placeholder { color: var(--secondary); }
+button { background: var(--selected); border: 1px solid var(--border); border-radius: 12px; padding: 7px 14px; cursor: pointer; }
+button:hover, a:hover { border-color: var(--secondary); background: var(--selected); }
+:focus-visible { outline: 2px solid var(--secondary); outline-offset: 2px; }
+nav { margin-top: 20px; display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
+a { display: flex; align-items: center; min-height: 38px; padding: 5px 14px; border: 1px solid var(--border); border-radius: 12px; text-decoration: none; color: var(--secondary); font-size: .875rem; }
 </style>
 <main>
-<div class="mark" aria-hidden="true"></div>
+<div class="mark">@NORT_COMPASS@</div>
 <h1>NORT</h1>
 <p>More speed. Less waste.</p>
 <form action="https://duckduckgo.com/" method="get" role="search">
+<svg class="search-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+  <circle cx="8.5" cy="8.5" r="4.8"/><path d="m12.2 12.2 3.6 3.6"/>
+</svg>
 <input type="search" name="q" aria-label="Search the web" placeholder="Search the web" required maxlength="512">
 <button type="submit">Search</button>
 </form>
