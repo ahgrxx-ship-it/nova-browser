@@ -151,12 +151,14 @@ void NativeShell::UpdateFont() {
 void NativeShell::Layout() {
   const RECT bounds = ContentBounds();
   const int go_x = std::max(Px(161), static_cast<int>(bounds.right) - Px(44));
-  const int tabs_width = std::max(1, static_cast<int>(bounds.right) - Px(60));
+  const int available = std::max(1, static_cast<int>(bounds.right) - Px(60));
+  const int count = std::max(1, TabCtrl_GetItemCount(tabs_));
+  const int tab_width = std::clamp((available - Px(6)) / count, Px(92), Px(204));
+  const int tabs_width = std::min(available, tab_width * count + Px(6));
   const int row = Px(kTabRowHeight);
   MoveWindow(tabs_, Px(10), Px(5), tabs_width, Px(35), TRUE);
-  MoveWindow(new_tab_, tabs_width + Px(17), Px(7), Px(32), Px(30), TRUE);
-  const int count = std::max(1, TabCtrl_GetItemCount(tabs_));
-  TabCtrl_SetItemSize(tabs_, std::clamp(tabs_width / count, Px(92), Px(204)), Px(31));
+  MoveWindow(new_tab_, tabs_width + Px(13), Px(7), Px(32), Px(30), TRUE);
+  TabCtrl_SetItemSize(tabs_, tab_width, Px(31));
   MoveWindow(back_, Px(10), row + Px(6), Px(32), Px(33), TRUE);
   MoveWindow(forward_, Px(46), row + Px(6), Px(32), Px(33), TRUE);
   MoveWindow(reload_, Px(82), row + Px(6), Px(32), Px(33), TRUE);
@@ -244,9 +246,9 @@ void NativeShell::DrawButton(const DRAWITEMSTRUCT& item) {
     Line(dc, x - d, y, x + d + 1, y);
     Line(dc, x, y - d, x, y + d + 1);
   } else if (item.CtlID == kReload) {
-    Arc(dc, x - d, y - d, x + d + 1, y + d + 1, x + d, y, x, y - d);
-    Line(dc, x + d, y, x + d, y - Px(5));
-    Line(dc, x + d, y, x + Px(1), y);
+    Arc(dc, x - d, y - d, x + d + 1, y + d + 1, x + d, y - d, x + d, y);
+    Line(dc, x + d, y - d, x + d, y + 1);
+    Line(dc, x + d, y, x, y);
   } else {
     const int direction = item.CtlID == kBack ? -1 : 1;
     Line(dc, x - direction * d, y, x + direction * d, y);
