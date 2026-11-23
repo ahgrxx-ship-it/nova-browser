@@ -4,7 +4,7 @@ use std::{fs, path::Path, time::Duration};
 
 pub const PAGE_SIZE: usize = 12;
 
-pub struct Store(Connection);
+pub struct Store(pub(crate) Connection);
 
 #[derive(Serialize)]
 pub struct Row {
@@ -69,8 +69,11 @@ impl Store {
                  ) STRICT;
                  PRAGMA user_version=1;",
             )?,
-            1 => (),
+            1 | 2 => (),
             _ => return Err(rusqlite::Error::InvalidQuery),
+        }
+        if version < 2 {
+            crate::sessions::migrate(&tx)?;
         }
         tx.commit()?;
         Ok(Self(db))
