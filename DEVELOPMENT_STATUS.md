@@ -144,6 +144,6 @@ sesión anterior. Las URL se validan y conservan la política de descarte de
 consulta y fragmento. La restauración actual abre las vistas de CEF de
 todas las pestañas. Las pruebas de arranque comprueban su recuperación.
 
-La validación Windows de esta rama está pendiente. El mensaje recibido de
+El commit `582c603` pasó la compilación Windows, dos pruebas CTest y dos ciclos de reapertura con restauración de tres pestañas, favoritos persistentes y limpieza del perfil. La CI de Rust aprobó las 21 pruebas del núcleo y ocho de almacenamiento y sesiones. El mensaje recibido de
 la misión se interrumpe antes de los requisitos del gestor de descargas.
 Esa parte queda pendiente de completar el alcance.
