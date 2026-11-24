@@ -51,6 +51,43 @@ pub fn read(path: &Path) -> Result<Preview> {
     }
     parse(&input)
 }
+fn importable_url(url: &str) -> bool {
+    if url.len() > 8192 || !web_address(url) || url.contains(['<', '>', '"']) {
+        return false;
+    }
+    let authority = url.split_once("://").unwrap().1.split('/').next().unwrap();
+    let (host, port) = if let Some(ip) = authority.strip_prefix('[') {
+        let Some((ip, rest)) = ip.split_once(']') else {
+            return false;
+        };
+        if ip.parse::<std::net::Ipv6Addr>().is_err() {
+            return false;
+        }
+        (ip, rest)
+    } else {
+        let end = authority.find(':').unwrap_or(authority.len());
+        let host = &authority[..end];
+        if host.is_empty()
+            || !host.trim_end_matches('.').split('.').all(|label| {
+                !label.is_empty()
+                    && label.len() <= 63
+                    && label
+                        .bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || c == b'-')
+            })
+        {
+            return false;
+        }
+        (host, &authority[end..])
+    };
+    !host
+        .trim_end_matches('.')
+        .eq_ignore_ascii_case("nort.invalid")
+        && (port.is_empty()
+            || port.strip_prefix(':').is_some_and(|p| {
+                !p.is_empty() && p.bytes().all(|c| c.is_ascii_digit()) && p.parse::<u16>().is_ok()
+            }))
+}
 fn parse(input: &str) -> Result<Preview> {
     let mut lines = input.trim_start_matches('\u{feff}').lines().map(str::trim);
     if lines.next() != Some("<!DOCTYPE NETSCAPE-Bookmark-file-1>") {
@@ -98,7 +135,7 @@ fn parse(input: &str) -> Result<Preview> {
                 text.strip_suffix("</A>").ok_or(Error::InvalidQuery)?,
             ));
             let url = decode(url);
-            if url.len() > 8192 || !web_address(&url) {
+            if !importable_url(&url) {
                 result.skipped += 1;
                 continue;
             }
@@ -148,6 +185,18 @@ mod tests {
         assert_eq!(parsed.skipped, 1);
         assert!(parse(&HTML[..HTML.len() - 8]).is_err());
         assert!(parse("<html></html>").is_err());
+    }
+    #[test]
+    fn import_urls_require_a_valid_external_authority() {
+        for u in [
+            "https://nort.invalid./",
+            "https://%6eort.invalid/",
+            "https://example.org:abc/",
+            "http://[bad]/",
+        ] {
+            assert!(!importable_url(u));
+        }
+        assert!(importable_url("https://[::1]:8443/path"));
     }
     #[test]
     fn preview_cancel_duplicate_and_rollback() {

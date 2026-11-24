@@ -9,6 +9,16 @@ if (!(Test-Path -LiteralPath $compiler)) { throw 'Inno Setup 6 is required on th
 foreach ($name in 'NORT.exe','NORT.dll','libcef.dll','CEF-LICENSE.txt','CEF-CREDITS.html') {
     if (!(Test-Path -LiteralPath (Join-Path $Package $name))) { throw "Missing package component $name" }
 }
+$metadata = cargo metadata --offline --locked --format-version 1 --manifest-path "$PSScriptRoot/../policy/Cargo.toml" | ConvertFrom-Json
+if ($LASTEXITCODE) { throw 'Could not identify Rust dependency licenses.' }
+$notices=New-Item -ItemType Directory -Path "$Package/Rust-licenses" -Force
+foreach ($crate in $metadata.packages | Where-Object source -Like 'registry+*') {
+    $key="$($crate.name)-$($crate.version)"
+    $dir=New-Item -ItemType Directory -Path (Join-Path $notices $key) -Force
+    $crate.license | Set-Content -LiteralPath (Join-Path $dir 'SPDX.txt')
+    Get-ChildItem (Split-Path $crate.manifest_path) -File | Where-Object Name -Match '^(LICENSE|COPYING|NOTICE)' |
+        Copy-Item -Destination $dir
+}
 & $compiler /Qp "/DPackage=$Package" "/O$Output" "$PSScriptRoot/NORT.iss"
 if ($LASTEXITCODE) { throw 'Installer compilation failed.' }
 Copy-Item -LiteralPath "$PSScriptRoot/README.txt" -Destination $Output

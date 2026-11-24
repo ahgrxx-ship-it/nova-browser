@@ -6,6 +6,7 @@
 #include "new_tab_html.h"
 #include "temporary_profile.h"
 
+#include <shellapi.h>
 #include <algorithm>
 #include <charconv>
 #include <cstddef>
@@ -34,17 +35,20 @@ class StartPageFactory final : public CefSchemeHandlerFactory {
         request->GetResourceType() == RT_MAIN_FRAME &&
         request->GetMethod() == "GET" && request->GetURL() == kStartPage;
     static char not_found[] = "Not found";
+    const bool google = UseGoogleSearch();
+    char* home = google ? kGoogleTabHtml : kNewTabHtml;
+    const size_t home_length = google ? sizeof(kGoogleTabHtml)-1 : sizeof(kNewTabHtml)-1;
     CefResponse::HeaderMap headers;
     headers.emplace("Content-Security-Policy",
         "default-src 'none'; style-src 'unsafe-inline'; "
-        "form-action https://duckduckgo.com; frame-ancestors 'none'; base-uri 'none'");
+        "form-action https://duckduckgo.com https://www.google.com; frame-ancestors 'none'; base-uri 'none'");
     headers.emplace("Referrer-Policy", "no-referrer");
     headers.emplace("X-Content-Type-Options", "nosniff");
     headers.emplace("Cache-Control", "no-store");
     return new CefStreamResourceHandler(allowed ? 200 : 404, allowed ? "OK" : "Not Found",
         allowed ? "text/html" : "text/plain", std::move(headers),
-        CefStreamReader::CreateForData(allowed ? kNewTabHtml : not_found,
-            allowed ? sizeof(kNewTabHtml) - 1 : sizeof(not_found) - 1));
+        CefStreamReader::CreateForData(allowed ? home : not_found,
+            allowed ? home_length : sizeof(not_found) - 1));
   }
   IMPLEMENT_REFCOUNTING(StartPageFactory);
 };
@@ -116,7 +120,25 @@ class CefHost final : public BrowserCommands,
     ShowWindow(shell_.Window(), SW_SHOWNORMAL);
     startup_session_request_ = data_.Send(BrowserData::Op::StartupSession);
     if (!startup_session_request_) StorageError();
+    if (ImportAtStartup()) ChooseBookmarkFile(shell_.Window(),data_);
     return true;
+  }
+
+  void OpenExternal(const std::wstring& address, bool new_tab) {
+    if (shutting_down_) return;
+    ShowWindow(shell_.Window(), IsIconic(shell_.Window()) ? SW_RESTORE : SW_SHOW);
+    SetForegroundWindow(shell_.Window());
+    if (address.empty()) return;
+    CefURLParts parts;
+    const CefString raw(address);
+    const auto utf8 = raw.ToString();
+    if (!nort_navigation_input_valid(reinterpret_cast<const std::uint8_t*>(utf8.data()),utf8.size()) ||
+        !CefParseURL(raw,parts) || !IsWebUrl(parts) || CefString(&parts.host)=="nort.invalid") return;
+    if (new_tab && !CreateTab(raw)) return;
+    if (!new_tab) {
+      external_launch_ = true;
+      Navigate(address);
+    }
   }
 
   void ToggleFavorite() override {
@@ -476,7 +498,7 @@ class CefHost final : public BrowserCommands,
         tabs_.Tabs().front().address.empty() &&
         (browser->GetMainFrame()->GetURL().empty() || browser->GetMainFrame()->GetURL() == kStartPage);
     // A user who has already started navigating keeps that work.
-    if (startup && !replace_home) return;
+    if (startup && (external_launch_ || !replace_home)) return;
     if (!replace_home && !startup) {
       shell_.SetStatus(L"Open NORT Home alone to restore the previous session");
       return;
@@ -662,6 +684,7 @@ class CefHost final : public BrowserCommands,
   std::uint32_t favorite_request_ = 0;
   std::uint32_t library_request_ = 0;
   bool show_history_ = false;
+  bool external_launch_ = false;
   bool session_ready_ = false;
   bool restore_on_start_ = true;
   bool restored_previous_ = false;
@@ -673,7 +696,7 @@ class CefHost final : public BrowserCommands,
 
 class PrototypeApp final : public CefApp, public CefBrowserProcessHandler {
  public:
-  explicit PrototypeApp(HINSTANCE instance) : instance_(instance) {}
+  PrototypeApp(HINSTANCE instance, std::wstring launch_url) : instance_(instance), launch_url_(std::move(launch_url)) {}
 
   bool Started() const { return started_; }
 
@@ -694,10 +717,19 @@ class PrototypeApp final : public CefApp, public CefBrowserProcessHandler {
     started_ = CefRegisterSchemeHandlerFactory("https", "nort.invalid", new StartPageFactory()) &&
                host_->Start(instance_);
     if (!started_) CefQuitMessageLoop();
+    else if (!launch_url_.empty()) host_->OpenExternal(launch_url_,false);
+  }
+
+  bool OnAlreadyRunningAppRelaunch(CefRefPtr<CefCommandLine> command,const CefString&) override {
+    CefCommandLine::ArgumentList arguments;
+    command->GetArguments(arguments);
+    if (host_) host_->OpenExternal(arguments.size()==1 ? arguments.front().ToWString() : std::wstring(),true);
+    return true;
   }
 
  private:
   HINSTANCE instance_;
+  std::wstring launch_url_;
   CefRefPtr<CefHost> host_;
   bool started_ = false;
   IMPLEMENT_REFCOUNTING(PrototypeApp);
@@ -746,7 +778,11 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int, void* sandb
   // Chromium's file logger can outlive CefShutdown. Keep it out of the
   // profile deletion path. NORT records startup and cleanup failures itself.
   settings.log_severity = LOGSEVERITY_DISABLE;
-  CefRefPtr<PrototypeApp> app = new PrototypeApp(instance);
+  int argc = 0;
+  LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(),&argc);
+  const std::wstring launch_url = argv && argc == 2 ? argv[1] : L"";
+  if (argv) LocalFree(argv);
+  CefRefPtr<PrototypeApp> app = new PrototypeApp(instance,launch_url);
   if (!CefInitialize(args, settings, app, sandbox_info)) {
     const int exit_code = CefGetExitCode();
     app = nullptr;

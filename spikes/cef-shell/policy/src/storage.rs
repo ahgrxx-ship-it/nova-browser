@@ -275,6 +275,21 @@ mod tests {
     }
 
     #[test]
+    fn schema_two_upgrade_preserves_personal_and_separates_another_profile() {
+        let fixture = Fixture::new();
+        let old = Connection::open(fixture.0.join("browser.sqlite3")).unwrap();
+        old.execute_batch("CREATE TABLE bookmarks(id INTEGER PRIMARY KEY,url TEXT UNIQUE,title TEXT,created_at INTEGER);
+            INSERT INTO bookmarks VALUES(1,'https://example.com/','Before',0); PRAGMA user_version=2;").unwrap();
+        drop(old);
+        let personal = Store::open(&fixture.0).unwrap();
+        assert!(personal.bookmarked(EXAMPLE).unwrap());
+        assert!(personal.list(false, i64::MAX).unwrap()[0].folder.is_empty());
+        let second = Store::open(&fixture.0.join("Profiles").join("synthetic")).unwrap();
+        assert!(!second.bookmarked(EXAMPLE).unwrap());
+        second.bookmark("https://example.org/", "Second").unwrap();
+        assert!(!personal.bookmarked("https://example.org/").unwrap());
+    }
+    #[test]
     fn rejects_internal_credentials_queries_and_fragments() {
         assert!(web_address(EXAMPLE));
         for url in [

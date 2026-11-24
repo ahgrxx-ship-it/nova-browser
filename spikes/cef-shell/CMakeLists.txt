@@ -38,6 +38,7 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
 file(READ "${nort_resources}/new_tab.html" NORT_NEW_TAB_TEMPLATE)
 file(READ "${nort_resources}/compass.svg" NORT_COMPASS)
 string(CONFIGURE "${NORT_NEW_TAB_TEMPLATE}" NORT_NEW_TAB_HTML @ONLY)
+string(REPLACE "action=\"https://duckduckgo.com/\"" "action=\"https://www.google.com/search\"" NORT_GOOGLE_TAB_HTML "${NORT_NEW_TAB_HTML}")
 configure_file(resources/new_tab.h.in "${CMAKE_CURRENT_BINARY_DIR}/new_tab_html.h" @ONLY)
 add_library(nort-spike SHARED src/cef_host.cpp src/native_shell.cpp src/tab_manager.cpp
   src/temporary_profile.cpp src/browser_data.cpp src/profiles.cpp src/bookmark_import.cpp resources/profiles.rc)

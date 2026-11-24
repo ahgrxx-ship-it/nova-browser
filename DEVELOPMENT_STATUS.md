@@ -1,6 +1,11 @@
 # Estado de desarrollo de NORT Browser
 
-Actualizado el 17 de noviembre de 2026.
+Actualizado el 24 de noviembre de 2026.
+
+## MisiÃ³n 009 Â· ecosistema y distribuciÃ³n
+
+La [PR privada #11](https://github.com/ahgrxx-ship-it/nova-browser/pull/11) parte de la restauraciÃ³n de sesiones de la PR #10. El primer commit de 009 pasÃ³ Rust CI y los dos modos de arranque de la prueba Windows. La entrega amplÃ­a la prueba con cookies sintÃ©ticas, localStorage, instalaciÃ³n y actualizaciÃ³n. La matriz de compatibilidad distingue los resultados del cliente oficial Chrome-style de los de NORT Alloy. El gestor de descargas permanece pendiente.
+
 
 La [PR #3](https://github.com/ahgrxx-ship-it/nova-browser/pull/3) pasó CI y se
 integró en `main` mediante `2e5df2d`. Sus commits ya contenían la PR #1.

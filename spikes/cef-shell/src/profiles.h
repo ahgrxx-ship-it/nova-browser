@@ -8,3 +8,5 @@ bool SelectStartupProfile();
 bool ChooseNextProfile(HWND owner);
 const std::filesystem::path& CurrentProfile();
 bool UseTemporaryEngine();
+bool UseGoogleSearch();
+bool ImportAtStartup();

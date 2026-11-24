@@ -35,6 +35,9 @@ jobs:
       - name: Build private Windows distributions
         shell: pwsh
         run: ./spikes/cef-shell/distribution/package.ps1 -Package "${{ runner.temp }}/nort-cef/build/package" -Output "${{ runner.temp }}/distribution"
+      - name: Exercise install, upgrade, uninstall and portable package
+        shell: pwsh
+        run: ./spikes/cef-shell/tests/distribution.ps1 -Distribution "${{ runner.temp }}/distribution" -Root "${{ runner.temp }}/nort-install-test"
       - name: Upload validated test package
         uses: actions/upload-artifact@v4
         with:

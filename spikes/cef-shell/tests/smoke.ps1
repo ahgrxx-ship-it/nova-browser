@@ -7,6 +7,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+if (-not ("NortTabSmoke" -as [type])) {
 Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
@@ -29,6 +30,7 @@ public static class NortTabSmoke {
         IntPtr lparam, uint flags, uint timeout, out UIntPtr result);
 }
 "@
+}
 
 function Wait-TabCount([IntPtr] $Strip, [int] $Expected) {
     $deadline = [DateTime]::UtcNow.AddSeconds(8)
@@ -77,7 +79,15 @@ $FixtureRoot = (Resolve-Path -LiteralPath $FixtureRoot).Path
 $env:TEMP = $env:TMP = $FixtureRoot
 $env:NORT_TEST_STORAGE_ROOT = Join-Path $FixtureRoot 'persistent'
 $database = Join-Path $env:NORT_TEST_STORAGE_ROOT 'NORT Browser/browser.sqlite3'
+$probe=$null
 try {
+    if ($Persistent) {
+        $portFile=Join-Path $FixtureRoot 'probe.port'
+        $probe=Start-Process python -ArgumentList @('-u',("`"$PSScriptRoot/profile-probe.py`"")) -WindowStyle Hidden -RedirectStandardOutput $portFile -PassThru
+        $until=[datetime]::UtcNow.AddSeconds(8)
+        do { Start-Sleep -Milliseconds 100; $port=Get-Content -LiteralPath $portFile -ErrorAction SilentlyContinue } until ($port -or [datetime]::UtcNow -gt $until)
+        if (!$port) { throw 'Loopback fixture did not start.' }
+    }
     foreach ($attempt in 1..2) {
         $process = Start-Process -FilePath $exe -WorkingDirectory $Package -PassThru
         try {
@@ -97,6 +107,13 @@ try {
             $address = [NortTabSmoke]::GetDlgItem($window, 103)
             $go = [NortTabSmoke]::GetDlgItem($window, 104)
             $result = [UIntPtr]::Zero
+            if ($Persistent) {
+                $target="http://127.0.0.1:$port/"
+                $null=[NortTabSmoke]::SendMessageTimeoutW($address,0x000C,[IntPtr]::Zero,$target,2,1000,[ref]$result)
+                $null=[NortTabSmoke]::PostMessageW($window,0x0111,[IntPtr]104,$go)
+                $expected=if ($attempt -eq 1) { 'Fixture fresh' } else { 'Fixture retained' }
+                Wait-WindowTitle $process $expected
+            }
             if ($address -eq [IntPtr]::Zero -or $go -eq [IntPtr]::Zero -or
                 [NortTabSmoke]::SendMessageTimeoutW($address, 0x000C, [IntPtr]::Zero,
                     'https://example.com/', 2, 1000, [ref]$result) -eq [IntPtr]::Zero -or
@@ -164,6 +181,7 @@ try {
     }
 }
 finally {
+    if ($probe -and !$probe.HasExited) { $probe.Kill(); $probe.WaitForExit() }
     $env:NORT_TEST_TEMPORARY_CEF = $oldTemporary
     $env:TEMP = $oldTemp
     $env:TMP = $oldTmp

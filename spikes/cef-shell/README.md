@@ -70,11 +70,11 @@ root, choose an output location outside the checkout and run:
 ```powershell
 rustup target add x86_64-pc-windows-msvc
 ./spikes/cef-shell/build.ps1 -BuildRoot "$env:TEMP/nort-cef-build"
-& "$env:TEMP/nort-cef-build/build/package/nort-spike.exe"
+& "$env:TEMP/nort-cef-build/build/package/NORT.exe"
 ```
 
 The build checks the CEF archive digest and uses the official bootstrap to load
-`nort-spike.dll` with sandbox information. Packaging replaces the icon group in
+`NORT.dll` with sandbox information. Packaging replaces the icon group in
 the packaged copy of the bootstrap with NORT Slate's compass at 16, 24, 32, 48,
 and 256 px. Win32 uses that same resource for the window class. NORT Home embeds
 the local SVG artwork. The build fails if configured without
@@ -88,7 +88,7 @@ upstream read/execute ACL only to that extracted directory before launching:
 
 ```powershell
 icacls "$package" /grant '*S-1-15-2-2:(OI)(CI)(RX)'
-& "$package/nort-spike.exe"
+& "$package/NORT.exe"
 ```
 
 Use test pages without accounts. The prototype blocks pop-ups, explicit
