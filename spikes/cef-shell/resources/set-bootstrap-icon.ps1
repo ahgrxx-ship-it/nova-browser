@@ -10,6 +10,10 @@ using System;
 using System.Runtime.InteropServices;
 
 public static class NortIconResources {
+    [DllImport("version.dll", CharSet=CharSet.Unicode)]
+    public static extern uint GetFileVersionInfoSize(string path, IntPtr ignored);
+    [DllImport("version.dll", CharSet=CharSet.Unicode)]
+    public static extern bool GetFileVersionInfo(string path, uint ignored, uint size, [Out] byte[] data);
     [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
     public static extern IntPtr BeginUpdateResource(string file, bool deleteExistingResources);
 
@@ -67,6 +71,14 @@ try {
     if (-not [NortIconResources]::UpdateResource($update, [IntPtr] 14, [IntPtr] 32512,
             1033, $group, $group.Length)) {
         throw [ComponentModel.Win32Exception]::new([Runtime.InteropServices.Marshal]::GetLastWin32Error())
+    }
+    $library = Join-Path (Split-Path -Parent $Executable) 'NORT.dll'
+    $size = [NortIconResources]::GetFileVersionInfoSize($library,[IntPtr]::Zero)
+    if (!$size) { throw 'Missing NORT version information.' }
+    $versionData = [byte[]]::new($size)
+    if (![NortIconResources]::GetFileVersionInfo($library,0,$size,$versionData) -or
+        ![NortIconResources]::UpdateResource($update,[IntPtr]16,[IntPtr]1,1033,$versionData,$size)) {
+        throw 'Could not embed product metadata.'
     }
     $discard = $false
 } finally {

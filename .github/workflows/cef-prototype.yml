@@ -15,7 +15,7 @@ permissions:
 jobs:
   prototype:
     runs-on: windows-2025
-    timeout-minutes: 14
+    timeout-minutes: 25
     steps:
       - name: Check out prototype
         uses: actions/checkout@v4
@@ -29,11 +29,19 @@ jobs:
       - name: Exercise HTTPS, shutdown and profile cleanup twice
         shell: pwsh
         run: ./spikes/cef-shell/tests/smoke.ps1 -Package "${{ runner.temp }}/nort-cef/build/package" -FixtureRoot "${{ runner.temp }}/nort-smoke"
-      - name: Upload test package
-        if: ${{ !cancelled() }}
+      - name: Check permanent profile restart
+        shell: pwsh
+        run: ./spikes/cef-shell/tests/smoke.ps1 -Persistent -Package "${{ runner.temp }}/nort-cef/build/package" -FixtureRoot "${{ runner.temp }}/nort-permanent"
+      - name: Build private Windows distributions
+        shell: pwsh
+        run: ./spikes/cef-shell/distribution/package.ps1 -Package "${{ runner.temp }}/nort-cef/build/package" -Output "${{ runner.temp }}/distribution"
+      - name: Exercise install, upgrade, uninstall and portable package
+        shell: pwsh
+        run: ./spikes/cef-shell/tests/distribution.ps1 -Distribution "${{ runner.temp }}/distribution" -Root "${{ runner.temp }}/nort-install-test"
+      - name: Upload validated test package
         uses: actions/upload-artifact@v4
         with:
-          name: nort-cef-windows-x64
-          path: "${{ runner.temp }}/nort-cef/build/package"
+          name: NORT-0.9.0-windows-x64
+          path: "${{ runner.temp }}/distribution"
           if-no-files-found: error
           retention-days: 3

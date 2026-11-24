@@ -1,0 +1,50 @@
+#include <windows.h>
+1 VERSIONINFO
+FILEVERSION 0,9,0,0
+PRODUCTVERSION 0,9,0,0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+ BLOCK "StringFileInfo"
+ BEGIN
+  BLOCK "040904B0"
+  BEGIN
+   VALUE "FileDescription", "NORT Browser"
+   VALUE "FileVersion", "0.9.0.0"
+   VALUE "ProductName", "NORT Browser"
+   VALUE "ProductVersion", "0.9.0"
+   VALUE "OriginalFilename", "NORT.exe"
+  END
+ END
+ BLOCK "VarFileInfo"
+ BEGIN
+  VALUE "Translation", 0x409, 1200
+ END
+END
+110 DIALOGEX 0, 0, 236, 206
+STYLE DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Welcome to NORT"
+FONT 9, "Segoe UI"
+BEGIN
+ LTEXT "Choose your local browsing profile", -1, 10, 10, 215, 12
+ LISTBOX 111, 10, 27, 216, 72, WS_VSCROLL | WS_TABSTOP | LBS_NOTIFY
+ EDITTEXT 112, 10, 105, 105, 15, ES_AUTOHSCROLL
+ PUSHBUTTON "Create", 113, 120, 105, 50, 15
+ PUSHBUTTON "Rename", 114, 175, 105, 51, 15
+ AUTOCHECKBOX "Use Google Search instead of DuckDuckGo", 116, 10, 127, 216, 12
+ AUTOCHECKBOX "Import Chrome favorites from exported HTML", 117, 10, 144, 216, 12
+ LTEXT "Profile changes apply on the next start.", -1, 10, 161, 215, 12
+ PUSHBUTTON "Archive", 115, 10, 181, 58, 16
+ DEFPUSHBUTTON "Use profile", IDOK, 110, 181, 57, 16
+ PUSHBUTTON "Skip", IDCANCEL, 173, 181, 53, 16
+END
+120 DIALOGEX 0, 0, 320, 184
+STYLE DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "NORT | Import favorites"
+FONT 9, "Segoe UI"
+BEGIN
+ LTEXT "Select favorites",121,8,8,300,15
+ LISTBOX 122,8,27,304,124,WS_VSCROLL | WS_TABSTOP | LBS_MULTIPLESEL
+ DEFPUSHBUTTON "Import selected", IDOK,172,158,76,17
+ PUSHBUTTON "Cancel", IDCANCEL,254,158,58,17
+END

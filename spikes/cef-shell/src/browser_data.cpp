@@ -1,4 +1,5 @@
 #include "browser_data.h"
+#include "profiles.h"
 
 #include <shlobj.h>
 
@@ -18,26 +19,6 @@ void nort_storage_stop(StorageWorker*);
 }
 
 namespace {
-std::filesystem::path DataDirectory() {
-  // Smoke tests supply an absolute fixture root, outside the temporary CEF profile.
-  const DWORD length = GetEnvironmentVariableW(L"NORT_TEST_STORAGE_ROOT", nullptr, 0);
-  if (length) {
-    std::wstring fixture(length, L'\0');
-    const DWORD written = GetEnvironmentVariableW(L"NORT_TEST_STORAGE_ROOT", fixture.data(), length);
-    if (!written || written >= length) return {};
-    fixture.resize(written);
-    const std::filesystem::path path(fixture);
-    return path.is_absolute() ? path / L"NORT Browser" : std::filesystem::path();
-  }
-  PWSTR raw = nullptr;
-  std::filesystem::path directory;
-  if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_DONT_VERIFY, nullptr, &raw))) {
-    directory = std::filesystem::path(raw) / L"NORT Browser";
-  }
-  CoTaskMemFree(raw);
-  return directory;
-}
-
 void Notify(std::uintptr_t context) {
   PostMessageW(reinterpret_cast<HWND>(context), BrowserData::kReplyMessage, 0, 0);
 }
@@ -53,7 +34,7 @@ void ReadReply(void* context, const char* data, std::size_t length) {
 BrowserData::~BrowserData() { Stop(); }
 
 void BrowserData::Start(HWND window) {
-  const auto path = DataDirectory().wstring();
+  const auto path = CurrentProfile().wstring();
   if (path.empty()) return;
   const std::u16string utf16(path.begin(), path.end());
   worker_ = nort_storage_start(reinterpret_cast<const std::uint16_t*>(utf16.data()), utf16.size(),

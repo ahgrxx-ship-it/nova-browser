@@ -2,15 +2,33 @@ param(
     [Parameter(Mandatory)]
     [string] $Package,
     [Parameter(Mandatory)]
-    [string] $FixtureRoot
+    [string] $FixtureRoot,
+    [switch] $Persistent
 )
 
 $ErrorActionPreference = 'Stop'
+if (-not ("NortTabSmoke" -as [type])) {
 Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
 using System.Text;
 public static class NortTabSmoke {
+    [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access,bool inherit,int id);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+    [DllImport("advapi32.dll")] static extern bool OpenProcessToken(IntPtr process,uint access,out IntPtr token);
+    [DllImport("advapi32.dll")] static extern bool GetTokenInformation(IntPtr token,int kind,out int value,int size,out int length);
+    public static bool IsAppContainer(int id) {
+        var process=OpenProcess(0x1000,false,id);
+        if(process==IntPtr.Zero) return false;
+        try {
+            IntPtr token;
+            if (!OpenProcessToken(process,8,out token)) return false;
+            try {
+                int value,length;
+                return GetTokenInformation(token,29,out value,4,out length) && value!=0;
+            } finally { CloseHandle(token); }
+        } finally { CloseHandle(process); }
+    }
     [DllImport("user32.dll")]
     public static extern IntPtr GetDlgItem(IntPtr window, int id);
     [DllImport("user32.dll", ExactSpelling=true)]
@@ -28,6 +46,7 @@ public static class NortTabSmoke {
         IntPtr lparam, uint flags, uint timeout, out UIntPtr result);
 }
 "@
+}
 
 function Wait-TabCount([IntPtr] $Strip, [int] $Expected) {
     $deadline = [DateTime]::UtcNow.AddSeconds(8)
@@ -65,7 +84,9 @@ function Wait-WindowTitle([System.Diagnostics.Process] $Process, [string] $Title
 }
 
 $Package = (Resolve-Path -LiteralPath $Package).Path
-$exe = Join-Path $Package 'nort-spike.exe'
+$exe = Join-Path $Package 'NORT.exe'
+$oldTemporary = $env:NORT_TEST_TEMPORARY_CEF
+$env:NORT_TEST_TEMPORARY_CEF = if ($Persistent) { "0" } else { "1" }
 $oldTemp = $env:TEMP
 $oldTmp = $env:TMP
 $oldStorage = $env:NORT_TEST_STORAGE_ROOT
@@ -74,7 +95,15 @@ $FixtureRoot = (Resolve-Path -LiteralPath $FixtureRoot).Path
 $env:TEMP = $env:TMP = $FixtureRoot
 $env:NORT_TEST_STORAGE_ROOT = Join-Path $FixtureRoot 'persistent'
 $database = Join-Path $env:NORT_TEST_STORAGE_ROOT 'NORT Browser/browser.sqlite3'
+$probe=$null
 try {
+    if ($Persistent) {
+        $portFile=Join-Path $FixtureRoot 'probe.port'
+        $probe=Start-Process python -ArgumentList @('-u',("`"$PSScriptRoot/profile-probe.py`"")) -WindowStyle Hidden -RedirectStandardOutput $portFile -PassThru
+        $until=[datetime]::UtcNow.AddSeconds(8)
+        do { Start-Sleep -Milliseconds 100; $port=Get-Content -LiteralPath $portFile -ErrorAction SilentlyContinue } until ($port -or [datetime]::UtcNow -gt $until)
+        if (!$port) { throw 'Loopback fixture did not start.' }
+    }
     foreach ($attempt in 1..2) {
         $process = Start-Process -FilePath $exe -WorkingDirectory $Package -PassThru
         try {
@@ -94,6 +123,13 @@ try {
             $address = [NortTabSmoke]::GetDlgItem($window, 103)
             $go = [NortTabSmoke]::GetDlgItem($window, 104)
             $result = [UIntPtr]::Zero
+            if ($Persistent) {
+                $target="http://127.0.0.1:$port/"
+                $null=[NortTabSmoke]::SendMessageTimeoutW($address,0x000C,[IntPtr]::Zero,$target,2,1000,[ref]$result)
+                $null=[NortTabSmoke]::PostMessageW($window,0x0111,[IntPtr]104,$go)
+                $expected=if ($attempt -eq 1) { 'Fixture fresh' } else { 'Fixture retained' }
+                Wait-WindowTitle $process $expected
+            }
             if ($address -eq [IntPtr]::Zero -or $go -eq [IntPtr]::Zero -or
                 [NortTabSmoke]::SendMessageTimeoutW($address, 0x000C, [IntPtr]::Zero,
                     'https://example.com/', 2, 1000, [ref]$result) -eq [IntPtr]::Zero -or
@@ -101,6 +137,12 @@ try {
                 throw 'Could not submit a public HTTPS URL through the native address bar'
             }
             Wait-WindowTitle $process 'Example Domain'
+            $network=@(Get-CimInstance Win32_Process -Filter "Name='NORT.exe'" |
+                Where-Object { $_.ExecutablePath -eq $exe -and $_.CommandLine -match 'network\.mojom\.NetworkService' })
+            if ($network.Count -ne 1 -or $network[0].CommandLine -notmatch '--service-sandbox-type=network\b' -or
+                ![NortTabSmoke]::IsAppContainer($network[0].ProcessId)) {
+                throw 'Network service did not demonstrate AppContainer isolation after HTTPS navigation.'
+            }
             $favorite = [NortTabSmoke]::GetDlgItem($window, 107)
             if ($favorite -eq [IntPtr]::Zero) { throw 'Missing favorite button' }
             if ($attempt -eq 1) {
@@ -126,14 +168,23 @@ try {
             }
             Wait-TabCount $strip ($initialTabs + 2)
             $profiles = @(Get-ChildItem -LiteralPath $FixtureRoot -Directory -Filter 'nort-cef-*')
-            if ($profiles.Count -ne 1) { throw 'Expected one owned profile during startup' }
+            $expectedTemporary = if ($Persistent) { 0 } else { 1 }
+            if ($profiles.Count -ne $expectedTemporary) { throw 'Unexpected temporary profile count' }
+            if ($Persistent -and !(Test-Path "$env:NORT_TEST_STORAGE_ROOT/NORT Browser/Web/Default")) {
+                throw 'Missing persistent Chromium profile'
+            }
             if (-not $process.CloseMainWindow() -or -not $process.WaitForExit(15000)) {
                 throw 'NORT did not terminate after closing the window'
             }
             if ($process.ExitCode -ne 0) { throw "NORT exited with code $($process.ExitCode)" }
-            $orphans = @(Get-CimInstance Win32_Process -Filter "name = 'nort-spike.exe'" |
-                Where-Object ExecutablePath -EQ $exe)
-            if ($orphans.Count) { throw 'NORT subprocesses remained after shutdown' }
+            $drain = [Diagnostics.Stopwatch]::StartNew()
+            do {
+                $orphans = @(Get-CimInstance Win32_Process -Filter "name = 'NORT.exe'" |
+                    Where-Object ExecutablePath -EQ $exe)
+                if ($orphans.Count) { Start-Sleep -Milliseconds 100 }
+            } while ($orphans.Count -and $drain.Elapsed.TotalSeconds -lt 5)
+            if ($orphans.Count) { throw "$($orphans.Count) NORT processes still running five seconds after shutdown" }
+            Write-Host "Process drain confirmed after $($drain.ElapsedMilliseconds) ms."
             $cleanupDeadline = [DateTime]::UtcNow.AddSeconds(5)
             do {
                 $remaining = @(Get-ChildItem -LiteralPath $FixtureRoot -Filter 'nort-cef-*')
@@ -157,6 +208,8 @@ try {
     }
 }
 finally {
+    if ($probe -and !$probe.HasExited) { $probe.Kill(); $probe.WaitForExit() }
+    $env:NORT_TEST_TEMPORARY_CEF = $oldTemporary
     $env:TEMP = $oldTemp
     $env:TMP = $oldTmp
     $env:NORT_TEST_STORAGE_ROOT = $oldStorage
