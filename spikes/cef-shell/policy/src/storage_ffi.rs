@@ -26,6 +26,9 @@ enum Operation {
     StartupSession = 10,
     PreviousSession = 11,
     SetRestore = 12,
+    PreviewImport,
+    ApplyImport,
+    CancelImport,
 }
 
 impl Operation {
@@ -43,6 +46,9 @@ impl Operation {
             10 => Self::StartupSession,
             11 => Self::PreviousSession,
             12 => Self::SetRestore,
+            13 => Self::PreviewImport,
+            14 => Self::ApplyImport,
+            15 => Self::CancelImport,
             _ => return None,
         })
     }
@@ -70,6 +76,7 @@ impl Worker {
             .name("nort-storage".into())
             .spawn(move || {
                 let mut database = Store::open(&directory);
+                let mut pending = None;
                 while let Ok(request) = requests.recv() {
                     if database.is_err() {
                         database = Store::open(&directory);
@@ -107,6 +114,33 @@ impl Worker {
                                 reply["session"] = serde_json::json!(session);
                                 reply["restore"] = restore.into();
                             }),
+                            PreviewImport => {
+                                pending = None;
+                                crate::migration::read(std::path::Path::new(&request.url)).map(
+                                    |p| {
+                                        reply["preview"] = serde_json::json!(&p);
+                                        pending = Some((request.serial, p));
+                                    },
+                                )
+                            }
+                            ApplyImport => (|| {
+                                let (id, preview) =
+                                    pending.take().ok_or(rusqlite::Error::InvalidQuery)?;
+                                if request.key != i64::from(id) {
+                                    return Err(rusqlite::Error::InvalidQuery);
+                                }
+                                let selected: Vec<usize> = serde_json::from_str(&request.url)
+                                    .map_err(|_| rusqlite::Error::InvalidQuery)?;
+                                let added = crate::migration::apply(store, &preview, &selected)?;
+                                reply["added"] = added.into();
+                                reply["skipped"] =
+                                    (preview.skipped + preview.items.len() - added).into();
+                                Ok(())
+                            })(),
+                            CancelImport => {
+                                pending = None;
+                                Ok(())
+                            }
                             SetRestore => crate::sessions::set_restore(&store.0, request.key == 1),
                         };
                         if outcome.is_ok() {
@@ -188,7 +222,10 @@ pub unsafe extern "C" fn nort_storage_request(
         else {
             return false;
         };
-        let url_limit = if matches!(operation, Operation::SaveSession) {
+        let url_limit = if matches!(
+            operation,
+            Operation::SaveSession | Operation::ApplyImport | Operation::PreviewImport
+        ) {
             65536
         } else {
             8192

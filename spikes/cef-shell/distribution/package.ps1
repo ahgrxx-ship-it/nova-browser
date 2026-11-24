@@ -1,0 +1,22 @@
+param([Parameter(Mandatory)][string]$Package,[Parameter(Mandatory)][string]$Output)
+$ErrorActionPreference='Stop'
+$Package=(Resolve-Path -LiteralPath $Package).Path
+if (Test-Path -LiteralPath $Output) { throw 'Choose a new output directory.' }
+New-Item -ItemType Directory -Path $Output | Out-Null
+$Output=(Resolve-Path -LiteralPath $Output).Path
+$compiler=Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
+if (!(Test-Path -LiteralPath $compiler)) { throw 'Inno Setup 6 is required on the packaging runner.' }
+foreach ($name in 'NORT.exe','NORT.dll','libcef.dll','CEF-LICENSE.txt','CEF-CREDITS.html') {
+    if (!(Test-Path -LiteralPath (Join-Path $Package $name))) { throw "Missing package component $name" }
+}
+& $compiler /Qp "/DPackage=$Package" "/O$Output" "$PSScriptRoot/NORT.iss"
+if ($LASTEXITCODE) { throw 'Installer compilation failed.' }
+Copy-Item -LiteralPath "$PSScriptRoot/README.txt" -Destination $Output
+$zip=Join-Path $Output 'NORT-Portable-x64.zip'
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[IO.Compression.ZipFile]::CreateFromDirectory($Package,$zip,[IO.Compression.CompressionLevel]::Fastest,$false)
+$archive=[IO.Compression.ZipFile]::Open($zip,[IO.Compression.ZipArchiveMode]::Update)
+try { $null=$archive.CreateEntry('NORT.portable') } finally { $archive.Dispose() }
+Get-FileHash "$Output/NORT-*" -Algorithm SHA256 | ForEach-Object {
+    "$($_.Hash.ToLowerInvariant())  $([IO.Path]::GetFileName($_.Path))"
+} | Set-Content -LiteralPath "$Output/SHA256SUMS.txt" -Encoding ascii

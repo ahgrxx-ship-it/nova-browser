@@ -1,5 +1,7 @@
 #include "native_shell.h"
 #include "browser_data.h"
+#include "profiles.h"
+#include "bookmark_import.h"
 #include "tab_manager.h"
 #include "new_tab_html.h"
 #include "temporary_profile.h"
@@ -137,8 +139,12 @@ class CefHost final : public BrowserCommands,
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING | (restored_previous_ ? MF_GRAYED : 0), 3, L"Restore previous session");
     AppendMenuW(menu, MF_STRING | (restore_on_start_ ? MF_CHECKED : 0), 4, L"Restore tabs at startup");
+    AppendMenuW(menu, MF_STRING, 6, L"Import Chrome favorites (HTML)...");
+    AppendMenuW(menu, MF_STRING, 5, L"Profiles for next start...");
     const auto selected = ShowMenu(menu);
     DestroyMenu(menu);
+    if (selected == 6) ChooseBookmarkFile(shell_.Window(), data_);
+    if (selected == 5) ChooseNextProfile(shell_.Window());
     if (selected == 1 || selected == 2) RequestPage(selected == 2, BrowserData::kFirstPage);
     if (selected == 3 && !restored_previous_) {
       previous_session_request_ = data_.Send(BrowserData::Op::PreviousSession);
@@ -155,6 +161,17 @@ class CefHost final : public BrowserCommands,
       const auto serial = static_cast<std::uint32_t>(reply->GetInt("serial"));
       if (!reply->GetBool("ok")) {
         StorageError();
+        continue;
+      }
+      if (reply->HasKey("preview")) {
+        ReviewBookmarkImport(shell_.Window(), data_, static_cast<int>(serial), reply->GetDictionary("preview"));
+        continue;
+      }
+      if (reply->HasKey("added")) {
+        const auto result = std::to_wstring(reply->GetInt("added")) + L" imported, " +
+          std::to_wstring(reply->GetInt("skipped")) + L" skipped.";
+        MessageBoxW(shell_.Window(),result.c_str(),L"NORT favorites",MB_OK);
+        CheckFavorite();
         continue;
       }
       if (serial == startup_session_request_ || serial == previous_session_request_) {
@@ -533,7 +550,8 @@ class CefHost final : public BrowserCommands,
       if (!entry) continue;
       auto title = entry->GetString("title").ToWString();
       if (title.empty()) title = entry->GetString("url").ToWString();
-      auto label = MenuLabel(std::move(title));
+      const auto folder = entry->GetString("folder").ToWString();
+      auto label = MenuLabel(folder.empty() ? title : folder + L" / " + title);
       if (history) label += L"   " + entry->GetString("date").ToWString();
       const HMENU actions = CreatePopupMenu();
       if (!actions) continue;
@@ -694,13 +712,15 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int, void* sandb
   const int subprocess_result = CefExecuteProcess(args, nullptr, sandbox_info);
   if (subprocess_result >= 0) return subprocess_result;
 
+  if (!SelectStartupProfile()) return 1;
   TemporaryProfile profile;
-  if (const DWORD error = profile.Create()) {
+  if (const DWORD error = UseTemporaryEngine() ? profile.Create() : ERROR_SUCCESS) {
     profile.Report("profile creation", error);
     return 1;
   }
 
   const auto clean = [&profile] {
+    if (!UseTemporaryEngine()) return;
     const DWORD error = profile.Clean();
     if (!error) return;
     if (error == ERROR_SHARING_VIOLATION || error == ERROR_LOCK_VIOLATION) {
@@ -716,7 +736,13 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int, void* sandb
 
   CefSettings settings;
   settings.command_line_args_disabled = true;
-  CefString(&settings.root_cache_path) = profile.Path().wstring();
+  if (UseTemporaryEngine()) {
+    CefString(&settings.root_cache_path) = profile.Path().wstring();
+  } else {
+    const auto engine = (CurrentProfile() / L"Web").wstring();
+    CefString(&settings.root_cache_path) = engine;
+    CefString(&settings.cache_path) = engine;
+  }
   // Chromium's file logger can outlive CefShutdown. Keep it out of the
   // profile deletion path. NORT records startup and cleanup failures itself.
   settings.log_severity = LOGSEVERITY_DISABLE;

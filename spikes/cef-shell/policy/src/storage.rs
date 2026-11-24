@@ -12,6 +12,7 @@ pub struct Row {
     url: String,
     title: String,
     date: String,
+    folder: String,
 }
 
 pub fn web_address(input: &str) -> bool {
@@ -69,11 +70,14 @@ impl Store {
                  ) STRICT;
                  PRAGMA user_version=1;",
             )?,
-            1 | 2 => (),
+            1..=3 => (),
             _ => return Err(rusqlite::Error::InvalidQuery),
         }
         if version < 2 {
             crate::sessions::migrate(&tx)?;
+        }
+        if version < 3 {
+            tx.execute_batch("ALTER TABLE bookmarks ADD COLUMN folder TEXT NOT NULL DEFAULT '[]'; PRAGMA user_version=3;")?;
         }
         tx.commit()?;
         Ok(Self(db))
@@ -122,8 +126,9 @@ impl Store {
 
     pub fn list(&self, history: bool, before: i64) -> rusqlite::Result<Vec<Row>> {
         let table = if history { "visits" } else { "bookmarks" };
+        let folder = if history { "'[]'" } else { "folder" };
         let sql = format!(
-            "SELECT id,url,title,datetime(created_at,'unixepoch','localtime')
+            "SELECT id,url,title,datetime(created_at,'unixepoch','localtime'),{folder}
              FROM {table} WHERE id < ?1 ORDER BY id DESC LIMIT ?2"
         );
         let mut stmt = self.0.prepare_cached(&sql)?;
@@ -133,6 +138,9 @@ impl Store {
                 url: row.get(1)?,
                 title: row.get(2)?,
                 date: row.get(3)?,
+                folder: serde_json::from_str::<Vec<String>>(&row.get::<_, String>(4)?)
+                    .unwrap_or_default()
+                    .join(" / "),
             })
         })?;
         rows.collect()

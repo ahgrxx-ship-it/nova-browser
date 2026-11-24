@@ -2,7 +2,8 @@ param(
     [Parameter(Mandatory)]
     [string] $Package,
     [Parameter(Mandatory)]
-    [string] $FixtureRoot
+    [string] $FixtureRoot,
+    [switch] $Persistent
 )
 
 $ErrorActionPreference = 'Stop'
@@ -65,7 +66,9 @@ function Wait-WindowTitle([System.Diagnostics.Process] $Process, [string] $Title
 }
 
 $Package = (Resolve-Path -LiteralPath $Package).Path
-$exe = Join-Path $Package 'nort-spike.exe'
+$exe = Join-Path $Package 'NORT.exe'
+$oldTemporary = $env:NORT_TEST_TEMPORARY_CEF
+$env:NORT_TEST_TEMPORARY_CEF = if ($Persistent) { "0" } else { "1" }
 $oldTemp = $env:TEMP
 $oldTmp = $env:TMP
 $oldStorage = $env:NORT_TEST_STORAGE_ROOT
@@ -126,12 +129,16 @@ try {
             }
             Wait-TabCount $strip ($initialTabs + 2)
             $profiles = @(Get-ChildItem -LiteralPath $FixtureRoot -Directory -Filter 'nort-cef-*')
-            if ($profiles.Count -ne 1) { throw 'Expected one owned profile during startup' }
+            $expectedTemporary = if ($Persistent) { 0 } else { 1 }
+            if ($profiles.Count -ne $expectedTemporary) { throw 'Unexpected temporary profile count' }
+            if ($Persistent -and !(Test-Path "$env:NORT_TEST_STORAGE_ROOT/NORT Browser/Web/Default")) {
+                throw 'Missing persistent Chromium profile'
+            }
             if (-not $process.CloseMainWindow() -or -not $process.WaitForExit(15000)) {
                 throw 'NORT did not terminate after closing the window'
             }
             if ($process.ExitCode -ne 0) { throw "NORT exited with code $($process.ExitCode)" }
-            $orphans = @(Get-CimInstance Win32_Process -Filter "name = 'nort-spike.exe'" |
+            $orphans = @(Get-CimInstance Win32_Process -Filter "name = 'NORT.exe'" |
                 Where-Object ExecutablePath -EQ $exe)
             if ($orphans.Count) { throw 'NORT subprocesses remained after shutdown' }
             $cleanupDeadline = [DateTime]::UtcNow.AddSeconds(5)
@@ -157,6 +164,7 @@ try {
     }
 }
 finally {
+    $env:NORT_TEST_TEMPORARY_CEF = $oldTemporary
     $env:TEMP = $oldTemp
     $env:TMP = $oldTmp
     $env:NORT_TEST_STORAGE_ROOT = $oldStorage

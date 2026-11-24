@@ -40,19 +40,19 @@ file(READ "${nort_resources}/compass.svg" NORT_COMPASS)
 string(CONFIGURE "${NORT_NEW_TAB_TEMPLATE}" NORT_NEW_TAB_HTML @ONLY)
 configure_file(resources/new_tab.h.in "${CMAKE_CURRENT_BINARY_DIR}/new_tab_html.h" @ONLY)
 add_library(nort-spike SHARED src/cef_host.cpp src/native_shell.cpp src/tab_manager.cpp
-  src/temporary_profile.cpp src/browser_data.cpp)
+  src/temporary_profile.cpp src/browser_data.cpp src/profiles.cpp src/bookmark_import.cpp resources/profiles.rc)
 SET_LIBRARY_TARGET_PROPERTIES(nort-spike)
 set_target_properties(nort-spike PROPERTIES
-  RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CEF_TARGET_OUT_DIR}")
+  OUTPUT_NAME NORT RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CEF_TARGET_OUT_DIR}")
 target_compile_definitions(nort-spike PRIVATE NOMINMAX)
 target_include_directories(nort-spike PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 add_dependencies(nort-spike nort_policy libcef_dll_wrapper)
 target_link_libraries(nort-spike PRIVATE
   libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS} "${policy_lib}"
-  userenv ntdll dbghelp synchronization ole32 dwmapi shell32 uuid)
+  userenv ntdll dbghelp synchronization ole32 dwmapi shell32 uuid comdlg32)
 
 find_program(POWERSHELL_EXECUTABLE pwsh REQUIRED)
-set(nort_executable "${CEF_TARGET_OUT_DIR}/nort-spike.exe")
+set(nort_executable "${CEF_TARGET_OUT_DIR}/NORT.exe")
 set(nort_icon "${nort_resources}/nort.ico")
 set(nort_icon_script "${nort_resources}/set-bootstrap-icon.ps1")
 add_custom_command(
