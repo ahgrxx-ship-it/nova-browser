@@ -1,6 +1,7 @@
 #include "native_shell.h"
 #include "browser_data.h"
 #include "profiles.h"
+#include "package_access.h"
 #include "bookmark_import.h"
 #include "tab_manager.h"
 #include "new_tab_html.h"
@@ -744,6 +745,10 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int, void* sandb
   const int subprocess_result = CefExecuteProcess(args, nullptr, sandbox_info);
   if (subprocess_result >= 0) return subprocess_result;
 
+  if (!PrepareSandboxResources()) {
+    MessageBoxW(nullptr,L"Open NORT from its own complete program folder. The sandbox could not access its runtime files.",L"NORT Browser",MB_OK | MB_ICONERROR);
+    return 1;
+  }
   if (!SelectStartupProfile()) return 1;
   TemporaryProfile profile;
   if (const DWORD error = UseTemporaryEngine() ? profile.Create() : ERROR_SUCCESS) {

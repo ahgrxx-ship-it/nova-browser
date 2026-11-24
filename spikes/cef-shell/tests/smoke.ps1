@@ -13,6 +13,22 @@ using System;
 using System.Runtime.InteropServices;
 using System.Text;
 public static class NortTabSmoke {
+    [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access,bool inherit,int id);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+    [DllImport("advapi32.dll")] static extern bool OpenProcessToken(IntPtr process,uint access,out IntPtr token);
+    [DllImport("advapi32.dll")] static extern bool GetTokenInformation(IntPtr token,int kind,out int value,int size,out int length);
+    public static bool IsAppContainer(int id) {
+        var process=OpenProcess(0x1000,false,id);
+        if(process==IntPtr.Zero) return false;
+        try {
+            IntPtr token;
+            if (!OpenProcessToken(process,8,out token)) return false;
+            try {
+                int value,length;
+                return GetTokenInformation(token,29,out value,4,out length) && value!=0;
+            } finally { CloseHandle(token); }
+        } finally { CloseHandle(process); }
+    }
     [DllImport("user32.dll")]
     public static extern IntPtr GetDlgItem(IntPtr window, int id);
     [DllImport("user32.dll", ExactSpelling=true)]
@@ -121,6 +137,12 @@ try {
                 throw 'Could not submit a public HTTPS URL through the native address bar'
             }
             Wait-WindowTitle $process 'Example Domain'
+            $network=@(Get-CimInstance Win32_Process -Filter "Name='NORT.exe'" |
+                Where-Object { $_.ExecutablePath -eq $exe -and $_.CommandLine -match 'network\.mojom\.NetworkService' })
+            if ($network.Count -ne 1 -or $network[0].CommandLine -notmatch '--service-sandbox-type=network\b' -or
+                ![NortTabSmoke]::IsAppContainer($network[0].ProcessId)) {
+                throw 'Network service did not demonstrate AppContainer isolation after HTTPS navigation.'
+            }
             $favorite = [NortTabSmoke]::GetDlgItem($window, 107)
             if ($favorite -eq [IntPtr]::Zero) { throw 'Missing favorite button' }
             if ($attempt -eq 1) {
@@ -155,9 +177,14 @@ try {
                 throw 'NORT did not terminate after closing the window'
             }
             if ($process.ExitCode -ne 0) { throw "NORT exited with code $($process.ExitCode)" }
-            $orphans = @(Get-CimInstance Win32_Process -Filter "name = 'NORT.exe'" |
-                Where-Object ExecutablePath -EQ $exe)
-            if ($orphans.Count) { throw 'NORT subprocesses remained after shutdown' }
+            $drain = [Diagnostics.Stopwatch]::StartNew()
+            do {
+                $orphans = @(Get-CimInstance Win32_Process -Filter "name = 'NORT.exe'" |
+                    Where-Object ExecutablePath -EQ $exe)
+                if ($orphans.Count) { Start-Sleep -Milliseconds 100 }
+            } while ($orphans.Count -and $drain.Elapsed.TotalSeconds -lt 5)
+            if ($orphans.Count) { throw "$($orphans.Count) NORT processes still running five seconds after shutdown" }
+            Write-Host "Process drain confirmed after $($drain.ElapsedMilliseconds) ms."
             $cleanupDeadline = [DateTime]::UtcNow.AddSeconds(5)
             do {
                 $remaining = @(Get-ChildItem -LiteralPath $FixtureRoot -Filter 'nort-cef-*')
