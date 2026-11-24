@@ -112,6 +112,8 @@ class CefHost final : public BrowserCommands,
       return false;
     }
     ShowWindow(shell_.Window(), SW_SHOWNORMAL);
+    startup_session_request_ = data_.Send(BrowserData::Op::StartupSession);
+    if (!startup_session_request_) StorageError();
     return true;
   }
 
@@ -132,9 +134,20 @@ class CefHost final : public BrowserCommands,
     if (!menu) return;
     AppendMenuW(menu, MF_STRING, 1, L"Favorites");
     AppendMenuW(menu, MF_STRING, 2, L"History");
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, MF_STRING | (restored_previous_ ? MF_GRAYED : 0), 3, L"Restore previous session");
+    AppendMenuW(menu, MF_STRING | (restore_on_start_ ? MF_CHECKED : 0), 4, L"Restore tabs at startup");
     const auto selected = ShowMenu(menu);
     DestroyMenu(menu);
-    if (selected) RequestPage(selected == 2, BrowserData::kFirstPage);
+    if (selected == 1 || selected == 2) RequestPage(selected == 2, BrowserData::kFirstPage);
+    if (selected == 3 && !restored_previous_) {
+      previous_session_request_ = data_.Send(BrowserData::Op::PreviousSession);
+      if (!previous_session_request_) StorageError();
+    }
+    if (selected == 4) {
+      restore_on_start_ = !restore_on_start_;
+      if (!data_.Send(BrowserData::Op::SetRestore, {}, {}, restore_on_start_ ? 1 : 2)) StorageError();
+    }
   }
 
   void StorageReply() override {
@@ -144,7 +157,16 @@ class CefHost final : public BrowserCommands,
         StorageError();
         continue;
       }
-      if (serial == favorite_request_) {
+      if (serial == startup_session_request_ || serial == previous_session_request_) {
+        const bool startup = serial == startup_session_request_;
+        if (startup) restore_on_start_ = reply->GetBool("restore");
+        const auto value = reply->GetValue("session");
+        if (value && value->GetType() == VTYPE_DICTIONARY && (!startup || restore_on_start_)) {
+          RestoreSession(value->GetDictionary(), startup);
+        }
+        session_ready_ = true;
+        SaveSession();
+      } else if (serial == favorite_request_) {
         shell_.SetFavorite(true, reply->GetBool("saved"));
       } else if (serial == library_request_) {
         library_request_ = 0;
@@ -355,6 +377,7 @@ class CefHost final : public BrowserCommands,
       shell_.SetAddress(tab->address);
       CheckFavorite();
     }
+    SaveSession();
   }
 
   void OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString& title) override {
@@ -384,6 +407,7 @@ class CefHost final : public BrowserCommands,
         if (!data_.Send(BrowserData::Op::Visit, url, title)) StorageError();
       }
     }
+    if (!loading) SaveSession();
     if (tab->id == tabs_.ActiveId()) {
       shell_.SetHistory(can_go_back, can_go_forward);
       shell_.SetLoading(loading);
@@ -405,6 +429,71 @@ class CefHost final : public BrowserCommands,
   }
 
  private:
+  void SaveSession() {
+    if (!session_ready_ || shutting_down_ || tabs_.Tabs().empty()) return;
+    if (tabs_.Tabs().size() > 64) {
+      shell_.SetStatus(L"Session exceeds the 64-tab restore limit");
+      return;
+    }
+    const auto urls = CefListValue::Create();
+    for (std::size_t index = 0; index < tabs_.Tabs().size(); ++index) {
+      urls->SetString(index, SavedUrl(CefString(tabs_.Tabs()[index].address)));
+    }
+    const auto snapshot = CefDictionaryValue::Create();
+    snapshot->SetList("urls", urls);
+    snapshot->SetInt("active", std::max(0, tabs_.IndexOf(tabs_.ActiveId())));
+    const auto value = CefValue::Create();
+    value->SetDictionary(snapshot);
+    const auto payload = CefWriteJSON(value, JSON_WRITER_DEFAULT).ToString();
+    if (payload == saved_session_) return;
+    if (data_.Send(BrowserData::Op::SaveSession, payload)) saved_session_ = payload;
+    else StorageError();
+  }
+
+  void RestoreSession(CefRefPtr<CefDictionaryValue> snapshot, bool startup) {
+    if (restored_previous_) return;
+    const auto urls = snapshot->GetList("urls");
+    if (!urls || urls->GetSize() == 0 || urls->GetSize() > 64) return;
+    const auto browser = ActiveBrowser();
+    const bool replace_home = tabs_.Tabs().size() == 1 && browser &&
+        tabs_.Tabs().front().address.empty() &&
+        (browser->GetMainFrame()->GetURL().empty() || browser->GetMainFrame()->GetURL() == kStartPage);
+    // A user who has already started navigating keeps that work.
+    if (startup && !replace_home) return;
+    if (!replace_home && !startup) {
+      shell_.SetStatus(L"Open NORT Home alone to restore the previous session");
+      return;
+    }
+    session_ready_ = false;
+    std::vector<int> restored;
+    for (std::size_t index = 0; index < urls->GetSize(); ++index) {
+      const auto stored = urls->GetString(index);
+      auto safe = SavedUrl(stored);
+      if (!safe.empty() && !nort_navigation_input_valid(
+          reinterpret_cast<const std::uint8_t*>(safe.data()), safe.size())) safe.clear();
+      const CefString target(safe.empty() ? kStartPage : safe.c_str());
+      if (index == 0 && replace_home) {
+        browser->GetMainFrame()->LoadURL(target);
+        if (auto* tab = tabs_.Find(browser->GetIdentifier())) tab->address = CefString(safe).ToWString();
+        restored.push_back(browser->GetIdentifier());
+      } else if (CreateTab(target)) {
+        if (auto* tab = tabs_.Find(tabs_.ActiveId())) tab->address = CefString(safe).ToWString();
+        restored.push_back(tabs_.ActiveId());
+      } else {
+        shell_.SetStatus(L"Some session tabs could not be opened");
+        break;
+      }
+    }
+    const int active = snapshot->GetInt("active");
+    if (!restored.empty()) {
+      const auto selected = active >= 0 && static_cast<std::size_t>(active) < restored.size()
+          ? restored[active] : restored.front();
+      tabs_.Select(selected);
+      RefreshActive(false);
+      restored_previous_ = true;
+    }
+  }
+
   void StorageError() {
     if (shell_.Window()) shell_.SetStatus(L"Local storage unavailable");
   }
@@ -540,6 +629,7 @@ class CefHost final : public BrowserCommands,
       shell_.SetLoading(tab->loading);
       CheckFavorite();
     }
+    SaveSession();
     if (focus_content) {
       if (const auto browser = ActiveBrowser()) browser->GetHost()->SetFocus(true);
     }
@@ -554,6 +644,12 @@ class CefHost final : public BrowserCommands,
   std::uint32_t favorite_request_ = 0;
   std::uint32_t library_request_ = 0;
   bool show_history_ = false;
+  bool session_ready_ = false;
+  bool restore_on_start_ = true;
+  bool restored_previous_ = false;
+  std::uint32_t startup_session_request_ = 0;
+  std::uint32_t previous_session_request_ = 0;
+  std::string saved_session_;
   IMPLEMENT_REFCOUNTING(CefHost);
 };
 

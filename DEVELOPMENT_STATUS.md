@@ -127,3 +127,23 @@ separado del perfil temporal de Chromium. Un hilo procesa las operaciones
 de disco y devuelve resultados a Win32. La CI comprueba que un favorito
 sobrevive al cierre, a la limpieza del perfil y al siguiente inicio.
 La [guía del prototipo](spikes/cef-shell/README.md) describe qué se guarda.
+
+El commit `bb0f715` pasó la CI de Rust con 21 pruebas del núcleo y cinco
+del almacenamiento, además de la compilación Windows, dos pruebas CTest
+y dos ciclos de favoritos persistentes y limpieza. En Windows 11 se
+comprobó guardar Example Domain, consultarlo en Favoritos y verlo en
+Historial. Después de cerrar, SQLite conservó un favorito y una visita
+y el perfil temporal había desaparecido.
+
+## Misión 008 — En desarrollo
+
+La rama `mission-008/sessions-downloads` añade la migración a esquema 2
+y una instantánea transaccional de hasta 64 pestañas con orden y selección.
+El menú permite elegir restauración al inicio o NORT Home y recuperar la
+sesión anterior. Las URL se validan y conservan la política de descarte de
+consulta y fragmento. La restauración actual abre las vistas de CEF de
+todas las pestañas. Las pruebas de arranque comprueban su recuperación.
+
+El commit `582c603` pasó la compilación Windows, dos pruebas CTest y dos ciclos de reapertura con restauración de tres pestañas, favoritos persistentes y limpieza del perfil. La CI de Rust aprobó las 21 pruebas del núcleo y ocho de almacenamiento y sesiones. El mensaje recibido de
+la misión se interrumpe antes de los requisitos del gestor de descargas.
+Esa parte queda pendiente de completar el alcance.

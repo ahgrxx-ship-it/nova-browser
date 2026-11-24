@@ -89,7 +89,8 @@ try {
             if ($strip -eq [IntPtr]::Zero -or $plus -eq [IntPtr]::Zero) {
                 throw 'Missing native tab controls'
             }
-            Wait-TabCount $strip 1
+            $initialTabs = if ($attempt -eq 1) { 1 } else { 3 }
+            Wait-TabCount $strip $initialTabs
             $address = [NortTabSmoke]::GetDlgItem($window, 103)
             $go = [NortTabSmoke]::GetDlgItem($window, 104)
             $result = [UIntPtr]::Zero
@@ -109,7 +110,7 @@ try {
                 }
             }
             Wait-ButtonLabel $favorite 'Remove favorite'
-            foreach ($count in 2..3) {
+            foreach ($count in ($initialTabs + 1)..($initialTabs + 2)) {
                 if (-not [NortTabSmoke]::PostMessageW($window, 0x0111, [IntPtr]106, $plus)) {
                     throw 'Could not invoke the new-tab button'
                 }
@@ -119,11 +120,11 @@ try {
             if (-not [NortTabSmoke]::PostMessageW($window, 0x8001, [IntPtr]1, [IntPtr]::Zero)) {
                 throw 'Could not invoke the close-tab command'
             }
-            Wait-TabCount $strip 2
+            Wait-TabCount $strip ($initialTabs + 1)
             if (-not [NortTabSmoke]::PostMessageW($window, 0x0111, [IntPtr]106, $plus)) {
                 throw 'Could not reopen a third tab'
             }
-            Wait-TabCount $strip 3
+            Wait-TabCount $strip ($initialTabs + 2)
             $profiles = @(Get-ChildItem -LiteralPath $FixtureRoot -Directory -Filter 'nort-cef-*')
             if ($profiles.Count -ne 1) { throw 'Expected one owned profile during startup' }
             if (-not $process.CloseMainWindow() -or -not $process.WaitForExit(15000)) {
@@ -146,7 +147,7 @@ try {
             if (-not (Test-Path -LiteralPath $database -PathType Leaf)) {
                 throw 'Temporary profile cleanup removed the persistent database'
             }
-            Write-Host "Cycle $attempt passed HTTPS, favorite persistence, tabs, shutdown, and profile cleanup."
+            Write-Host "Cycle $attempt passed HTTPS, favorite persistence, session restore, tabs, shutdown, and profile cleanup."
         }
         finally {
             $process.Refresh()

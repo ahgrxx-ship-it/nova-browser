@@ -1,5 +1,6 @@
 use nort_browser::browser::navigation::NavigationTarget;
 
+mod sessions;
 mod storage;
 mod storage_ffi;
 

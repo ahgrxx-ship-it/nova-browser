@@ -22,6 +22,10 @@ enum Operation {
     RemoveBookmark = 6,
     RemoveVisit = 7,
     ClearHistory = 8,
+    SaveSession = 9,
+    StartupSession = 10,
+    PreviousSession = 11,
+    SetRestore = 12,
 }
 
 impl Operation {
@@ -35,6 +39,10 @@ impl Operation {
             6 => Self::RemoveBookmark,
             7 => Self::RemoveVisit,
             8 => Self::ClearHistory,
+            9 => Self::SaveSession,
+            10 => Self::StartupSession,
+            11 => Self::PreviousSession,
+            12 => Self::SetRestore,
             _ => return None,
         })
     }
@@ -84,9 +92,25 @@ impl Worker {
                                 store.remove(matches!(request.operation, RemoveVisit), request.key)
                             }
                             ClearHistory => store.clear_history(),
+                            SaveSession => {
+                                serde_json::from_str::<crate::sessions::Session>(&request.url)
+                                    .map_err(|_| rusqlite::Error::InvalidQuery)
+                                    .and_then(|session| {
+                                        crate::sessions::save(&mut store.0, &session)
+                                    })
+                            }
+                            StartupSession | PreviousSession => crate::sessions::load(
+                                &mut store.0,
+                                matches!(request.operation, StartupSession),
+                            )
+                            .map(|(session, restore)| {
+                                reply["session"] = serde_json::json!(session);
+                                reply["restore"] = restore.into();
+                            }),
+                            SetRestore => crate::sessions::set_restore(&store.0, request.key == 1),
                         };
                         if outcome.is_ok() {
-                            if matches!(request.operation, Visit) {
+                            if matches!(request.operation, Visit | SaveSession) {
                                 continue;
                             }
                             reply["ok"] = true.into();
@@ -164,7 +188,12 @@ pub unsafe extern "C" fn nort_storage_request(
         else {
             return false;
         };
-        if serial == 0 || key <= 0 || url_len > 8192 || title_len > 4096 {
+        let url_limit = if matches!(operation, Operation::SaveSession) {
+            65536
+        } else {
+            8192
+        };
+        if serial == 0 || key <= 0 || url_len > url_limit || title_len > 4096 {
             return false;
         }
         let as_text = |ptr, len| {

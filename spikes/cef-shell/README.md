@@ -41,6 +41,26 @@ the sanitized URL also stands in for the page title. Routes that depend on
 these components may reopen differently. Cookie and form stores remain
 owned by CEF. There is no history sync or telemetry.
 
+## Session restoration
+
+Schema 2 adds transactional current and previous session snapshots and a
+startup preference to the same database. Snapshots preserve up to 64 tab
+URLs, their order and the active index. Unchanged snapshots skip writes.
+The storage thread handles migration, reads and writes. Startup saves the
+previous snapshot before replacing the current one. A process failure
+recovers the last completed transaction.
+
+The library menu offers Restore tabs at startup and Restore previous
+session. Uncheck startup restoration to open NORT Home. Manual restoration
+requires a single NORT Home tab and can run once per launch. Startup
+restoration yields to navigation the user already started. The current
+implementation loads all restored CEF views. Form values, cookies, scroll
+positions and per-tab back stacks are not part of URL restoration.
+
+The same URL sanitization as history applies. A blank stored URL denotes
+NORT Home. Other internal pages reopen as NORT Home. Snapshots with invalid
+URLs, more than 64 tabs or an invalid active index are rejected by Rust.
+
 ## Build and run on Windows x64
 
 Use PowerShell 7, CMake, Visual Studio 2022 with the C++ desktop workload and
