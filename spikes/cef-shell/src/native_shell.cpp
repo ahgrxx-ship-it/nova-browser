@@ -1,5 +1,7 @@
 #include "native_shell.h"
 #include "browser_data.h"
+#include "slate_tokens.h"
+#include "profiles.h"
 
 #include <commctrl.h>
 #include <dwmapi.h>
@@ -12,14 +14,9 @@
 namespace {
 constexpr wchar_t kWindowClass[] = L"NortCefPrototype";
 constexpr wchar_t kWindowTitle[] = L"NORT Browser";
-constexpr int kTabRowHeight = 38;
-constexpr int kToolbarHeight = kTabRowHeight + 44;
-constexpr COLORREF kBackground = RGB(16, 17, 24);
-constexpr COLORREF kSurface = RGB(30, 33, 48);
-constexpr COLORREF kElevated = RGB(48, 52, 69);
-constexpr COLORREF kText = RGB(245, 246, 250);
-constexpr COLORREF kMuted = RGB(154, 158, 175);
-constexpr COLORREF kBorder = RGB(54, 58, 76);
+using namespace nort::slate;
+constexpr int kTabRowHeight = 44;
+constexpr int kToolbarHeight = kTabRowHeight + 48;
 constexpr WORD kBootstrapIcon = 32512;
 
 void PaintRect(HDC dc, const RECT& bounds, COLORREF color) {
@@ -52,8 +49,8 @@ void Line(HDC dc, int x, int y, int to_x, int to_y) {
 }
 constexpr int kMaxAddressLength = 4096;
 enum ControlId { kBack = 100, kForward, kReload, kAddress, kGo, kTabs, kNewTab,
-                 kFavorite, kLibrary };
-enum Shortcut { kOpen, kClose, kNext, kPrevious };
+                 kFavorite, kLibrary, kDownloads, kSettings, kOverflow };
+enum Shortcut { kOpen, kClose, kNext, kPrevious, kLocation, kShowDownloads };
 constexpr UINT kShortcutMessage = WM_APP + 1;
 constexpr UINT kFinishTabCloseMessage = WM_APP + 2;
 constexpr UINT kContinueWindowCloseMessage = WM_APP + 3;
@@ -107,25 +104,41 @@ bool NativeShell::CreateControls() {
     }
     return control;
   };
-  tabs_ = add(WC_TABCONTROLW, L"Tabs", TCS_FIXEDWIDTH | TCS_FOCUSONBUTTONDOWN | WS_CLIPCHILDREN, kTabs);
+  tabs_ = add(WC_TABCONTROLW, NortText(L"Tabs", L"Pesta\u00f1as"), TCS_FIXEDWIDTH | TCS_FOCUSONBUTTONDOWN | WS_CLIPCHILDREN, kTabs);
   new_tab_ = add(L"BUTTON", L"+", BS_OWNERDRAW, kNewTab);
-  back_ = add(L"BUTTON", L"Back", BS_OWNERDRAW, kBack);
-  forward_ = add(L"BUTTON", L"Forward", BS_OWNERDRAW, kForward);
-  reload_ = add(L"BUTTON", L"Reload", BS_OWNERDRAW, kReload);
+  back_ = add(L"BUTTON", NortText(L"Back", L"Atr\u00e1s"), BS_OWNERDRAW, kBack);
+  forward_ = add(L"BUTTON", NortText(L"Forward", L"Adelante"), BS_OWNERDRAW, kForward);
+  reload_ = add(L"BUTTON", NortText(L"Reload", L"Recargar"), BS_OWNERDRAW, kReload);
   address_ = add(L"EDIT", L"", ES_LEFT | ES_AUTOHSCROLL, kAddress);
-  go_ = add(L"BUTTON", L"Go", BS_OWNERDRAW, kGo);
-  favorite_ = add(L"BUTTON", L"Add favorite", BS_OWNERDRAW, kFavorite);
-  library_ = add(L"BUTTON", L"Favorites and history", BS_OWNERDRAW, kLibrary);
+  go_ = add(L"BUTTON", NortText(L"Go to address", L"Ir a la direcci\u00f3n"), BS_OWNERDRAW, kGo);
+  favorite_ = add(L"BUTTON", NortText(L"Add favorite", L"A\u00f1adir favorito"), BS_OWNERDRAW, kFavorite);
+  library_ = add(L"BUTTON", NortText(L"Main menu", L"Men\u00fa principal"), BS_OWNERDRAW, kLibrary);
+  downloads_ = add(L"BUTTON", NortText(L"Downloads", L"Descargas"), BS_OWNERDRAW, kDownloads);
+  settings_ = add(L"BUTTON", NortText(L"Profile and settings", L"Perfil y ajustes"), BS_OWNERDRAW, kSettings);
+  overflow_ = add(L"BUTTON", NortText(L"List open tabs", L"Lista de pesta\u00f1as"), BS_OWNERDRAW, kOverflow);
   if (!tabs_ || !new_tab_ || !back_ || !forward_ || !reload_ || !address_ || !go_ ||
-      !favorite_ || !library_) {
+      !favorite_ || !library_ || !downloads_ || !settings_ || !overflow_) {
     return false;
   }
   SetWindowLongPtrW(address_, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
   original_address_proc_ = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(
       address_, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(AddressProc)));
   SendMessageW(address_, EM_SETLIMITTEXT, kMaxAddressLength, 0);
-  SendMessageW(address_, EM_SETCUEBANNER, FALSE, reinterpret_cast<LPARAM>(L"Enter an address"));
-  for (const auto control : {tabs_, new_tab_, back_, forward_, reload_, go_, favorite_, library_}) {
+  SendMessageW(address_, EM_SETCUEBANNER, FALSE, reinterpret_cast<LPARAM>(NortText(L"Enter a web address", L"Introduce una direcci\u00f3n web")));
+  tips_ = CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, nullptr,
+      WS_POPUP | TTS_ALWAYSTIP | TTS_NOPREFIX, CW_USEDEFAULT, CW_USEDEFAULT,
+      CW_USEDEFAULT, CW_USEDEFAULT, window_, nullptr, GetModuleHandleW(nullptr), nullptr);
+  for (const auto control : {tabs_, new_tab_, back_, forward_, reload_, go_, favorite_, library_,
+                             downloads_, settings_, overflow_}) {
+    if (tips_ && control != tabs_) {
+      TTTOOLINFOW tip{};
+      tip.cbSize = sizeof(tip);
+      tip.uFlags = TTF_IDISHWND | TTF_SUBCLASS;
+      tip.hwnd = window_;
+      tip.uId = reinterpret_cast<UINT_PTR>(control);
+      tip.lpszText = LPSTR_TEXTCALLBACKW;
+      SendMessageW(tips_, TTM_ADDTOOLW, 0, reinterpret_cast<LPARAM>(&tip));
+    }
     if (!SetWindowSubclass(control, SurfaceProc, 1, reinterpret_cast<DWORD_PTR>(this))) {
       return false;
     }
@@ -167,10 +180,10 @@ void NativeShell::UpdateFont() {
   const auto previous = font_;
   font_ = CreateFontW(-Px(14), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
       DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-      CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+      CLEARTYPE_QUALITY, DEFAULT_PITCH, kTypeface);
   const auto font = font_ ? reinterpret_cast<HGDIOBJ>(font_) : GetStockObject(DEFAULT_GUI_FONT);
   for (const auto control : {tabs_, new_tab_, back_, forward_, reload_, address_, go_,
-                             favorite_, library_}) {
+                             favorite_, library_, downloads_, settings_, overflow_}) {
     SendMessageW(control, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
   }
   if (previous) DeleteObject(previous);
@@ -178,31 +191,99 @@ void NativeShell::UpdateFont() {
                MAKELPARAM(Px(3), Px(3)));
 }
 
+RECT NativeShell::AddressBounds() const {
+  RECT bounds{};
+  GetClientRect(window_, &bounds);
+  return {Px(120), Px(kTabRowHeight + 4), bounds.right - Px(128), Px(kToolbarHeight - 8)};
+}
+
 void NativeShell::Layout() {
   const RECT bounds = ContentBounds();
-  const int go_x = std::max(Px(161), static_cast<int>(bounds.right) - Px(116));
-  const int available = std::max(1, static_cast<int>(bounds.right) - Px(60));
-  const int count = std::max(1, TabCtrl_GetItemCount(tabs_));
-  const int tab_width = std::clamp((available - Px(6)) / count, Px(92), Px(204));
-  const int tabs_width = std::min(available, tab_width * count + Px(6));
   const int row = Px(kTabRowHeight);
-  MoveWindow(tabs_, Px(10), Px(4), tabs_width, Px(33), TRUE);
-  MoveWindow(new_tab_, tabs_width + Px(13), Px(5), Px(32), Px(30), TRUE);
-  TabCtrl_SetItemSize(tabs_, tab_width, Px(29));
-  MoveWindow(back_, Px(10), row + Px(4), Px(32), Px(34), TRUE);
-  MoveWindow(forward_, Px(46), row + Px(4), Px(32), Px(34), TRUE);
-  MoveWindow(reload_, Px(82), row + Px(4), Px(32), Px(34), TRUE);
-  MoveWindow(address_, Px(131), row + Px(11), std::max(1, go_x - Px(139)), Px(21), TRUE);
-  MoveWindow(go_, go_x, row + Px(4), Px(32), Px(34), TRUE);
-  MoveWindow(favorite_, go_x + Px(36), row + Px(4), Px(32), Px(34), TRUE);
-  MoveWindow(library_, go_x + Px(72), row + Px(4), Px(32), Px(34), TRUE);
+  const int count = std::max(1, TabCtrl_GetItemCount(tabs_));
+  const int space = std::max(1, static_cast<int>(bounds.right) - Px(96));
+  const bool overflow = count > std::max(1, (space - Px(6)) / Px(108));
+  const int strip_space = std::max(1, space - (overflow ? Px(40) : 0));
+  const int width = std::clamp((strip_space - Px(6)) / count, Px(108), Px(216));
+  const int strip_width = std::min(strip_space, width * count + Px(6));
+  TabCtrl_SetItemSize(tabs_, width, Px(32));
+  MoveWindow(tabs_, Px(40), Px(4), strip_width, Px(38), TRUE);
+  MoveWindow(new_tab_, Px(44) + strip_width, Px(6), Px(32), Px(32), TRUE);
+  ShowWindow(overflow_, overflow ? SW_SHOWNA : SW_HIDE);
+  if (overflow) MoveWindow(overflow_, bounds.right - Px(40), Px(6), Px(32), Px(32), TRUE);
+
+  const RECT field = AddressBounds();
+  MoveWindow(back_, Px(8), row + Px(6), Px(32), Px(32), TRUE);
+  MoveWindow(forward_, Px(44), row + Px(6), Px(32), Px(32), TRUE);
+  MoveWindow(reload_, Px(80), row + Px(6), Px(32), Px(32), TRUE);
+  MoveWindow(go_, field.left + Px(6), row + Px(8), Px(28), Px(28), TRUE);
+  const int edit_left = field.left + Px(36);
+  const int badge = (transport_ != Transport::Unknown && field.right-field.left >= Px(280)) ? Px(48) : 0;
+  MoveWindow(address_, edit_left, row + Px(12), std::max(1, static_cast<int>(field.right) -
+             Px(40) - badge - edit_left), Px(22), TRUE);
+  MoveWindow(favorite_, field.right - Px(34), row + Px(8), Px(28), Px(28), TRUE);
+  MoveWindow(downloads_, field.right + Px(8), row + Px(6), Px(32), Px(32), TRUE);
+  MoveWindow(settings_, field.right + Px(48), row + Px(6), Px(32), Px(32), TRUE);
+  MoveWindow(library_, field.right + Px(88), row + Px(6), Px(32), Px(32), TRUE);
   InvalidateRect(window_, nullptr, FALSE);
   browser_.Resize(bounds);
 }
 
+void NativeShell::SetTransport(Transport state) {
+  if (transport_ == state) return;
+  transport_ = state;
+  Layout();
+}
+
+void NativeShell::SetDownloadActivity(bool active) {
+  if (downloads_active_ == active) return;
+  downloads_active_ = active;
+  SetWindowTextW(downloads_, active ? NortText(L"Downloads in progress", L"Descargas en curso") :
+                                     NortText(L"Downloads", L"Descargas"));
+  InvalidateRect(downloads_, nullptr, FALSE);
+}
+
+void NativeShell::PaintTransport(HDC dc, const RECT& field) {
+  if (address_edited_ || transport_ == Transport::Unknown || field.right-field.left < Px(280)) return;
+  RECT badge{field.right-Px(86), field.top+Px(6), field.right-Px(38), field.bottom-Px(6)};
+  PaintRounded(dc, badge, Px(8), kSurface, kBorder);
+  SetTextColor(dc, kMuted);
+  SetBkMode(dc, TRANSPARENT);
+  if (font_) SelectObject(dc, font_);
+  DrawTextW(dc, transport_ == Transport::Https ? L"HTTPS" : L"HTTP", -1, &badge,
+            DT_SINGLELINE | DT_CENTER | DT_VCENTER);
+}
+
+void NativeShell::ShowTabList() {
+  const HMENU menu = CreatePopupMenu();
+  if (!menu) return;
+  const int count = TabCtrl_GetItemCount(tabs_);
+  const int selected = TabCtrl_GetCurSel(tabs_);
+  for (int index = 0; index < count; ++index) {
+    wchar_t text[256]{};
+    TCITEMW item{};
+    item.mask = TCIF_TEXT;
+    item.pszText = text;
+    item.cchTextMax = ARRAYSIZE(text);
+    SendMessageW(tabs_, TCM_GETITEMW, index, reinterpret_cast<LPARAM>(&item));
+    std::wstring label(text);
+    for (size_t pos = 0; (pos = label.find(L'&', pos)) != std::wstring::npos; pos += 2)
+      label.insert(pos, 1, L'&');
+    AppendMenuW(menu, MF_STRING | (selected == index ? MF_CHECKED : 0),
+                static_cast<UINT_PTR>(index) + 1, label.c_str());
+  }
+  RECT anchor{};
+  GetWindowRect(overflow_, &anchor);
+  const UINT chosen = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTALIGN | TPM_NONOTIFY,
+                                    anchor.right, anchor.bottom, 0, window_, nullptr);
+  DestroyMenu(menu);
+  if (chosen && chosen <= static_cast<UINT>(count)) browser_.SelectTab(chosen-1);
+}
+
 void NativeShell::SetFavorite(bool enabled, bool saved) {
   favorite_saved_ = saved;
-  SetWindowTextW(favorite_, saved ? L"Remove favorite" : L"Add favorite");
+  SetWindowTextW(favorite_, saved ? NortText(L"Remove favorite", L"Quitar favorito") :
+      NortText(L"Add favorite", L"A\u00f1adir favorito"));
   EnableWindow(favorite_, enabled);
   InvalidateRect(favorite_, nullptr, FALSE);
 }
@@ -236,22 +317,43 @@ void NativeShell::DrawTabs(HWND window) {
   ScreenToClient(window, &cursor);
   for (int index = 0; index < TabCtrl_GetItemCount(window); ++index) {
     RECT tab{};
-    if (!TabCtrl_GetItemRect(window, index, &tab)) continue;
+    if (!TabCtrl_GetItemRect(window, index, &tab) || tab.right < paint.rcPaint.left ||
+        tab.left > paint.rcPaint.right) continue;
     InflateRect(&tab, -Px(2), 0);
     const bool active = index == selected;
     const bool hover = PtInRect(&tab, cursor) != FALSE;
     if (active || hover) PaintRounded(dc, tab, Px(12), active ? kElevated : kSurface, kBorder);
     wchar_t label[128]{};
     TCITEMW item{};
-    item.mask = TCIF_TEXT;
+    item.mask = TCIF_TEXT | TCIF_PARAM;
     item.pszText = label;
     item.cchTextMax = ARRAYSIZE(label);
     SendMessageW(window, TCM_GETITEMW, index, reinterpret_cast<LPARAM>(&item));
-    RECT text{tab.left + Px(12), tab.top, tab.right - Px(33), tab.bottom - Px(2)};
+    const int glyph_x = tab.left + Px(18);
+    const int glyph_y = (tab.top + tab.bottom) / 2;
+    const auto site = site_icons_.find(static_cast<int>(item.lParam));
+    if (site != site_icons_.end()) {
+      DrawIconEx(dc, glyph_x - Px(8), glyph_y - Px(8), site->second, Px(16), Px(16), 0, nullptr, DI_NORMAL);
+    } else {
+      const auto globe = IconPen(std::max(1, Px(1)), active ? kText : kMuted);
+      const auto old_pen = SelectObject(dc, globe);
+      const auto old_brush = SelectObject(dc, GetStockObject(NULL_BRUSH));
+      Ellipse(dc, glyph_x-Px(6), glyph_y-Px(6), glyph_x+Px(6)+1, glyph_y+Px(6)+1);
+      Ellipse(dc, glyph_x-Px(3), glyph_y-Px(6), glyph_x+Px(3)+1, glyph_y+Px(6)+1);
+      Line(dc, glyph_x-Px(6), glyph_y, glyph_x+Px(6), glyph_y);
+      SelectObject(dc, old_brush);
+      SelectObject(dc, old_pen);
+      DeleteObject(globe);
+    }
+    RECT text{tab.left + Px(32), tab.top, tab.right - Px(32), tab.bottom};
     SetTextColor(dc, active ? kText : kMuted);
     DrawTextW(dc, label, -1, &text, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
     const int x = tab.right - Px(15);
     const int y = (tab.top + tab.bottom) / 2;
+    if (hover && hover_close_) {
+      const RECT button{x-Px(10),y-Px(10),x+Px(10),y+Px(10)};
+      PaintRounded(dc,button,Px(8),kBorder,kBorder);
+    }
     const auto pen = IconPen(Px(1), hover && hover_close_ ? kText : kMuted);
     const auto old = SelectObject(dc, pen);
     Line(dc, x - Px(3), y - Px(3), x + Px(4), y + Px(4));
@@ -277,16 +379,18 @@ void NativeShell::DrawButton(const DRAWITEMSTRUCT& item) {
   if (high_contrast_) {
     PaintRect(dc, item.rcItem, GetSysColor(active ? COLOR_HIGHLIGHT : COLOR_BTNFACE));
   } else {
-    PaintRect(dc, item.rcItem, kBackground);
+    const bool in_field = item.CtlID == kFavorite || item.CtlID == kGo;
+    PaintRect(dc, item.rcItem, in_field ? kSurface : kBackground);
     if ((hover || active) && !disabled) {
-      PaintRounded(dc, item.rcItem, Px(12), active ? kElevated : kSurface, kBorder);
+      PaintRounded(dc, item.rcItem, Px(12), active || in_field ? kElevated : kSurface, kBorder);
     }
   }
   const int x = (item.rcItem.left + item.rcItem.right) / 2;
   const int y = (item.rcItem.top + item.rcItem.bottom) / 2;
   const auto pen = IconPen(Px(2), ink);
   const auto previous = SelectObject(dc, pen);
-  const int d = Px(5);
+  const auto old_icon_brush = SelectObject(dc, GetStockObject(NULL_BRUSH));
+  const int d = Px(6);
   if (item.CtlID == kNewTab) {
     Line(dc, x - d, y, x + d + 1, y);
     Line(dc, x, y - d, x, y + d + 1);
@@ -301,10 +405,31 @@ void NativeShell::DrawButton(const DRAWITEMSTRUCT& item) {
     SelectObject(dc, old_brush);
     if (filled) DeleteObject(filled);
   } else if (item.CtlID == kLibrary) {
-    for (int row = -1; row <= 1; ++row) {
-      const int line_y = y + row * Px(4);
-      Line(dc, x-d, line_y, x+d+1, line_y);
+    for (int i = -1; i <= 1; ++i)
+      Ellipse(dc, x-Px(1), y+i*Px(5)-Px(1), x+Px(1)+1, y+i*Px(5)+Px(1)+1);
+  } else if (item.CtlID == kGo) {
+    Ellipse(dc,x-Px(7),y-Px(7),x+Px(4),y+Px(4));
+    Line(dc,x+Px(2),y+Px(2),x+Px(7),y+Px(7));
+  } else if (item.CtlID == kDownloads) {
+    Line(dc,x,y-Px(7),x,y+Px(2));
+    Line(dc,x-Px(4),y-Px(1),x,y+Px(3));
+    Line(dc,x,y+Px(3),x+Px(4),y-Px(1));
+    const POINT tray[] = {{x-d,y+Px(3)}, {x-d,y+Px(7)}, {x+d,y+Px(7)}, {x+d,y+Px(3)}};
+    Polyline(dc,tray,ARRAYSIZE(tray));
+    if (downloads_active_) {
+      const auto marker = CreateSolidBrush(ink);
+      const auto previous_brush = SelectObject(dc, marker);
+      Ellipse(dc,x+Px(6),y-Px(9),x+Px(10),y-Px(5));
+      SelectObject(dc,previous_brush);
+      DeleteObject(marker);
     }
+  } else if (item.CtlID == kSettings) {
+    Ellipse(dc,x-Px(8),y-Px(8),x+Px(8)+1,y+Px(8)+1);
+    Ellipse(dc,x-Px(2),y-Px(5),x+Px(3),y);
+    Arc(dc,x-Px(5),y+Px(1),x+Px(6),y+Px(10),x+Px(5),y+Px(5),x-Px(5),y+Px(5));
+  } else if (item.CtlID == kOverflow) {
+    Line(dc,x-d,y-Px(2),x,y+Px(3));
+    Line(dc,x,y+Px(3),x+d,y-Px(2));
   } else if (item.CtlID == kReload) {
     Arc(dc, x - d, y - d, x + d + 1, y + d + 1, x + d, y - d, x + d, y);
     Line(dc, x + d, y - d, x + d, y + 1);
@@ -315,6 +440,7 @@ void NativeShell::DrawButton(const DRAWITEMSTRUCT& item) {
     Line(dc, x + direction * d, y, x, y - d);
     Line(dc, x + direction * d, y, x, y + d);
   }
+  SelectObject(dc, old_icon_brush);
   SelectObject(dc, previous);
   DeleteObject(pen);
   if ((item.itemState & ODS_FOCUS) != 0) DrawFocusRect(dc, &item.rcItem);
@@ -370,12 +496,13 @@ LRESULT CALLBACK NativeShell::SurfaceProc(HWND window, UINT message, WPARAM wpar
   return DefSubclassProc(window, message, wparam, lparam);
 }
 
-void NativeShell::SetTabs(const std::vector<std::wstring>& titles) {
+void NativeShell::SetTabs(const std::vector<std::wstring>& titles, const std::vector<int>& ids) {
   pressed_close_ = -1;
   TabCtrl_DeleteAllItems(tabs_);
   for (int index = 0; index < static_cast<int>(titles.size()); ++index) {
     TCITEMW item{};
-    item.mask = TCIF_TEXT;
+    item.mask = TCIF_TEXT | TCIF_PARAM;
+    item.lParam = ids[static_cast<size_t>(index)];
     wchar_t empty[] = L"";
     item.pszText = empty;
     SendMessageW(tabs_, TCM_INSERTITEMW, index, reinterpret_cast<LPARAM>(&item));
@@ -385,7 +512,7 @@ void NativeShell::SetTabs(const std::vector<std::wstring>& titles) {
 }
 
 void NativeShell::SetTabTitle(int index, const std::wstring& title) {
-  auto label = title.substr(0, 30);
+  auto label = title.substr(0, 256);
   if (title.size() > label.size()) {
     if (!label.empty() && label.back() >= 0xd800 && label.back() <= 0xdbff) {
       label.pop_back();
@@ -396,6 +523,19 @@ void NativeShell::SetTabTitle(int index, const std::wstring& title) {
   item.mask = TCIF_TEXT;
   item.pszText = label.data();
   SendMessageW(tabs_, TCM_SETITEMW, index, reinterpret_cast<LPARAM>(&item));
+}
+
+void NativeShell::SetTabIcon(int id, HICON icon) {
+  auto old = site_icons_.find(id);
+  if (old != site_icons_.end()) {
+    DestroyIcon(old->second);
+    site_icons_.erase(old);
+  }
+  if (icon) {
+    if (!window_) { DestroyIcon(icon); return; }
+    site_icons_.emplace(id, icon);
+  }
+  if (tabs_ && window_) InvalidateRect(tabs_, nullptr, FALSE);
 }
 
 void NativeShell::SetSelectedTab(int index) {
@@ -410,6 +550,9 @@ void NativeShell::FocusAddress() {
 
 void NativeShell::SetAddress(const std::wstring& address) {
   SetWindowTextW(address_, address.c_str());
+  address_edited_ = false;
+  const RECT field = AddressBounds();
+  InvalidateRect(window_, &field, FALSE);
 }
 
 void NativeShell::SetHistory(bool can_go_back, bool can_go_forward) {
@@ -446,6 +589,8 @@ bool NativeShell::PostShortcut(int key, bool control, bool shift, bool alt, bool
   int shortcut;
   if (key == 'T' && !shift) shortcut = kOpen;
   else if (key == 'W' && !shift) shortcut = kClose;
+  else if (key == 'L' && !shift) shortcut = kLocation;
+  else if (key == 'J' && !shift) shortcut = kShowDownloads;
   else if (key == VK_TAB) shortcut = shift ? kPrevious : kNext;
   else return false;
   if (!repeat || shortcut == kNext || shortcut == kPrevious) {
@@ -458,6 +603,11 @@ LRESULT CALLBACK NativeShell::MessageHook(int code, WPARAM wparam, LPARAM lparam
   if (code == HC_ACTION && wparam == PM_REMOVE && active_shell) {
     auto* message = reinterpret_cast<MSG*>(lparam);
     const auto window = active_shell->Window();
+    if (message->message == WM_KEYDOWN && message->wParam == VK_TAB &&
+        GetKeyState(VK_CONTROL) >= 0 && GetKeyState(VK_MENU) >= 0 &&
+        active_shell->AdvanceToolbarFocus(message->hwnd, GetKeyState(VK_SHIFT) < 0)) {
+      message->message = WM_NULL;
+    }
     if (message->message == WM_KEYDOWN &&
         (message->hwnd == window || IsChild(window, message->hwnd)) &&
         active_shell->PostShortcut(static_cast<int>(message->wParam),
@@ -475,12 +625,38 @@ void NativeShell::Destroy() {
   }
 }
 
+bool NativeShell::AdvanceToolbarFocus(HWND current, bool backwards) {
+  const std::array<HWND, 11> controls{tabs_, new_tab_, overflow_, back_, forward_,
+                                     reload_, go_, address_, favorite_, downloads_, settings_};
+  // The menu button is last before returning keyboard input to the document.
+  if (current == library_) {
+    if (!backwards) { browser_.FocusContent(); return true; }
+    SetFocus(settings_);
+    return true;
+  }
+  auto it = std::find(controls.begin(), controls.end(), current);
+  if (it == controls.end()) return false;
+  int index = static_cast<int>(it - controls.begin());
+  for (;;) {
+    index += backwards ? -1 : 1;
+    if (index < 0) { browser_.FocusContent(); break; }
+    if (index >= static_cast<int>(controls.size())) { SetFocus(library_); break; }
+    HWND next = controls[index];
+    if (IsWindowVisible(next) && IsWindowEnabled(next)) { SetFocus(next); break; }
+  }
+  return true;
+}
+
 LRESULT CALLBACK NativeShell::AddressProc(HWND window, UINT message, WPARAM wparam,
                                           LPARAM lparam) {
   auto* shell = reinterpret_cast<NativeShell*>(GetWindowLongPtrW(window, GWLP_USERDATA));
   if (message == WM_CHAR && wparam == VK_RETURN) {
     shell->SubmitAddress();
     return 0;
+  }
+  if (message == WM_SETFOCUS || message == WM_KILLFOCUS) {
+    const RECT field = shell->AddressBounds();
+    InvalidateRect(shell->window_, &field, FALSE);
   }
   return CallWindowProcW(shell->original_address_proc_, window, message, wparam, lparam);
 }
@@ -528,9 +704,11 @@ LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
       toolbar.top = 0;
       PaintRect(dc, toolbar, high_contrast_ ? GetSysColor(COLOR_BTNFACE) : kBackground);
       if (!high_contrast_) {
-        const RECT field{Px(121), Px(kTabRowHeight + 4), toolbar.right - Px(121),
-                         Px(kToolbarHeight - 6)};
-        PaintRounded(dc, field, Px(16), kSurface, kBorder);
+        const auto icon = reinterpret_cast<HICON>(GetClassLongPtrW(window_, GCLP_HICONSM));
+        if (icon) DrawIconEx(dc, Px(10), Px(12), icon, Px(20), Px(20), 0, nullptr, DI_NORMAL);
+        const RECT field = AddressBounds();
+        PaintRounded(dc, field, Px(24), kSurface, GetFocus() == address_ ? kMuted : kBorder);
+        PaintTransport(dc, field);
         const RECT line{0, toolbar.bottom - Px(2), toolbar.right, toolbar.bottom};
         PaintRect(dc, line, loading_ ? kMuted : kBorder);
       }
@@ -556,9 +734,15 @@ LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
       if (address_) Layout();
       return 0;
     case WM_GETMINMAXINFO:
-      reinterpret_cast<MINMAXINFO*>(lparam)->ptMinTrackSize = {Px(360), Px(265)};
+      reinterpret_cast<MINMAXINFO*>(lparam)->ptMinTrackSize = {Px(424), Px(265)};
       return 0;
     case WM_COMMAND:
+      if (LOWORD(wparam) == kAddress && HIWORD(wparam) == EN_CHANGE && !address_edited_) {
+        address_edited_ = true;
+        const RECT field = AddressBounds();
+        InvalidateRect(window_, &field, FALSE);
+        return 0;
+      }
       if (HIWORD(wparam) == BN_CLICKED && lparam != 0) {
         switch (LOWORD(wparam)) {
           case kBack: browser_.Back(); return 0;
@@ -568,10 +752,21 @@ LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
           case kNewTab: browser_.NewTab(); return 0;
           case kFavorite: browser_.ToggleFavorite(); return 0;
           case kLibrary: browser_.OpenLibrary(); return 0;
+          case kDownloads: browser_.OpenDownloads(); return 0;
+          case kSettings: browser_.OpenSettings(); return 0;
+          case kOverflow: ShowTabList(); return 0;
         }
       }
       break;
     case WM_NOTIFY:
+      if (auto* tip = reinterpret_cast<NMTTDISPINFOW*>(lparam);
+          tip && tip->hdr.hwndFrom == tips_ && tip->hdr.code == TTN_GETDISPINFOW) {
+        const auto target = reinterpret_cast<HWND>(tip->hdr.idFrom);
+        if (target == new_tab_) lstrcpynW(tip->szText, NortText(L"New tab (Ctrl+T)", L"Nueva pesta\u00f1a (Ctrl+T)"), ARRAYSIZE(tip->szText));
+        else GetWindowTextW(target, tip->szText, ARRAYSIZE(tip->szText));
+        tip->lpszText = tip->szText;
+        return 0;
+      }
       if (const auto* notification = reinterpret_cast<const NMHDR*>(lparam);
           notification && notification->hwndFrom == tabs_ && notification->code == TCN_SELCHANGE) {
         const int index = TabCtrl_GetCurSel(tabs_);
@@ -582,6 +777,8 @@ LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
     case kShortcutMessage:
       switch (wparam) {
         case kOpen: browser_.NewTab(); return 0;
+        case kLocation: FocusAddress(); return 0;
+        case kShowDownloads: browser_.OpenDownloads(); return 0;
         case kClose: browser_.CloseActiveTab(); return 0;
         case kNext: browser_.CycleTab(false); return 0;
         case kPrevious: browser_.CycleTab(true); return 0;
@@ -609,6 +806,8 @@ LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
       if (active_shell == this) active_shell = nullptr;
       SetWindowLongPtrW(window, GWLP_USERDATA, 0);
       window_ = nullptr;
+      for (const auto& site : site_icons_) DestroyIcon(site.second);
+      site_icons_.clear();
       if (font_) DeleteObject(font_);
       if (field_brush_) DeleteObject(field_brush_);
       return DefWindowProcW(window, message, wparam, lparam);

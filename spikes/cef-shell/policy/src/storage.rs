@@ -70,7 +70,7 @@ impl Store {
                  ) STRICT;
                  PRAGMA user_version=1;",
             )?,
-            1..=3 => (),
+            1..=4 => (),
             _ => return Err(rusqlite::Error::InvalidQuery),
         }
         if version < 2 {
@@ -78,6 +78,9 @@ impl Store {
         }
         if version < 3 {
             tx.execute_batch("ALTER TABLE bookmarks ADD COLUMN folder TEXT NOT NULL DEFAULT '[]'; PRAGMA user_version=3;")?;
+        }
+        if version < 4 {
+            crate::downloads::migrate(&tx)?;
         }
         tx.commit()?;
         Ok(Self(db))

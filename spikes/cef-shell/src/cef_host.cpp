@@ -1,5 +1,7 @@
 #include "native_shell.h"
+#include "site_icons.h"
 #include "browser_data.h"
+#include "download_manager.h"
 #include "profiles.h"
 #include "package_access.h"
 #include "bookmark_import.h"
@@ -36,20 +38,23 @@ class StartPageFactory final : public CefSchemeHandlerFactory {
         request->GetResourceType() == RT_MAIN_FRAME &&
         request->GetMethod() == "GET" && request->GetURL() == kStartPage;
     static char not_found[] = "Not found";
+    const bool script = frame && frame->IsMain() && request->GetMethod() == "GET" &&
+        request->GetResourceType() == RT_SCRIPT && request->GetURL() == "https://nort.invalid/home.js";
     const bool google = UseGoogleSearch();
-    char* home = google ? kGoogleTabHtml : kNewTabHtml;
-    const size_t home_length = google ? sizeof(kGoogleTabHtml)-1 : sizeof(kNewTabHtml)-1;
+    const bool es = NortSpanish();
+    char* home = es ? (google ? kEsGoogleTabHtml : kEsTabHtml) : (google ? kGoogleTabHtml : kNewTabHtml);
+    char* body = allowed ? home : (script ? kHomeScript : not_found);
     CefResponse::HeaderMap headers;
     headers.emplace("Content-Security-Policy",
-        "default-src 'none'; style-src 'unsafe-inline'; "
+        "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; "
         "form-action https://duckduckgo.com https://www.google.com; frame-ancestors 'none'; base-uri 'none'");
     headers.emplace("Referrer-Policy", "no-referrer");
     headers.emplace("X-Content-Type-Options", "nosniff");
     headers.emplace("Cache-Control", "no-store");
-    return new CefStreamResourceHandler(allowed ? 200 : 404, allowed ? "OK" : "Not Found",
-        allowed ? "text/html" : "text/plain", std::move(headers),
-        CefStreamReader::CreateForData(allowed ? home : not_found,
-            allowed ? home_length : sizeof(not_found) - 1));
+    headers.emplace("Cross-Origin-Resource-Policy", "same-origin");
+    return new CefStreamResourceHandler(allowed || script ? 200 : 404, allowed || script ? "OK" : "Not Found",
+        allowed ? "text/html" : (script ? "text/javascript" : "text/plain"), std::move(headers),
+        CefStreamReader::CreateForData(body, std::char_traits<char>::length(body)));
   }
   IMPLEMENT_REFCOUNTING(StartPageFactory);
 };
@@ -67,6 +72,22 @@ bool IsWebUrl(const CefURLParts& parts) {
   return (scheme == "https" || scheme == "http") &&
          !CefString(&parts.host).empty() &&
          CefString(&parts.username).empty() && CefString(&parts.password).empty();
+}
+
+NativeShell::Transport VisibleTransport(CefRefPtr<CefBrowser> browser) {
+  using Transport = NativeShell::Transport;
+  if (!browser || browser->IsLoading()) return Transport::Unknown;
+  const auto entry = browser->GetHost()->GetVisibleNavigationEntry();
+  const auto frame = browser->GetMainFrame();
+  if (!entry || !entry->IsValid() || !frame || entry->GetURL() != frame->GetURL())
+    return Transport::Unknown;
+  CefURLParts parts;
+  if (!CefParseURL(entry->GetURL(), parts) || !IsWebUrl(parts) ||
+      CefString(&parts.host) == "nort.invalid") return Transport::Unknown;
+  if (CefString(&parts.scheme) == "http") return Transport::Http;
+  const auto ssl = entry->GetSSLStatus();
+  return ssl && ssl->IsSecureConnection() && ssl->GetCertStatus() == CERT_STATUS_NONE &&
+      ssl->GetContentStatus() == SSL_CONTENT_NORMAL_CONTENT ? Transport::Https : Transport::Unknown;
 }
 
 std::string SavedUrl(const CefString& url) {
@@ -119,6 +140,8 @@ class CefHost final : public BrowserCommands,
       return false;
     }
     ShowWindow(shell_.Window(), SW_SHOWNORMAL);
+    if (WelcomeRestorePreference(restore_on_start_) &&
+        !data_.Send(BrowserData::Op::SetRestore, {}, {}, restore_on_start_ ? 1 : 2)) StorageError();
     startup_session_request_ = data_.Send(BrowserData::Op::StartupSession);
     if (!startup_session_request_) StorageError();
     if (ImportAtStartup()) ChooseBookmarkFile(shell_.Window(),data_);
@@ -154,6 +177,14 @@ class CefHost final : public BrowserCommands,
     if (!favorite_request_) StorageError();
   }
 
+  void OpenDownloads() override { downloads_.Show(); }
+
+  void OpenSettings() override {
+    if (ShowNortSettings(shell_.Window(), restore_on_start_) &&
+        !data_.Send(BrowserData::Op::SetRestore, {}, {}, restore_on_start_ ? 1 : 2)) StorageError();
+    if (NortRestartRequested()) CloseWindow();
+  }
+
   void OpenLibrary() override {
     const HMENU menu = CreatePopupMenu();
     if (!menu) return;
@@ -167,7 +198,10 @@ class CefHost final : public BrowserCommands,
     const auto selected = ShowMenu(menu);
     DestroyMenu(menu);
     if (selected == 6) ChooseBookmarkFile(shell_.Window(), data_);
-    if (selected == 5) ChooseNextProfile(shell_.Window());
+    if (selected == 5) {
+      ChooseNextProfile(shell_.Window());
+      if (NortRestartRequested()) CloseWindow();
+    }
     if (selected == 1 || selected == 2) RequestPage(selected == 2, BrowserData::kFirstPage);
     if (selected == 3 && !restored_previous_) {
       previous_session_request_ = data_.Send(BrowserData::Op::PreviousSession);
@@ -182,6 +216,7 @@ class CefHost final : public BrowserCommands,
   void StorageReply() override {
     while (const auto reply = data_.Poll()) {
       const auto serial = static_cast<std::uint32_t>(reply->GetInt("serial"));
+      if (reply->HasKey("download_key")) { downloads_.Reply(reply); continue; }
       if (!reply->GetBool("ok")) {
         StorageError();
         continue;
@@ -226,12 +261,17 @@ class CefHost final : public BrowserCommands,
   }
 
   void CloseActiveTab() override {
-    if (!shutting_down_) RequestActiveClose();
+    if (shutting_down_) return;
+    if (browsers_.size() == 1) { CloseWindow(); return; }
+    if (ConfirmTransferClose(tabs_.ActiveId())) RequestActiveClose();
   }
 
   void CloseTab(std::size_t index) override {
     if (shutting_down_) return;
-    const auto entry = browsers_.find(tabs_.IdAt(index));
+    const int id = tabs_.IdAt(index);
+    if (browsers_.size() == 1 && browsers_.count(id)) { CloseWindow(); return; }
+    if (!ConfirmTransferClose(id)) return;
+    const auto entry = browsers_.find(id);
     if (entry != browsers_.end() && entry->second.container) {
       entry->second.browser->GetHost()->CloseBrowser(false);
     }
@@ -289,6 +329,10 @@ class CefHost final : public BrowserCommands,
     if (const auto browser = ActiveBrowser(); browser && browser->CanGoForward()) browser->GoForward();
   }
 
+  void FocusContent() override {
+    if (const auto browser = ActiveBrowser()) browser->GetHost()->SetFocus(true);
+  }
+
   void Reload() override {
     if (const auto browser = ActiveBrowser()) browser->Reload();
   }
@@ -305,8 +349,16 @@ class CefHost final : public BrowserCommands,
     }
   }
 
+  bool ConfirmTransferClose(int id = -1) {
+    if (!downloads_.HasTransfers(id)) return true;
+    return MessageBoxW(shell_.Window(),
+        NortText(L"Cancel the pending downloads and close?", L"¿Cancelar las descargas pendientes y cerrar?"),
+        L"NORT", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES;
+  }
+
   void CloseWindow() override {
     if (shutting_down_) return;
+    if (!ConfirmTransferClose()) { CancelNortRestart(); return; }
     shutting_down_ = true;
     RequestActiveClose();
   }
@@ -337,6 +389,8 @@ class CefHost final : public BrowserCommands,
     if (entry == browsers_.end()) return;
     const bool was_active = id == tabs_.ActiveId();
     const HWND container = entry->second.container;
+    site_icons_.Reset(id);
+    downloads_.CloseBrowser(id);
     browsers_.erase(entry);
     tabs_.Remove(id);
     if (container) DestroyWindow(container);
@@ -355,7 +409,7 @@ class CefHost final : public BrowserCommands,
     const bool allow = MessageBoxW(shell_.Window(),
         L"This page asks for confirmation before leaving. Continue?",
         L"NORT Browser", MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2) == IDOK;
-    if (!allow && !is_reload) shutting_down_ = false;
+    if (!allow && !is_reload) { shutting_down_ = false; CancelNortRestart(); }
     callback->Continue(allow, CefString());
     return true;
   }
@@ -381,13 +435,24 @@ class CefHost final : public BrowserCommands,
     return true;
   }
 
-  bool CanDownload(CefRefPtr<CefBrowser>, const CefString&, const CefString&) override {
-    return false;
+  bool CanDownload(CefRefPtr<CefBrowser> browser, const CefString& url, const CefString& method) override {
+    CefURLParts parts;
+    return !shutting_down_ && browser && browsers_.count(browser->GetIdentifier()) &&
+        (method == "GET" || method == "POST") && CefParseURL(url, parts) && IsWebUrl(parts) &&
+        CefString(&parts.host) != "nort.invalid";
   }
 
-  bool OnBeforeDownload(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadItem>,
-                        const CefString&, CefRefPtr<CefBeforeDownloadCallback>) override {
+  bool OnBeforeDownload(CefRefPtr<CefBrowser> browser, CefRefPtr<CefDownloadItem> item,
+                        const CefString& name, CefRefPtr<CefBeforeDownloadCallback> callback) override {
+    // Returning true without continuing the callback rejects the transfer in Chrome style.
+    if (!shutting_down_ && browser && browsers_.count(browser->GetIdentifier()))
+      downloads_.Offer(browser->GetIdentifier(), item, name, callback);
     return true;
+  }
+
+  void OnDownloadUpdated(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadItem> item,
+                         CefRefPtr<CefDownloadItemCallback> control) override {
+    downloads_.Update(item, control);
   }
 
   bool OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
@@ -412,12 +477,19 @@ class CefHost final : public BrowserCommands,
     if (!tab) return;
     const auto address = (url == kStartPage || url == "about:blank") ? std::wstring() : url.ToWString();
     if (tab->address == address) return;
+    site_icons_.Reset(tab->id);
     tab->address = address;
     if (tab->id == tabs_.ActiveId()) {
+      shell_.SetTransport(VisibleTransport(browser));
       shell_.SetAddress(tab->address);
       CheckFavorite();
     }
     SaveSession();
+  }
+
+  void OnFaviconURLChange(CefRefPtr<CefBrowser> browser,
+                          const std::vector<CefString>& urls) override {
+    if (tabs_.Find(browser->GetIdentifier())) site_icons_.Request(browser, urls);
   }
 
   void OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString& title) override {
@@ -449,6 +521,7 @@ class CefHost final : public BrowserCommands,
     }
     if (!loading) SaveSession();
     if (tab->id == tabs_.ActiveId()) {
+      shell_.SetTransport(loading ? NativeShell::Transport::Unknown : VisibleTransport(browser));
       shell_.SetHistory(can_go_back, can_go_forward);
       shell_.SetLoading(loading);
     }
@@ -652,8 +725,13 @@ class CefHost final : public BrowserCommands,
   void RefreshTabs() {
     std::vector<std::wstring> titles;
     titles.reserve(tabs_.Tabs().size());
-    for (const auto& tab : tabs_.Tabs()) titles.push_back(tab.title);
-    shell_.SetTabs(titles);
+    std::vector<int> ids;
+    ids.reserve(tabs_.Tabs().size());
+    for (const auto& tab : tabs_.Tabs()) {
+      titles.push_back(tab.title);
+      ids.push_back(tab.id);
+    }
+    shell_.SetTabs(titles, ids);
     RefreshActive(false);
   }
 
@@ -667,6 +745,7 @@ class CefHost final : public BrowserCommands,
       shell_.SetAddress(tab->address);
       shell_.SetStatus(tab->title);
       shell_.SetHistory(tab->can_go_back, tab->can_go_forward);
+      shell_.SetTransport(VisibleTransport(ActiveBrowser()));
       shell_.SetLoading(tab->loading);
       CheckFavorite();
     }
@@ -677,7 +756,9 @@ class CefHost final : public BrowserCommands,
   }
 
   NativeShell shell_;
+  SiteIcons site_icons_{shell_};
   BrowserData data_;
+  DownloadManager downloads_{shell_, data_};
   TabManager tabs_;
   std::map<int, BrowserEntry> browsers_;
   HWND creating_parent_ = nullptr;
@@ -802,5 +883,6 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int, void* sandb
   CefShutdown();
   if (!started) profile.Report("window startup", ERROR_GEN_FAILURE);
   clean();
+  if (started && NortRestartRequested()) RestartNortAfterShutdown();
   return started ? 0 : 1;
 }

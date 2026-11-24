@@ -29,6 +29,7 @@ enum Operation {
     PreviewImport,
     ApplyImport,
     CancelImport,
+    Download,
 }
 
 impl Operation {
@@ -49,6 +50,7 @@ impl Operation {
             13 => Self::PreviewImport,
             14 => Self::ApplyImport,
             15 => Self::CancelImport,
+            16 => Self::Download,
             _ => return None,
         })
     }
@@ -77,14 +79,21 @@ impl Worker {
             .spawn(move || {
                 let mut database = Store::open(&directory);
                 let mut pending = None;
+                let mut transfers = crate::downloads::Transfers::default();
                 while let Ok(request) = requests.recv() {
                     if database.is_err() {
                         database = Store::open(&directory);
                     }
                     let mut reply = serde_json::json!({"serial":request.serial, "ok":false});
+                    if matches!(request.operation, Operation::Download) {
+                        reply["download_key"] = request.key.to_string().into();
+                    }
                     if let Ok(store) = &mut database {
                         use Operation::*;
                         let outcome = match request.operation {
+                            Download => transfers
+                                .request(&store.0, &directory, request.key, &request.url)
+                                .map(|d| reply["download"] = d),
                             Check => store.bookmarked(&request.url).map(|saved| {
                                 reply["saved"] = saved.into();
                             }),
@@ -224,7 +233,10 @@ pub unsafe extern "C" fn nort_storage_request(
         };
         let url_limit = if matches!(
             operation,
-            Operation::SaveSession | Operation::ApplyImport | Operation::PreviewImport
+            Operation::SaveSession
+                | Operation::ApplyImport
+                | Operation::PreviewImport
+                | Operation::Download
         ) {
             65536
         } else {

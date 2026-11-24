@@ -1,0 +1,443 @@
+//! Local, profile-scoped downloads. CEF writes only to a new staging directory.
+//! Completed files receive an Internet zone before an atomic no-replace publish.
+use rusqlite::{params, Connection, OptionalExtension, Transaction};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::{
+    collections::HashMap,
+    fs, io,
+    path::{Component, Path, PathBuf},
+    sync::atomic::{AtomicU64, Ordering},
+};
+
+pub fn migrate(tx: &Transaction<'_>) -> rusqlite::Result<()> {
+    tx.execute_batch("CREATE TABLE download_records(
+        id INTEGER PRIMARY KEY, name TEXT NOT NULL, state TEXT NOT NULL,
+        path TEXT, size INTEGER NOT NULL DEFAULT 0,
+        created INTEGER NOT NULL DEFAULT (unixepoch())) STRICT;
+        CREATE TABLE download_options(id INTEGER PRIMARY KEY CHECK(id=1),folder TEXT NOT NULL) STRICT;
+        PRAGMA user_version=4;")
+}
+
+fn unsafe_name(name: &str) -> bool {
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim_end()
+        .to_ascii_uppercase();
+    name.is_empty()
+        || name == "."
+        || name == ".."
+        || name.ends_with(['.', ' '])
+        || name.encode_utf16().count() > 160
+        || name.chars().any(|c| {
+            c.is_control()
+                || "<>:\"/\\|?*".contains(c)
+                || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        })
+        || matches!(
+            stem.as_str(),
+            "CON" | "CONIN$" | "CONOUT$" | "PRN" | "AUX" | "NUL" | "CLOCK$"
+        )
+        || ["COM", "LPT"].iter().any(|prefix| {
+            stem.strip_prefix(prefix)
+                .is_some_and(|n| n.chars().count() == 1 && "0123456789¹²³".contains(n))
+        })
+        || [
+            ".lnk",
+            ".url",
+            ".scf",
+            ".library-ms",
+            ".search-ms",
+            ".website",
+        ]
+        .iter()
+        .any(|ext| name.to_ascii_lowercase().ends_with(ext))
+}
+
+fn io_error() -> rusqlite::Error {
+    rusqlite::Error::InvalidQuery
+}
+fn safe_dir(path: &Path, profile: &Path) -> bool {
+    if !path.is_absolute()
+        || path.parent().is_none()
+        || path
+            .components()
+            .any(|p| matches!(p, Component::ParentDir | Component::CurDir))
+    {
+        return false;
+    }
+    #[cfg(windows)]
+    {
+        use std::path::Prefix;
+        if !matches!(path.components().next(), Some(Component::Prefix(p)) if matches!(p.kind(),Prefix::Disk(_)))
+        {
+            return false;
+        }
+        let text = path.to_string_lossy();
+        if text.get(2..).is_none_or(|rest| {
+            rest.contains(':') || rest.split(['\\', '/']).any(|s| s.ends_with([' ', '.']))
+        }) {
+            return false;
+        }
+        let mut root: Vec<u16> = text[..2].encode_utf16().collect();
+        root.extend([b'\\' as u16, 0]);
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn GetDriveTypeW(path: *const u16) -> u32;
+        }
+        if !matches!(unsafe { GetDriveTypeW(root.as_ptr()) }, 2 | 3) {
+            return false;
+        }
+    }
+    // Resolve aliases such as DOS short names before comparing protected paths.
+    let Ok(actual) = fs::canonicalize(path) else {
+        return false;
+    };
+    let protected = std::iter::once(profile.to_path_buf())
+        .chain(
+            std::env::current_exe()
+                .ok()
+                .and_then(|p| p.parent().map(Path::to_owned)),
+        )
+        .chain(
+            [
+                "WINDIR",
+                "APPDATA",
+                "LOCALAPPDATA",
+                "ProgramData",
+                "ProgramFiles",
+                "ProgramFiles(x86)",
+            ]
+            .into_iter()
+            .filter_map(std::env::var_os)
+            .map(PathBuf::from),
+        );
+    !protected.filter_map(|p| fs::canonicalize(p).ok()).any(|p| {
+        #[cfg(windows)]
+        {
+            Path::new(&actual.to_string_lossy().to_lowercase())
+                .starts_with(p.to_string_lossy().to_lowercase())
+        }
+        #[cfg(not(windows))]
+        {
+            actual.starts_with(p)
+        }
+    })
+}
+
+#[cfg(windows)]
+fn hold_directory(dir: &Path) -> io::Result<fs::File> {
+    use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+    const BACKUP_SEMANTICS: u32 = 0x02000000;
+    const OPEN_REPARSE_POINT: u32 = 0x00200000;
+    let f = fs::OpenOptions::new()
+        .access_mode(0x80)
+        .share_mode(3)
+        .custom_flags(BACKUP_SEMANTICS | OPEN_REPARSE_POINT)
+        .open(dir)?;
+    let m = f.metadata()?;
+    if !m.is_dir() || m.file_attributes() & 0x400 != 0 {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    Ok(f)
+}
+#[cfg(not(windows))]
+fn hold_directory(dir: &Path) -> io::Result<fs::File> {
+    if !fs::symlink_metadata(dir)?.is_dir() {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    fs::File::open(dir)
+}
+
+fn pin_chain(dir: &Path) -> io::Result<Vec<fs::File>> {
+    let mut parents: Vec<_> = dir.ancestors().collect();
+    parents.reverse();
+    parents.into_iter().map(hold_directory).collect()
+}
+
+struct Stage {
+    row: i64,
+    name: String,
+    folder: PathBuf,
+    directory: PathBuf,
+    guards: Vec<fs::File>,
+}
+impl Stage {
+    fn new(folder: &Path, name: &str, profile: &Path) -> io::Result<Self> {
+        if unsafe_name(name) || !safe_dir(folder, profile) {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        let mut guards = pin_chain(folder)?;
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        for _ in 0..32 {
+            let nonce = NEXT.fetch_add(1, Ordering::Relaxed);
+            let stamp = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos();
+            let dir = folder.join(format!(
+                ".nort-transfer-{:x}-{stamp:x}-{nonce:x}",
+                std::process::id()
+            ));
+            match fs::create_dir(&dir) {
+                Ok(()) => {
+                    guards.push(hold_directory(&dir)?);
+                    return Ok(Self {
+                        row: 0,
+                        name: name.into(),
+                        folder: folder.into(),
+                        directory: dir,
+                        guards,
+                    });
+                }
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(e),
+            }
+        }
+        Err(io::ErrorKind::AlreadyExists.into())
+    }
+    fn payload(&self) -> PathBuf {
+        self.directory.join("payload.download")
+    }
+    fn publish(&self) -> io::Result<(PathBuf, u64)> {
+        let stage = self.payload();
+        let m = fs::symlink_metadata(&stage)?;
+        if !m.is_file() {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        #[cfg(windows)]
+        let _locked = mark_for_windows(&stage)?;
+        let orig = Path::new(&self.name);
+        let stem = orig.file_stem().unwrap_or_default().to_string_lossy();
+        let ext = orig
+            .extension()
+            .map(|x| format!(".{}", x.to_string_lossy()))
+            .unwrap_or_default();
+        for i in 0..1000 {
+            let name = if i == 0 {
+                self.name.clone()
+            } else {
+                format!("{stem} ({i}){ext}")
+            };
+            let target = self.folder.join(name);
+            match publish_new(&stage, &target) {
+                Ok(()) => return Ok((target, m.len())),
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(e),
+            }
+        }
+        Err(io::ErrorKind::AlreadyExists.into())
+    }
+}
+impl Drop for Stage {
+    fn drop(&mut self) {
+        // CEF owns partial-file cleanup; never recursively remove a directory.
+        self.guards.pop();
+        let _ = fs::remove_dir(&self.directory);
+    }
+}
+#[cfg(windows)]
+fn mark_for_windows(path: &Path) -> io::Result<fs::File> {
+    use std::io::Write;
+    use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+    let f = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(1 | 4)
+        .custom_flags(0x00200000)
+        .open(path)?;
+    if f.metadata()?.file_attributes() & 0x400 != 0 {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    // Chromium may already have attached source metadata. Leave a valid Internet
+    // or Restricted zone intact. Otherwise write a conservative Restricted zone.
+    let mut tag = path.as_os_str().to_owned();
+    tag.push(":Zone.Identifier");
+    let marked = fs::read_to_string(&tag).is_ok_and(|t| {
+        t.lines()
+            .any(|l| matches!(l.trim(), "ZoneId=3" | "ZoneId=4"))
+    });
+    if !marked {
+        let mut stream = fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(tag)?;
+        stream.write_all(b"[ZoneTransfer]\r\nZoneId=3\r\n")?;
+        stream.sync_all()?;
+    }
+    Ok(f)
+}
+#[cfg(windows)]
+fn publish_new(source: &Path, dest: &Path) -> io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn MoveFileW(from: *const u16, to: *const u16) -> i32;
+    }
+    let wide = |p: &Path| {
+        p.as_os_str()
+            .encode_wide()
+            .chain(Some(0))
+            .collect::<Vec<_>>()
+    };
+    if unsafe { MoveFileW(wide(source).as_ptr(), wide(dest).as_ptr()) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+#[cfg(not(windows))]
+fn publish_new(source: &Path, dest: &Path) -> io::Result<()> {
+    fs::hard_link(source, dest)?;
+    fs::remove_file(source)
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "lowercase")]
+enum Command {
+    List { before: String },
+    Folder { folder: String },
+    Prepare { folder: String, name: String },
+    Complete,
+    Canceled,
+    Failed,
+}
+#[derive(Default)]
+pub struct Transfers(HashMap<i64, Stage>);
+impl Transfers {
+    pub fn request(
+        &mut self,
+        db: &Connection,
+        profile: &Path,
+        id: i64,
+        payload: &str,
+    ) -> rusqlite::Result<Value> {
+        let cmd: Command = serde_json::from_str(payload).map_err(|_| io_error())?;
+        match cmd {
+            Command::List { before } => {
+                let cursor = before.parse::<i64>().map_err(|_| io_error())?;
+                let mut stmt=db.prepare("SELECT id,name,state,path,size FROM download_records WHERE id<?1 ORDER BY id DESC LIMIT 13")?;
+                let entries=stmt.query_map([cursor],|r|Ok(json!({
+                    "id":r.get::<_,i64>(0)?.to_string(),"name":r.get::<_,String>(1)?,"state":r.get::<_,String>(2)?,
+                    "path":r.get::<_,Option<String>>(3)?,"size":r.get::<_,i64>(4)?.to_string()
+                })))?.collect::<rusqlite::Result<Vec<_>>>()?;
+                let folder: Option<String> = db
+                    .query_row("SELECT folder FROM download_options WHERE id=1", [], |r| {
+                        r.get(0)
+                    })
+                    .optional()?;
+                Ok(json!({"action":"list","folder":folder,"rows":entries}))
+            }
+            Command::Folder { folder } => {
+                let path = Path::new(&folder);
+                if !safe_dir(path, profile) || pin_chain(path).is_err() {
+                    return Err(io_error());
+                }
+                db.execute("INSERT INTO download_options VALUES(1,?1) ON CONFLICT(id) DO UPDATE SET folder=excluded.folder",[&folder])?;
+                Ok(json!({"action":"folder","folder":folder}))
+            }
+            Command::Prepare { folder, name } => {
+                if self.0.contains_key(&id) || self.0.len() >= 8 {
+                    return Err(io_error());
+                }
+                let configured = db
+                    .query_row("SELECT folder FROM download_options WHERE id=1", [], |r| {
+                        r.get::<_, String>(0)
+                    })
+                    .optional()?;
+                let mut stage = Stage::new(
+                    Path::new(configured.as_deref().unwrap_or(&folder)),
+                    &name,
+                    profile,
+                )
+                .map_err(|_| io_error())?;
+                db.execute(
+                    "INSERT INTO download_records(name,state) VALUES(?1,'interrupted')",
+                    [&name],
+                )?;
+                stage.row = db.last_insert_rowid();
+                let reply =
+                    json!({"action":"ready","stage":stage.payload(),"row":stage.row.to_string()});
+                self.0.insert(id, stage);
+                Ok(reply)
+            }
+            Command::Complete | Command::Canceled | Command::Failed => {
+                let Some(stage) = self.0.remove(&id) else {
+                    return Ok(json!({"action":"finished"}));
+                };
+                let published = if matches!(cmd, Command::Complete) {
+                    stage.publish().ok()
+                } else {
+                    None
+                };
+                let state = if published.is_some() {
+                    "complete"
+                } else if matches!(cmd, Command::Canceled) {
+                    "canceled"
+                } else {
+                    "failed"
+                };
+                let (path, size) = published
+                    .map(|(p, s)| (Some(p.to_string_lossy().into_owned()), s as i64))
+                    .unwrap_or_default();
+                db.execute(
+                    "UPDATE download_records SET state=?1,path=?2,size=?3 WHERE id=?4",
+                    params![state, path, size, stage.row],
+                )?;
+                Ok(json!({"action":"finished","state":state}))
+            }
+        }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn restricts_untrusted_names() {
+        for n in [
+            "..",
+            "x/evil",
+            r"x\evil",
+            "x.txt:zone",
+            "COM1.txt",
+            "NUL",
+            "bad.url",
+            "foo ",
+            "file.lnk",
+            "bad\u{202e}txt",
+        ] {
+            assert!(unsafe_name(n), "{n}");
+        }
+        assert!(!unsafe_name("Informe 2026.pdf"));
+    }
+    #[test]
+    fn publication_does_not_replace_existing_files() {
+        let root = std::env::temp_dir().join(format!("nort-transfer-test-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let folder = root.join("Downloads");
+        fs::create_dir(&folder).unwrap();
+        // Exercise the same publish path; test fixtures may live under LocalAppData.
+        let work = folder.join("stage");
+        fs::create_dir(&work).unwrap();
+        let stage = Stage {
+            row: 1,
+            name: "file.txt".into(),
+            directory: work,
+            folder: folder.clone(),
+            guards: Vec::new(),
+        };
+        fs::write(folder.join("file.txt"), b"existing").unwrap();
+        fs::write(stage.payload(), b"download").unwrap();
+        let (saved, size) = stage.publish().unwrap();
+        assert_eq!(size, 8);
+        assert_eq!(saved.file_name().unwrap(), "file (1).txt");
+        assert_eq!(fs::read(folder.join("file.txt")).unwrap(), b"existing");
+        assert_eq!(fs::read(&saved).unwrap(), b"download");
+        drop(stage);
+        fs::remove_file(saved).unwrap();
+        fs::remove_file(folder.join("file.txt")).unwrap();
+        fs::remove_dir(folder).unwrap();
+        fs::remove_dir(root).unwrap();
+    }
+}

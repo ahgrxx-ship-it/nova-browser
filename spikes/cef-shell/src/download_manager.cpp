@@ -1,0 +1,277 @@
+#include "download_manager.h"
+#include "profiles.h"
+#include "include/cef_parser.h"
+#include <shlobj.h>
+#include <wrl/client.h>
+#include <optional>
+
+namespace {
+constexpr int kList=242, kFolder=244, kCancel=245, kReveal=246, kSave=247, kNewer=248, kOlder=249;
+constexpr size_t kPage=12;
+const wchar_t* T(const wchar_t* en,const wchar_t* es) {return NortText(en,es);}
+std::wstring Bytes(std::int64_t n) {
+  if(n<1024) return std::to_wstring(n)+L" B";
+  if(n<1024*1024) return std::to_wstring(n/1024)+L" KiB";
+  return std::to_wstring(n/(1024*1024))+L" MiB";
+}
+std::wstring DefaultFolder() {
+  PWSTR raw=nullptr;
+  if(FAILED(SHGetKnownFolderPath(FOLDERID_Downloads,KF_FLAG_DEFAULT,nullptr,&raw)))return {};
+  std::wstring path(raw);
+  CoTaskMemFree(raw);
+  return path;
+}
+std::wstring PickFolder(HWND owner) {
+  Microsoft::WRL::ComPtr<IFileOpenDialog> picker;
+  if(FAILED(CoCreateInstance(CLSID_FileOpenDialog,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&picker))))return {};
+  DWORD options=0;
+  if(FAILED(picker->GetOptions(&options)) || FAILED(picker->SetOptions(options|FOS_PICKFOLDERS|FOS_FORCEFILESYSTEM|FOS_DONTADDTORECENT)) ||
+     FAILED(picker->Show(owner)))return {};
+  Microsoft::WRL::ComPtr<IShellItem> selected;
+  PWSTR raw=nullptr;
+  if(FAILED(picker->GetResult(&selected)) || FAILED(selected->GetDisplayName(SIGDN_FILESYSPATH,&raw)))return {};
+  std::wstring path(raw);CoTaskMemFree(raw);return path;
+}
+bool Reveal(const std::wstring& path) {
+  if(path.size()<4 || path[1]!=L':' || path[2]!=L'\\' || path.find(L':',2)!=std::wstring::npos) return false;
+  if(GetFileAttributesW(path.c_str())==INVALID_FILE_ATTRIBUTES)return false;
+  PIDLIST_ABSOLUTE item=ILCreateFromPathW(path.c_str());
+  if(!item)return false;
+  const HRESULT result=SHOpenFolderAndSelectItems(item,0,nullptr,0);
+  ILFree(item);return SUCCEEDED(result);
+}
+std::int64_t Key(CefRefPtr<CefDownloadItem> item) {return static_cast<std::int64_t>(item->GetId())+1;}
+}
+DownloadManager::~DownloadManager(){ if(panel_)DestroyWindow(panel_); }
+std::uint32_t DownloadManager::Send(const char* command,std::int64_t key,const char* field,const CefString& value) {
+  auto d=CefDictionaryValue::Create();
+  d->SetString("action",command);
+  if(field)d->SetString(field,value);
+  auto payload=CefValue::Create();payload->SetDictionary(d);
+  return data_.Send(BrowserData::Op::Download,CefWriteJSON(payload,JSON_WRITER_DEFAULT).ToString(),{},key);
+}
+void DownloadManager::Query() {
+  if(cursors_.empty())cursors_.push_back(std::to_string(BrowserData::kFirstPage));
+  query_=Send("list",BrowserData::kFirstPage,"before",cursors_.back());
+  if(!query_)error_=T(L"Storage unavailable",L"Almacenamiento no disponible");
+}
+void DownloadManager::Show() {
+  if(!panel_) {
+    panel_=CreateDialogParamW(GetModuleHandleW(L"NORT.dll"),MAKEINTRESOURCEW(240),shell_.Window(),
+                              DialogProc,reinterpret_cast<LPARAM>(this));
+    if(!panel_)return;
+  }
+  error_.clear();
+  Query();Refresh();
+  ShowWindow(panel_,SW_SHOWNORMAL);
+  SetForegroundWindow(panel_);
+}
+bool DownloadManager::Offer(int browser_id,CefRefPtr<CefDownloadItem> item,const CefString& suggested,
+                            CefRefPtr<CefBeforeDownloadCallback> accept) {
+  if(!item || !item->IsValid() || live_.size()>=8 || !accept)return false;
+  CefURLParts parts;
+  if(!CefParseURL(item->GetURL(),parts) || !(CefString(&parts.scheme)=="https" || CefString(&parts.scheme)=="http") ||
+     !CefString(&parts.username).empty() || !CefString(&parts.password).empty() ||
+     CefString(&parts.host).empty() || CefString(&parts.host)=="nort.invalid")return false;
+  auto [it,added]=live_.try_emplace(Key(item));
+  if(!added)return false;
+  auto& t=it->second;
+  t.browser_id=browser_id;
+  t.name=suggested.empty()?L"download":suggested.ToWString();
+  // Untrusted server-suggested names are validated again by the storage worker.
+  // Reject control characters before displaying the prompt.
+  if(t.name.size()>160 || t.name.find_first_of(L"<>:\"/\\|?*")!=std::wstring::npos ||
+     std::any_of(t.name.begin(),t.name.end(),[](wchar_t c){return c<32 || (c>=0x202a && c<=0x202e) || (c>=0x2066 && c<=0x2069);})) {
+    live_.erase(it);return false;
+  }
+  t.origin=CefString(&parts.host).ToWString();
+  t.accept=accept;t.total=item->GetTotalBytes();
+  Show();
+  if(!panel_) {live_.erase(it);return false;}
+  return true;
+}
+void DownloadManager::Finish(std::int64_t key,const char* state) {
+  auto it=live_.find(key);
+  if(it==live_.end() || it->second.phase==Phase::Finishing)return;
+  it->second.phase=Phase::Finishing;
+  it->second.control=nullptr;it->second.accept=nullptr;
+  if(!Send(state,key)) {
+    live_.erase(it);
+    error_=T(L"Could not finalize the transfer",L"No se pudo finalizar la transferencia");
+  }
+  Refresh();
+}
+void DownloadManager::Update(CefRefPtr<CefDownloadItem> item,CefRefPtr<CefDownloadItemCallback> control) {
+  if(!item || !item->IsValid())return;
+  auto key=Key(item);auto it=live_.find(key);
+  if(it==live_.end() || it->second.phase==Phase::Finishing)return;
+  auto& t=it->second;
+  t.control=control;
+  if(item->IsCanceled() || item->IsInterrupted()) {
+    Finish(key,item->IsCanceled()?"canceled":"failed");return;
+  }
+  if(item->IsComplete()) {
+    Finish(key,t.phase==Phase::Receiving && item->GetFullPath().ToWString()==t.stage?"complete":"failed");
+    return;
+  }
+  if(t.canceled && control){control->Cancel();return;}
+  t.received=item->GetReceivedBytes();t.total=item->GetTotalBytes();t.speed=item->GetCurrentSpeed();
+  if(panel_ && IsWindowVisible(panel_) && GetTickCount64()-last_draw_>=200)Refresh();
+}
+void DownloadManager::CloseBrowser(int browser_id) {
+  std::vector<std::int64_t> closed;
+  for(const auto& [key,t]:live_)if(t.browser_id==browser_id && t.phase!=Phase::Finishing)closed.push_back(key);
+  for(const auto key:closed){
+    auto it=live_.find(key);if(it==live_.end())continue;
+    auto callback=it->second.control;
+    if(callback)callback->Cancel();
+    Finish(key,"canceled");
+  }
+}
+void DownloadManager::Reply(CefRefPtr<CefDictionaryValue> reply) {
+  const auto key=_wtoi64(reply->GetString("download_key").ToWString().c_str());
+  auto it=live_.find(key);
+  auto result=reply->GetDictionary("download");
+  if(!reply->GetBool("ok") || !result) {
+    if(it!=live_.end())live_.erase(it);
+    error_=T(L"Could not save. Choose a local folder and a valid file name.",L"No se pudo guardar. Elige una carpeta local y un nombre de archivo válido.");
+    Refresh();return;
+  }
+  const auto action=result->GetString("action");
+  if(action=="list") {
+    if(static_cast<std::uint32_t>(reply->GetInt("serial"))!=query_)return;
+    history_=result->GetList("rows");
+    folder_=result->GetString("folder").ToWString();
+    if(folder_.empty())folder_=DefaultFolder();
+    options_ready_=true;
+  } else if(action=="folder"){
+    folder_=result->GetString("folder").ToWString();error_.clear();
+  } else if(action=="ready") {
+    if(it!=live_.end() && it->second.phase==Phase::Preparing && !it->second.canceled && it->second.accept) {
+      auto& t=it->second;t.phase=Phase::Receiving;t.record=result->GetString("row").ToString();
+      t.stage=result->GetString("stage").ToWString();
+      auto callback=t.accept;t.accept=nullptr;callback->Continue(t.stage,false);
+    } else {Send("canceled",key);}
+  } else if(action=="finished"){
+    if(it!=live_.end())live_.erase(it);
+    if(result->GetString("state")=="failed")error_=T(L"Transfer failed. No file was published.",L"Falló la descarga. No se publicó el archivo.");
+    if(panel_ && IsWindowVisible(panel_))Query();
+  }
+  Refresh();
+}
+void DownloadManager::Refresh() {
+  shell_.SetDownloadActivity(std::any_of(live_.begin(),live_.end(),[](const auto& e){return e.second.phase!=Phase::Offered;}));
+  if(!panel_)return;
+  auto list=GetDlgItem(panel_,kList);
+  const auto previous=SendMessageW(list,LB_GETCURSEL,0,0);
+  const auto selected=previous>=0 && static_cast<size_t>(previous)<rows_.size()?rows_[previous].key:0;
+  std::vector<Row> fresh;
+  for(const auto& [key,t]:live_) {
+    auto detail=t.origin;
+    if(t.phase==Phase::Offered)detail+=L"  ·  "+std::wstring(T(L"Awaiting approval",L"Pendiente de aprobación"));
+    else if(t.phase==Phase::Preparing)detail+=L"  ·  "+std::wstring(T(L"Preparing",L"Preparando"));
+    else if(t.phase==Phase::Finishing)detail+=L"  ·  "+std::wstring(T(L"Finishing",L"Finalizando"));
+    else {
+      detail+=L"  ·  "+Bytes(t.received);
+      if(t.total>0)detail+=L" / "+Bytes(t.total);
+      if(t.speed>0)detail+=L"  ·  "+Bytes(t.speed)+L"/s";
+    }
+    fresh.push_back({key,t.name,detail,{}});
+  }
+  if(history_)for(size_t i=0;i<std::min(history_->GetSize(),kPage);++i){
+    const auto row=history_->GetDictionary(i);if(!row)continue;
+    const auto id=row->GetString("id").ToString();
+    if(std::any_of(live_.begin(),live_.end(),[&](const auto& p){return p.second.record==id;}))continue;
+    auto status=row->GetString("state");
+    auto detail=std::wstring(status=="complete"?T(L"Completed",L"Completada"):status=="canceled"?T(L"Canceled",L"Cancelada"):T(L"Interrupted",L"Interrumpida"));
+    if(status=="complete")detail+=L"  ·  "+Bytes(_wtoi64(row->GetString("size").ToWString().c_str()));
+    fresh.push_back({-_wtoi64(row->GetString("id").ToWString().c_str()),row->GetString("name").ToWString(),detail,row->GetString("path").ToWString()});
+  }
+  const bool rebuild=fresh.size()!=rows_.size() ||
+    !std::equal(fresh.begin(),fresh.end(),rows_.begin(),[](const Row& a,const Row& b){return a.key==b.key && a.name==b.name;});
+  rows_=std::move(fresh);
+  if(rebuild){
+    SendMessageW(list,WM_SETREDRAW,FALSE,0);SendMessageW(list,LB_RESETCONTENT,0,0);
+    int pick=0;
+    for(size_t i=0;i<rows_.size();++i){
+      SendMessageW(list,LB_ADDSTRING,0,reinterpret_cast<LPARAM>(rows_[i].name.c_str()));
+      if(rows_[i].key==selected)pick=static_cast<int>(i);
+    }
+    if(!rows_.empty())SendMessageW(list,LB_SETCURSEL,pick,0);
+    SendMessageW(list,WM_SETREDRAW,TRUE,0);
+  }
+  InvalidateRect(list,nullptr,FALSE);
+  const auto label=!error_.empty()?error_:folder_.empty()?std::wstring(T(L"Choose a download folder",L"Elige una carpeta de descargas")):folder_;
+  SetDlgItemTextW(panel_,243,label.c_str());
+  last_draw_=GetTickCount64();Buttons();
+}
+void DownloadManager::Buttons() {
+  const auto idx=SendDlgItemMessageW(panel_,kList,LB_GETCURSEL,0,0);
+  const auto* row=idx>=0 && static_cast<size_t>(idx)<rows_.size()?&rows_[idx]:nullptr;
+  const auto it=row?live_.find(row->key):live_.end();
+  EnableWindow(GetDlgItem(panel_,kSave),it!=live_.end() && it->second.phase==Phase::Offered && options_ready_ && !folder_.empty());
+  EnableWindow(GetDlgItem(panel_,kCancel),it!=live_.end() && it->second.phase!=Phase::Finishing);
+  EnableWindow(GetDlgItem(panel_,kReveal),row && !row->path.empty());
+  EnableWindow(GetDlgItem(panel_,kOlder),history_ && history_->GetSize()>kPage);
+  EnableWindow(GetDlgItem(panel_,kNewer),cursors_.size()>1);
+}
+void DownloadManager::Action(int command) {
+  if(command==kFolder){const auto dir=PickFolder(panel_);if(!dir.empty() && !Send("folder",BrowserData::kFirstPage,"folder",dir))error_=T(L"Storage busy",L"Almacenamiento ocupado");Refresh();return;}
+  if(command==kOlder && history_ && history_->GetSize()>kPage){cursors_.push_back(history_->GetDictionary(kPage-1)->GetString("id").ToString());Query();return;}
+  if(command==kNewer && cursors_.size()>1){cursors_.pop_back();Query();return;}
+  const auto idx=SendDlgItemMessageW(panel_,kList,LB_GETCURSEL,0,0);
+  if(idx<0 || static_cast<size_t>(idx)>=rows_.size())return;
+  const auto row=rows_[idx];
+  if(command==kReveal && !row.path.empty()) {
+    if(!Reveal(row.path)){error_=T(L"File unavailable",L"Archivo no disponible");Refresh();}
+    return;
+  }
+  auto it=live_.find(row.key);if(it==live_.end())return;
+  auto& t=it->second;
+  if(command==kSave && t.phase==Phase::Offered && options_ready_ && !folder_.empty()){
+    auto d=CefDictionaryValue::Create();d->SetString("action","prepare");d->SetString("folder",folder_);d->SetString("name",t.name);
+    auto value=CefValue::Create();value->SetDictionary(d);
+    if(data_.Send(BrowserData::Op::Download,CefWriteJSON(value,JSON_WRITER_DEFAULT).ToString(),{},row.key)){
+      t.phase=Phase::Preparing;error_.clear();
+    }else error_=T(L"Storage busy",L"Almacenamiento ocupado");
+  } else if(command==kCancel){
+    auto callback=t.control;t.canceled=true;
+    if(callback)callback->Cancel();
+    Finish(row.key,"canceled");
+  }
+  Refresh();
+}
+INT_PTR CALLBACK DownloadManager::DialogProc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
+  auto self=reinterpret_cast<DownloadManager*>(GetWindowLongPtrW(w,DWLP_USER));
+  if(msg==WM_INITDIALOG){
+    self=reinterpret_cast<DownloadManager*>(lp);self->panel_=w;SetWindowLongPtrW(w,DWLP_USER,lp);
+    self->theme_.Init(w,241);
+    SetWindowTextW(w,T(L"NORT · Downloads",L"NORT · Descargas"));
+    SetDlgItemTextW(w,241,T(L"Downloads",L"Descargas"));
+    SetDlgItemTextW(w,kSave,T(L"Save file",L"Guardar"));
+    SetDlgItemTextW(w,kCancel,T(L"Cancel",L"Cancelar"));
+    SetDlgItemTextW(w,kFolder,T(L"Change folder",L"Cambiar carpeta"));
+    SetDlgItemTextW(w,kReveal,T(L"Show in folder",L"Ver en carpeta"));
+    SendDlgItemMessageW(w,kList,LB_SETITEMHEIGHT,0,slate::Px(w,46));
+    return TRUE;
+  }
+  if(!self)return FALSE;
+  if(const auto color=self->theme_.Colors(msg,wp,lp,241))return color;
+  if(msg==WM_CLOSE || (msg==WM_COMMAND && LOWORD(wp)==IDCANCEL)){ShowWindow(w,SW_HIDE);return TRUE;}
+  if(msg==WM_NCDESTROY){self->panel_=nullptr;return FALSE;}
+  if(msg==WM_DRAWITEM){
+    const auto& draw=*reinterpret_cast<DRAWITEMSTRUCT*>(lp);
+    if(draw.CtlID==kList){
+      if(draw.itemID<self->rows_.size()){
+        const auto& row=self->rows_[draw.itemID];self->theme_.Row(draw,row.name,row.detail);
+      }
+    }else self->theme_.Button(draw,kSave);
+    return TRUE;
+  }
+  if(msg==WM_COMMAND){
+    if(LOWORD(wp)==kList && HIWORD(wp)==LBN_SELCHANGE)self->Buttons();
+    else self->Action(LOWORD(wp));
+    return TRUE;
+  }
+  return FALSE;
+}
