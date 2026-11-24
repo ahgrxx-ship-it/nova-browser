@@ -4,10 +4,12 @@ A = comprobada en el alcance indicado, B = desarrollo adicional, C = soporte par
 
 | Función | Clase | Evidencia y límite |
 | --- | --- | --- |
-| HTTPS y pestañas | A en la base 008 | Dos ciclos de Windows CI probaron Example Domain, favoritos, restauración y cierre. |
-| Cookies y localStorage | B/F inicial | El contexto permanente utiliza las rutas oficiales de CEF. La prueba de la rama 009 usa un servidor loopback y datos sintéticos. |
-| Google Search y Maps | F | Probar navegación, búsqueda, mapas interactivos y aceleración en el paquete final. |
-| Google Accounts, Gmail, Calendar y Photos | F | Falta login voluntario con una cuenta de prueba, MFA y reapertura. |
+| HTTPS y pestañas | A | Ocho ciclos del commit c5c79b5 comprobaron navegación, favoritos, pestañas, cierre y AppContainer del servicio de red en Windows CI. |
+| Cookies y localStorage | A para persistencia sintética | Una página loopback comprobó ambos almacenes en Windows CI. Cinco arranques en Windows 11 confirmaron persistencia y aislamiento entre los perfiles A y B, incluida la vuelta a A. |
+| Google Search | C | Windows 11, 8b259cf: cargó la portada de Google y su aviso de consentimiento en español. Búsqueda completa pendiente. |
+| Google Maps | F | Falta probar mapas interactivos y aceleración. |
+| Google Accounts | C | Se alcanzó la pantalla de acceso. Inicio de sesión, MFA y persistencia de una cuenta real quedan para una prueba voluntaria. |
+| Gmail, Calendar y Photos | F | Falta validar flujo y contenido con cuenta de prueba. |
 | Drive, Docs y Sheets | F | Faltan edición, guardado y selector de archivos. Descargas bloqueadas por el adaptador de 008. |
 | YouTube | F | Probar reproducción real y registrar códec, resolución y disponibilidad de aceleración. DRM requiere validación independiente. |
 | Meet | F | Faltan consentimiento por origen, cámara, micrófono y llamada entre dos dispositivos de prueba. |

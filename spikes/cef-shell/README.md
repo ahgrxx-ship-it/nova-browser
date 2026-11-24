@@ -7,8 +7,7 @@ query to DuckDuckGo, the default provider. Quick links are ordinary web links.
 NORT Home has no scripts or privileged native interface.
 Use + or Ctrl+T to open a tab, Ctrl+W to close it, and Ctrl+Tab or
 Ctrl+Shift+Tab to cycle. Click a tab to select it or use its close icon. Closing the last tab
-closes NORT. Inactive views stay live and retain their page state. Sessions
-continue to share one temporary profile.
+closes NORT. Inactive views stay live and retain their page state. Tabs in the same run share the selected persistent CEF profile. The temporary-engine fixture uses the original exclusive profile and cleaner.
 
 The Win32 shell calls the CEF adapter through
 `BrowserCommands`. The adapter calls the Rust navigation policy through a
@@ -82,18 +81,11 @@ the sandbox. The application refuses missing sandbox information, disables
 external Chromium switches, requests Site Isolation, and keeps the test
 profile outside the checkout. It packages the CEF notices alongside the DLLs.
 
-The private Windows CI job publishes the same package as a short-lived test
-artifact. After extracting the package into a dedicated folder, apply the
-upstream read/execute ACL only to that extracted directory before launching:
-
-```powershell
-icacls "$package" /grant '*S-1-15-2-2:(OI)(CI)(RX)'
-& "$package/NORT.exe"
-```
+The private Windows job generates NORT-Setup-x64.exe and NORT-Portable-x64.zip. Extract the complete portable package into its own folder and open NORT.exe. NORT prepares sandbox read/execute access on program resources. The installer uses a per-user program folder. Both editions keep personal data outside the program directory.
 
 Use test pages without accounts. The prototype blocks pop-ups, explicit
 downloads and main-frame schemes outside HTTP(S) and two diagnostic pages.
-It has no installer, updater, or product security review.
+Distribution is unsigned. Remote updates and a product security review are pending.
 
 ## Manual validation
 
@@ -105,7 +97,7 @@ It has no installer, updater, or product security review.
    renderer identifiers for a controlled cross-site iframe. A switch alone is
    insufficient evidence. The official `cefclient` can keep a diagnostic tab
    open beside the fixture.
-3. Close one tab with Ctrl+W, then close the window with several tabs open and verify that its child processes exit and the temporary profile is removed. Record the
+3. Close one tab with Ctrl+W, then close the window with several tabs open and verify that its child processes exit. Permanent profiles retain synthetic favorites, cookies and localStorage on restart. In temporary-engine mode verify removal of the owned temporary profile. Record the
    result, any failures, and the exact Windows and CEF versions in
    [ENGINE-SPIKE.md](../../ENGINE-SPIKE.md).
 
