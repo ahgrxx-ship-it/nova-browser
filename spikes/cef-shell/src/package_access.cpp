@@ -24,8 +24,10 @@ constexpr DWORD kReadExecute = FILE_GENERIC_READ | FILE_GENERIC_EXECUTE;
 bool EnsureAccess(const fs::path& path, PSID sid, bool directory) {
   constexpr DWORD flags = FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS;
   const DWORD share = FILE_SHARE_READ | FILE_SHARE_WRITE;
-  File file{CreateFileW(path.c_str(), READ_CONTROL | FILE_READ_ATTRIBUTES, share,
-                        nullptr, OPEN_EXISTING, flags, nullptr)};
+  constexpr DWORD query = READ_CONTROL | FILE_READ_ATTRIBUTES;
+  File file{CreateFileW(path.c_str(), query | WRITE_DAC, share, nullptr, OPEN_EXISTING, flags, nullptr)};
+  const bool writable = file.handle != INVALID_HANDLE_VALUE;
+  if (!writable) file.handle = CreateFileW(path.c_str(),query,share,nullptr,OPEN_EXISTING,flags,nullptr);
   BY_HANDLE_FILE_INFORMATION info{};
   if (file.handle == INVALID_HANDLE_VALUE || !GetFileInformationByHandle(file.handle,&info) ||
       (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) ||
@@ -43,8 +45,7 @@ bool EnsureAccess(const fs::path& path, PSID sid, bool directory) {
         (ace->Mask & kReadExecute) == kReadExecute && EqualSid(sid,const_cast<DWORD*>(&ace->SidStart)))
       return true;
   }
-  File writable{ReOpenFile(file.handle,READ_CONTROL | WRITE_DAC,share,flags)};
-  if (writable.handle == INVALID_HANDLE_VALUE) return false;
+  if (!writable) return false;
   EXPLICIT_ACCESSW entry{};
   entry.grfAccessPermissions=kReadExecute;
   entry.grfAccessMode=GRANT_ACCESS;
@@ -54,7 +55,7 @@ bool EnsureAccess(const fs::path& path, PSID sid, bool directory) {
   PACL updated=nullptr;
   if (SetEntriesInAclW(1,&entry,acl,&updated)!=ERROR_SUCCESS) return false;
   LocalMemory updated_owner{updated};
-  return SetSecurityInfo(writable.handle,SE_FILE_OBJECT,DACL_SECURITY_INFORMATION,nullptr,
+  return SetSecurityInfo(file.handle,SE_FILE_OBJECT,DACL_SECURITY_INFORMATION,nullptr,
                          nullptr,updated,nullptr)==ERROR_SUCCESS;
 }
 
