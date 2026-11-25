@@ -313,6 +313,7 @@ class CefHost final : public BrowserCommands,
       return;
     }
     if (const auto frame = browser->GetMainFrame()) {
+      external_launch_ = true;
       frame->LoadURL(CefString(&parts.spec));
     }
   }
@@ -593,6 +594,7 @@ class CefHost final : public BrowserCommands,
         break;
       }
     }
+    if (startup && external_launch_) return;
     const int active = snapshot->GetInt("active");
     if (!restored.empty()) {
       const auto selected = active >= 0 && static_cast<std::size_t>(active) < restored.size()
@@ -738,7 +740,8 @@ class CefHost final : public BrowserCommands,
     }
     if (const auto* tab = tabs_.Find(id)) {
       shell_.SetSelectedTab(tabs_.IndexOf(id));
-      shell_.SetAddress(tab->address, true);
+      shell_.SetAddress(tab->address, displayed_tab_id_ != id);
+      displayed_tab_id_ = id;
       shell_.SetStatus(tab->title);
       shell_.SetHistory(tab->can_go_back, tab->can_go_forward);
       shell_.SetTransport(VisibleTransport(ActiveBrowser()));
@@ -765,6 +768,7 @@ class CefHost final : public BrowserCommands,
   bool show_history_ = false;
   bool external_launch_ = false;
   bool session_ready_ = false;
+  int displayed_tab_id_ = 0;
   bool restore_on_start_ = true;
   bool restored_previous_ = false;
   std::uint32_t startup_session_request_ = 0;
