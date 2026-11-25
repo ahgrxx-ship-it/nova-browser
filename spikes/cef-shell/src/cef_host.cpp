@@ -233,13 +233,13 @@ class CefHost final : public BrowserCommands,
         const bool startup = serial == startup_session_request_;
         if (startup) {
           restore_on_start_ = reply->GetBool("restore");
-          shell_.EnableSettings();
         }
         const auto value = reply->GetValue("session");
         if (value && value->GetType() == VTYPE_DICTIONARY && (!startup || restore_on_start_)) {
           RestoreSession(value->GetDictionary(), startup);
         }
         session_ready_ = true;
+        if (startup) shell_.EnableSettings();
         SaveSession();
       } else if (serial == favorite_request_) {
         shell_.SetFavorite(true, reply->GetBool("saved"));
@@ -592,6 +592,7 @@ class CefHost final : public BrowserCommands,
     session_ready_ = false;
     std::vector<int> restored;
     for (std::size_t index = 0; index < urls->GetSize(); ++index) {
+      if (startup && external_launch_) break;
       const auto stored = urls->GetString(index);
       auto safe = SavedUrl(stored);
       if (!safe.empty() && !nort_navigation_input_valid(

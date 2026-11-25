@@ -133,8 +133,17 @@ foreach ($cycle in 1..2) {
             -not $process.WaitForExit(15000) -or $process.ExitCode -ne 0) {
             throw "NORT failed normal shutdown in cycle $cycle."
         }
-        if (@(Get-ChildItem -LiteralPath $fixture -Filter 'nort-cef-*').Count) {
-            throw "Temporary profile or diagnostic left after cycle $cycle."
+        # The verified cleaner can outlive the browser after a transient sharing violation.
+        $cleanupTimer = [Diagnostics.Stopwatch]::StartNew()
+        do {
+            $remaining = @(Get-ChildItem -LiteralPath $fixture -Filter 'nort-cef-*')
+            if (-not $remaining.Count -or $cleanupTimer.Elapsed.TotalSeconds -ge 5) { break }
+            Start-Sleep -Milliseconds 100
+        } while ($true)
+        if ($remaining.Count) {
+            $remaining | Where-Object Name -Like '*.diagnostic.txt' |
+                ForEach-Object { Get-Content -LiteralPath $_.FullName }
+            throw "Temporary profile or diagnostic still present five seconds after cycle ${cycle}: $($remaining.Name -join ', ')"
         }
     } finally {
         if (-not $process.HasExited) {

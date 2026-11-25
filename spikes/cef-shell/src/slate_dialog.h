@@ -72,6 +72,32 @@ inline LRESULT CALLBACK TrackButton(HWND window, UINT message, WPARAM wp, LPARAM
   return DefSubclassProc(window, message, wp, lp);
 }
 
+// Retain the native non-client layout (including scroll bars); recolor only the frame.
+inline LRESULT CALLBACK FieldFrame(HWND window, UINT msg, WPARAM wp, LPARAM lp,
+                                   UINT_PTR id, DWORD_PTR) {
+  if (msg == WM_NCDESTROY) RemoveWindowSubclass(window, FieldFrame, id);
+  const auto result = DefSubclassProc(window, msg, wp, lp);
+  if (msg == WM_SETFOCUS || msg == WM_KILLFOCUS) {
+    RedrawWindow(window, nullptr, nullptr, RDW_INVALIDATE | RDW_FRAME);
+  } else if (msg == WM_NCPAINT) {
+    RECT bounds{};
+    if (!GetWindowRect(window, &bounds)) return result;
+    OffsetRect(&bounds, -bounds.left, -bounds.top);
+    const auto dc = GetWindowDC(window);
+    if (!dc) return result;
+    const auto brush = static_cast<HBRUSH>(GetStockObject(DC_BRUSH));
+    SetDCBrushColor(dc, GetFocus() == window ? secondary : border);
+    const bool inset = (GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_CLIENTEDGE) != 0;
+    const int thickness = GetSystemMetricsForDpi(inset ? SM_CXEDGE : SM_CXBORDER, GetDpiForWindow(window));
+    for (int i = 0; i < thickness; ++i) {
+      FrameRect(dc, &bounds, brush);
+      InflateRect(&bounds, -1, -1);
+    }
+    ReleaseDC(window, dc);
+  }
+  return result;
+}
+
 struct Theme {
   bool contrast = false;
   HFONT heading = nullptr;
@@ -99,6 +125,10 @@ struct Theme {
       GetClassNameW(child, cls, 32);
       if (lstrcmpiW(cls,L"Button")==0)
         SetWindowSubclass(child, TrackButton, 1, 0);
+      else if (!contrast && (lstrcmpiW(cls,L"Edit")==0 || lstrcmpiW(cls,L"ListBox")==0) &&
+               ((GetWindowLongPtrW(child,GWL_EXSTYLE) & WS_EX_CLIENTEDGE) ||
+                (GetWindowLongPtrW(child,GWL_STYLE) & WS_BORDER)))
+        SetWindowSubclass(child, FieldFrame, 1, 0);
     }
   }
 

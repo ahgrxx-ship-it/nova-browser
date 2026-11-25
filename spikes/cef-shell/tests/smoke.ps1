@@ -13,6 +13,7 @@ using System;
 using System.Runtime.InteropServices;
 using System.Text;
 public static class NortTabSmoke {
+    [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr hwnd);
     [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access,bool inherit,int id);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
     [DllImport("advapi32.dll")] static extern bool OpenProcessToken(IntPtr process,uint access,out IntPtr token);
@@ -103,6 +104,9 @@ $FixtureRoot = (Resolve-Path -LiteralPath $FixtureRoot).Path
 $env:TEMP = $env:TMP = $FixtureRoot
 $env:NORT_TEST_STORAGE_ROOT = Join-Path $FixtureRoot 'persistent'
 $database = Join-Path $env:NORT_TEST_STORAGE_ROOT 'NORT Browser/browser.sqlite3'
+$profileRoot = Split-Path -Parent $database
+New-Item -ItemType Directory -Path $profileRoot -Force | Out-Null
+Set-Content -LiteralPath (Join-Path $profileRoot 'profiles.ini') -Encoding Unicode -Value "[Language]`r`ndefault=en"
 $probe=$null
 try {
     if ($Persistent) {
@@ -128,6 +132,12 @@ try {
             }
             $initialTabs = if ($attempt -eq 1) { 1 } else { 3 }
             Wait-TabCount $strip $initialTabs
+            $readyDeadline = [datetime]::UtcNow.AddSeconds(15)
+            $settings = [NortTabSmoke]::GetDlgItem($window,110)
+            while (-not [NortTabSmoke]::IsWindowEnabled($settings)) {
+                if ([datetime]::UtcNow -gt $readyDeadline) { throw 'Startup session did not become ready.' }
+                Start-Sleep -Milliseconds 75
+            }
             $address = [NortTabSmoke]::GetDlgItem($window, 103)
             $go = [NortTabSmoke]::GetDlgItem($window, 104)
             $result = [UIntPtr]::Zero

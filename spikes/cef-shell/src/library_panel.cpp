@@ -1,28 +1,16 @@
 #include "library_panel.h"
 #include "library_ids.h"
 #include "profiles.h"
-#include "slate_tokens.h"
 #include "include/cef_parser.h"
 #include <commctrl.h>
-#include <dwmapi.h>
 #include <algorithm>
-#include <array>
 #include <charconv>
-#include <string_view>
+#include <utility>
 
 namespace {
 using namespace nort::slate;
 thread_local HWND library_window = nullptr;
-int Px(HWND w, int value) { return MulDiv(value, GetDpiForWindow(w), 96); }
-bool HighContrast() {
-  HIGHCONTRASTW setting{sizeof(setting)};
-  return SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(setting), &setting, 0) &&
-         (setting.dwFlags & HCF_HIGHCONTRASTON);
-}
-void DarkCaption(HWND w) {
-  BOOL dark = !HighContrast();
-  DwmSetWindowAttribute(w, 20, &dark, sizeof(dark));
-}
+using ::slate::Px;
 std::wstring Read(HWND dialog, int id, size_t limit) {
   HWND field = GetDlgItem(dialog, id);
   int len = std::min(static_cast<int>(limit), GetWindowTextLengthW(field));
@@ -33,44 +21,12 @@ std::wstring Read(HWND dialog, int id, size_t limit) {
 void Label(HWND w, int id, const wchar_t* en, const wchar_t* es) {
   SetDlgItemTextW(w, id, NortText(en,es));
 }
-void Button(const DRAWITEMSTRUCT& item) {
-  const bool high = HighContrast();
-  const bool active = (item.itemState & (ODS_FOCUS | ODS_SELECTED | ODS_HOTLIGHT)) != 0;
-  const bool off = (item.itemState & ODS_DISABLED) != 0;
-  HDC dc = item.hDC;
-  int saved = SaveDC(dc);
-  const RECT r = item.rcItem;
-  HBRUSH backdrop = CreateSolidBrush(high ? GetSysColor(COLOR_WINDOW) : kBackground);
-  FillRect(dc, &r, backdrop); DeleteObject(backdrop);
-  HBRUSH fill = CreateSolidBrush(high ? GetSysColor(COLOR_BTNFACE) : active ? kElevated : kSurface);
-  HPEN pen = CreatePen(PS_SOLID, 1, high ? GetSysColor(COLOR_BTNTEXT) : active ? kMuted : kBorder);
-  SelectObject(dc, fill); SelectObject(dc, pen);
-  int radius = Px(item.hwndItem, 10);
-  RoundRect(dc,r.left,r.top,r.right,r.bottom,radius,radius);
-  SetBkMode(dc,TRANSPARENT);
-  SetTextColor(dc, high ? GetSysColor(off ? COLOR_GRAYTEXT : COLOR_BTNTEXT) : off ? kMuted : kText);
-  std::array<wchar_t,96> label{};
-  GetWindowTextW(item.hwndItem,label.data(),static_cast<int>(label.size()));
-  RECT text=r;
-  DrawTextW(dc,label.data(),-1,&text,DT_SINGLELINE|DT_CENTER|DT_VCENTER|DT_NOPREFIX);
-  if (item.itemState & ODS_FOCUS) { InflateRect(&text,-3,-3); DrawFocusRect(dc,&text); }
-  RestoreDC(dc,saved); DeleteObject(fill); DeleteObject(pen);
-}
-INT_PTR Colors(UINT message, WPARAM wp, HBRUSH bg, HBRUSH field) {
-  if (HighContrast()) return FALSE;
-  if (message == WM_CTLCOLORDLG) return reinterpret_cast<INT_PTR>(bg);
-  bool input = message == WM_CTLCOLOREDIT || message == WM_CTLCOLORLISTBOX;
-  HDC dc = reinterpret_cast<HDC>(wp);
-  SetTextColor(dc,kText);
-  SetBkColor(dc,input ? kSurface : kBackground);
-  return reinterpret_cast<INT_PTR>(input ? field : bg);
-}
-struct Edit { std::wstring title, folder; HBRUSH bg, field; };
+struct Edit { std::wstring title, folder; slate::Theme theme; };
 INT_PTR CALLBACK EditProc(HWND w,UINT m,WPARAM wp,LPARAM lp) {
   auto* e = reinterpret_cast<Edit*>(GetWindowLongPtrW(w,DWLP_USER));
   if (m == WM_INITDIALOG) {
     e = reinterpret_cast<Edit*>(lp);
-    SetWindowLongPtrW(w,DWLP_USER,lp); DarkCaption(w);
+    SetWindowLongPtrW(w,DWLP_USER,lp); e->theme.Init(w,0);
     SetWindowTextW(w,NortText(L"Edit favorite",L"Editar favorito"));
     Label(w,LIB_NAME_LABEL,L"Name",L"Nombre");
     Label(w,LIB_FOLDER_LABEL,L"Folder (use / for subfolders)",L"Carpeta (usa / para subcarpetas)");
@@ -83,8 +39,8 @@ INT_PTR CALLBACK EditProc(HWND w,UINT m,WPARAM wp,LPARAM lp) {
   }
   if (!e) return FALSE;
   switch(m) {
-    case WM_DRAWITEM: Button(*reinterpret_cast<DRAWITEMSTRUCT*>(lp)); return TRUE;
-    case WM_CTLCOLORSTATIC: case WM_CTLCOLORDLG: case WM_CTLCOLOREDIT: return Colors(m,wp,e->bg,e->field);
+    case WM_DRAWITEM: e->theme.Button(*reinterpret_cast<DRAWITEMSTRUCT*>(lp)); return TRUE;
+    case WM_CTLCOLORSTATIC: case WM_CTLCOLORDLG: case WM_CTLCOLOREDIT: return e->theme.Colors(m,wp,lp,0);
     case WM_CLOSE: EndDialog(w,IDCANCEL); return TRUE;
     case WM_COMMAND:
       if (LOWORD(wp)==IDOK) {
@@ -210,7 +166,7 @@ void LibraryPanel::SelectAction(int id) {
     const auto entry=entries_[idx];
     if(id==LIB_OPEN) { DestroyWindow(window_); open_(entry.url); return; }
     if(id==LIB_EDIT && !history_) {
-      Edit edit{entry.title,entry.folder,background_,surface_};
+      Edit edit{entry.title,entry.folder,{}};
       if(DialogBoxParamW(GetModuleHandleW(L"NORT.dll"),MAKEINTRESOURCEW(IDD_EDIT_BOOKMARK),window_,
            EditProc,reinterpret_cast<LPARAM>(&edit))!=IDOK) return;
       std::wstring path=edit.folder==entry.folder ? L"" : edit.folder.empty() ? L"/" : edit.folder;
@@ -245,11 +201,7 @@ INT_PTR CALLBACK LibraryPanel::Dialog(HWND w,UINT m,WPARAM wp,LPARAM lp) {
   auto* p=reinterpret_cast<LibraryPanel*>(GetWindowLongPtrW(w,DWLP_USER));
   if(m==WM_INITDIALOG) {
     p=reinterpret_cast<LibraryPanel*>(lp); SetWindowLongPtrW(w,DWLP_USER,lp);
-    p->window_=w; library_window=w; DarkCaption(w);
-    p->background_=CreateSolidBrush(kBackground); p->surface_=CreateSolidBrush(kSurface);
-    p->heading_=CreateFontW(-Px(w,23),0,0,0,FW_SEMIBOLD,FALSE,FALSE,FALSE,DEFAULT_CHARSET,
-        OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,kTypeface);
-    SendDlgItemMessageW(w,LIB_HEADING,WM_SETFONT,reinterpret_cast<WPARAM>(p->heading_),TRUE);
+    p->window_=w; library_window=w; p->theme_.emplace().Init(w,LIB_HEADING);
     const auto title=p->history_?NortText(L"History",L"Historial"):NortText(L"Favorites",L"Favoritos");
     SetWindowTextW(w,(std::wstring(L"NORT \u00b7 ")+title).c_str()); SetDlgItemTextW(w,LIB_HEADING,title);
     Label(w,LIB_OPEN,L"Open",L"Abrir"); Label(w,LIB_EDIT,L"Edit",L"Editar");
@@ -266,7 +218,7 @@ INT_PTR CALLBACK LibraryPanel::Dialog(HWND w,UINT m,WPARAM wp,LPARAM lp) {
   if(!p) return FALSE;
   switch(m) {
     case WM_CTLCOLORSTATIC: case WM_CTLCOLORDLG: case WM_CTLCOLOREDIT: case WM_CTLCOLORLISTBOX:
-      return Colors(m,wp,p->background_,p->surface_);
+      return p->theme_->Colors(m,wp,lp,LIB_HEADING);
     case WM_MEASUREITEM: {
       auto* item=reinterpret_cast<MEASUREITEMSTRUCT*>(lp);
       if(item->CtlID!=LIB_ROWS) break;
@@ -276,13 +228,12 @@ INT_PTR CALLBACK LibraryPanel::Dialog(HWND w,UINT m,WPARAM wp,LPARAM lp) {
     }
     case WM_DRAWITEM: {
       const auto& d=*reinterpret_cast<DRAWITEMSTRUCT*>(lp);
-      if (d.CtlType==ODT_BUTTON) { Button(d); return TRUE; }
+      if (d.CtlType==ODT_BUTTON) { p->theme_->Button(d,LIB_OPEN); return TRUE; }
       if(d.CtlID!=LIB_ROWS || d.itemID>=p->entries_.size()) return FALSE;
       const auto& e=p->entries_[d.itemID]; RECT area=d.rcItem;
-      const bool high=HighContrast(), selected=(d.itemState & ODS_SELECTED)!=0;
+      const bool high=p->theme_->contrast, selected=(d.itemState & ODS_SELECTED)!=0;
       int saved=SaveDC(d.hDC); SetBkMode(d.hDC,TRANSPARENT);
-      HBRUSH bg=CreateSolidBrush(high?GetSysColor(COLOR_WINDOW):kSurface);
-      FillRect(d.hDC,&area,bg); DeleteObject(bg);
+      FillRect(d.hDC,&area,high ? GetSysColorBrush(COLOR_WINDOW) : slate::Brush(kSurface));
       RECT line=area; line.left+=Px(w,10); line.right-=Px(w,8);
       auto draw=[&](const std::wstring& s,int height,COLORREF color){
         line.bottom=line.top+Px(w,height); SetTextColor(d.hDC,color);
@@ -293,8 +244,7 @@ INT_PTR CALLBACK LibraryPanel::Dialog(HWND w,UINT m,WPARAM wp,LPARAM lp) {
         draw(e.day,22,high?GetSysColor(COLOR_WINDOWTEXT):kMuted); area.top=line.top;
       }
       if(selected) {
-        HBRUSH mark=CreateSolidBrush(high?GetSysColor(COLOR_HIGHLIGHT):kElevated);
-        FillRect(d.hDC,&area,mark); DeleteObject(mark);
+        FillRect(d.hDC,&area,high ? GetSysColorBrush(COLOR_HIGHLIGHT) : slate::Brush(kElevated));
       }
       auto color=GetSysColor(selected?COLOR_HIGHLIGHTTEXT:COLOR_WINDOWTEXT);
       line.top+=Px(w,3); draw(e.title,23,high?color:kText); draw(e.detail,18,high?color:kMuted);
@@ -313,10 +263,7 @@ INT_PTR CALLBACK LibraryPanel::Dialog(HWND w,UINT m,WPARAM wp,LPARAM lp) {
     case WM_NCDESTROY:
       if (p->hook_) UnhookWindowsHookEx(p->hook_);
       p->hook_=nullptr; library_window=nullptr; p->window_=nullptr; p->request_=0;
-      if(p->heading_) DeleteObject(p->heading_);
-      if(p->background_) DeleteObject(p->background_);
-      if(p->surface_) DeleteObject(p->surface_);
-      p->heading_=nullptr; p->background_=p->surface_=nullptr; return FALSE;
+      p->theme_.reset(); return FALSE;
   }
   return FALSE;
 }

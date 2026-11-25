@@ -1,6 +1,8 @@
 #pragma once
 #include "browser_data.h"
+#include "slate_dialog.h"
 #include <functional>
+#include <optional>
 #include <vector>
 
 class LibraryPanel {
@@ -19,8 +21,7 @@ class LibraryPanel {
   BrowserData& data_;
   HWND window_ = nullptr;
   HHOOK hook_ = nullptr;
-  HFONT heading_ = nullptr;
-  HBRUSH background_ = nullptr, surface_ = nullptr;
+  std::optional<slate::Theme> theme_;
   bool history_ = false;
   bool more_ = false;
   std::uint32_t request_ = 0, mutation_ = 0;

@@ -48,6 +48,9 @@ void Line(HDC dc, int x, int y, int to_x, int to_y) {
   LineTo(dc, to_x, to_y);
 }
 constexpr int kMaxAddressLength = 4096;
+const wchar_t* AddressPrompt() {
+  return NortText(L"Enter a web address", L"Introduce una direcci\u00f3n web");
+}
 enum ControlId { kBack = 100, kForward, kReload, kAddress, kGo, kTabs, kNewTab,
                  kFavorite, kLibrary, kDownloads, kSettings, kOverflow };
 enum Shortcut { kOpen, kClose, kNext, kPrevious, kLocation, kShowDownloads };
@@ -125,7 +128,7 @@ bool NativeShell::CreateControls() {
   original_address_proc_ = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(
       address_, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(AddressProc)));
   SendMessageW(address_, EM_SETLIMITTEXT, kMaxAddressLength, 0);
-  SendMessageW(address_, EM_SETCUEBANNER, FALSE, reinterpret_cast<LPARAM>(NortText(L"Enter a web address", L"Introduce una direcci\u00f3n web")));
+  SendMessageW(address_, EM_SETCUEBANNER, FALSE, reinterpret_cast<LPARAM>(AddressPrompt()));
   tips_ = CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, nullptr,
       WS_POPUP | TTS_ALWAYSTIP | TTS_NOPREFIX, CW_USEDEFAULT, CW_USEDEFAULT,
       CW_USEDEFAULT, CW_USEDEFAULT, window_, nullptr, GetModuleHandleW(nullptr), nullptr);
@@ -653,6 +656,29 @@ bool NativeShell::AdvanceToolbarFocus(HWND current, bool backwards) {
 LRESULT CALLBACK NativeShell::AddressProc(HWND window, UINT message, WPARAM wparam,
                                           LPARAM lparam) {
   auto* shell = reinterpret_cast<NativeShell*>(GetWindowLongPtrW(window, GWLP_USERDATA));
+  if ((message == WM_PAINT || message == WM_PRINTCLIENT) && !shell->high_contrast_ &&
+      shell->field_brush_ && GetFocus() != window && GetWindowTextLengthW(window) == 0) {
+    PAINTSTRUCT paint{};
+    HDC dc = message == WM_PAINT ? BeginPaint(window, &paint) : reinterpret_cast<HDC>(wparam);
+    if (dc) {
+      const int saved = SaveDC(dc);
+      RECT bounds{};
+      GetClientRect(window, &bounds);
+      FillRect(dc, &bounds, shell->field_brush_);
+      const auto font = SendMessageW(window, WM_GETFONT, 0, 0);
+      if (font) SelectObject(dc, reinterpret_cast<HFONT>(font));
+      const auto margins = SendMessageW(window, EM_GETMARGINS, 0, 0);
+      bounds.left += LOWORD(margins);
+      bounds.right -= HIWORD(margins);
+      SetTextColor(dc, kMuted);
+      SetBkMode(dc, TRANSPARENT);
+      DrawTextW(dc, AddressPrompt(), -1, &bounds,
+                DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+      RestoreDC(dc, saved);
+    }
+    if (message == WM_PAINT) EndPaint(window, &paint);
+    return 0;
+  }
   if (message == WM_CHAR && wparam == VK_RETURN) {
     shell->SubmitAddress();
     return 0;
