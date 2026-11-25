@@ -14,14 +14,30 @@ DefaultGroupName=NORT Browser
 OutputBaseFilename=NORT-Setup-x64
 SetupIconFile=..\resources\nort.ico
 UninstallDisplayIcon={app}\NORT.exe
+#if Ver >= 0x06060000
+WizardStyle=modern dark
+#else
 WizardStyle=modern
+#endif
 Compression=lzma2/fast
 SolidCompression=yes
 CloseApplications=yes
 RestartApplications=no
 
+[Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "spanish"; MessagesFile: "compiler:Languages\\Spanish.isl"
+
+[CustomMessages]
+english.DesktopShortcut=Create a desktop shortcut
+spanish.DesktopShortcut=Crear un acceso directo en el escritorio
+english.DefaultApps=Choose default apps in Windows Settings
+spanish.DefaultApps=Elegir aplicaciones predeterminadas en Windows
+english.OpenBrowser=Open NORT Browser
+spanish.OpenBrowser=Abrir NORT Browser
+
 [Tasks]
-Name: desktopicon; Description: "Create a desktop shortcut"
+Name: desktopicon; Description: "{cm:DesktopShortcut}"
 
 [Files]
 Source: "{#Package}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "NORT.portable"
@@ -42,5 +58,5 @@ Root: HKCU; Subkey: "Software\NORT Browser\Capabilities\URLAssociations"; ValueT
 Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "NORT Browser"; ValueData: "Software\NORT Browser\Capabilities"; Flags: uninsdeletevalue
 
 [Run]
-Filename: "ms-settings:defaultapps?registeredAppUser=NORT%20Browser"; Description: "Choose default apps in Windows Settings"; Flags: shellexec postinstall unchecked skipifsilent
-Filename: "{app}\NORT.exe"; Description: "Open NORT Browser"; Flags: nowait postinstall skipifsilent
+Filename: "ms-settings:defaultapps?registeredAppUser=NORT%20Browser"; Description: "{cm:DefaultApps}"; Flags: shellexec postinstall unchecked skipifsilent
+Filename: "{app}\NORT.exe"; Description: "{cm:OpenBrowser}"; Flags: nowait postinstall skipifsilent
