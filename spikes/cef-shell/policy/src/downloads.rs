@@ -347,8 +347,9 @@ fn publish_new(source: &fs::File, dest: &Path) -> io::Result<()> {
             size: u32,
         ) -> i32;
     }
-    let name: Vec<_> = dest.as_os_str().encode_wide().collect();
-    let bytes = offset_of!(RenameInfo, name) + name.len() * 2;
+    // FileName is a terminated UTF-16 path. FileNameLength excludes the terminator.
+    let name: Vec<_> = dest.as_os_str().encode_wide().chain(Some(0)).collect();
+    let bytes = offset_of!(RenameInfo, name) + name.len() * size_of::<u16>();
     let mut aligned = vec![
         0usize;
         bytes
@@ -358,7 +359,7 @@ fn publish_new(source: &fs::File, dest: &Path) -> io::Result<()> {
     let data = aligned.as_mut_ptr().cast::<RenameInfo>();
     // Header is zeroed, including ReplaceIfExists; destination is absolute.
     unsafe {
-        (*data).length = (name.len() * 2) as u32;
+        (*data).length = ((name.len() - 1) * size_of::<u16>()) as u32;
         std::ptr::copy_nonoverlapping(
             name.as_ptr(),
             std::ptr::addr_of_mut!((*data).name).cast(),
@@ -546,6 +547,57 @@ mod tests {
         assert_eq!(fs::read(&payload).unwrap(), b"fixture");
         fs::remove_file(payload).unwrap();
         fs::remove_dir(directory).unwrap();
+        fs::remove_dir(root).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn published_names_match_the_exact_utf16_destinations() {
+        use std::{collections::BTreeSet, ffi::OsString};
+        let root = std::env::temp_dir().join(format!("nort-exact-names-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let mut expected = BTreeSet::<OsString>::new();
+        // Consecutive lengths exercise every alignment of the trailing UTF-16 unit.
+        for pad in 0..8 {
+            let stem = format!("café-🧭-{}", "x".repeat(pad));
+            let name = format!("{stem}.txt");
+            for collision in [false, true] {
+                let stage_dir = root.join("stage");
+                fs::create_dir(&stage_dir).unwrap();
+                let stage = Stage {
+                    row: 1,
+                    name: name.clone(),
+                    directory: stage_dir,
+                    folder: root.clone(),
+                    guards: Vec::new(),
+                };
+                let content = if collision {
+                    &b"second"[..]
+                } else {
+                    &b"first"[..]
+                };
+                fs::write(stage.payload(), content).unwrap();
+                let (reported, _) = stage.publish().unwrap();
+                drop(stage);
+                let exact = if collision {
+                    format!("{stem} (1).txt")
+                } else {
+                    name.clone()
+                };
+                assert_eq!(reported, root.join(&exact));
+                assert_eq!(fs::read(root.join(&exact)).unwrap(), content);
+                assert_eq!(fs::read(root.join(&name)).unwrap(), b"first");
+                expected.insert(OsString::from(exact));
+                let actual: BTreeSet<_> = fs::read_dir(&root)
+                    .unwrap()
+                    .map(|entry| entry.unwrap().file_name())
+                    .collect();
+                assert_eq!(actual, expected, "unexpected on-disk name at padding {pad}");
+            }
+        }
+        for name in expected {
+            fs::remove_file(root.join(name)).unwrap();
+        }
         fs::remove_dir(root).unwrap();
     }
 
