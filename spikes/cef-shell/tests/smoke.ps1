@@ -134,7 +134,7 @@ try {
             Wait-TabCount $strip $initialTabs
             $readyDeadline = [datetime]::UtcNow.AddSeconds(15)
             $settings = [NortTabSmoke]::GetDlgItem($window,110)
-            while (-not [NortTabSmoke]::IsWindowEnabled($settings)) {
+            while ($settings -ne [IntPtr]::Zero -and -not [NortTabSmoke]::IsWindowEnabled($settings)) {
                 if ([datetime]::UtcNow -gt $readyDeadline) { throw 'Startup session did not become ready.' }
                 Start-Sleep -Milliseconds 75
             }
