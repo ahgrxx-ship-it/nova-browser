@@ -28,7 +28,6 @@ jobs:
         run: cargo test --locked --manifest-path spikes/cef-shell/policy/Cargo.toml
       - name: Build against pinned CEF binaries
         id: build
-        id: build
         shell: pwsh
         run: ./spikes/cef-shell/build.ps1 -BuildRoot "${{ runner.temp }}/nort-cef"
       - name: Exercise HTTPS, shutdown and profile cleanup twice
@@ -90,7 +89,7 @@ jobs:
         if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
-          name: NORT-0.10.0-windows-x64${{ job.status == 'success' && '' || '-candidate' }}
+          name: ${{ job.status == 'success' && 'NORT-0.10.0-windows-x64' || 'NORT-0.10.0-windows-x64-candidate' }}
           path: "${{ runner.temp }}/distribution"
           if-no-files-found: error
           retention-days: 3
