@@ -1,5 +1,6 @@
 #include "native_shell.h"
 #include "library_panel.h"
+#include "main_menu.h"
 #include "site_icons.h"
 #include "browser_data.h"
 #include "download_manager.h"
@@ -187,17 +188,9 @@ class CefHost final : public BrowserCommands,
   }
 
   void OpenLibrary() override {
-    const HMENU menu = CreatePopupMenu();
-    if (!menu) return;
-    AppendMenuW(menu, MF_STRING, 1, L"Favorites");
-    AppendMenuW(menu, MF_STRING, 2, L"History");
-    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_STRING | (restored_previous_ ? MF_GRAYED : 0), 3, L"Restore previous session");
-    AppendMenuW(menu, MF_STRING | (restore_on_start_ ? MF_CHECKED : 0), 4, L"Restore tabs at startup");
-    AppendMenuW(menu, MF_STRING, 6, L"Import Chrome favorites (HTML)...");
-    AppendMenuW(menu, MF_STRING, 5, L"Profiles for next start...");
-    const auto selected = ShowMenu(menu);
-    DestroyMenu(menu);
+    const auto selected = ShowNortMenu(shell_.Window(), restored_previous_, restore_on_start_);
+    if (selected == 7) OpenSettings();
+    if (selected == 8) OpenDownloads();
     if (selected == 6) ChooseBookmarkFile(shell_.Window(), data_);
     if (selected == 5) {
       ChooseNextProfile(shell_.Window());

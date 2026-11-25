@@ -254,6 +254,27 @@ mod tests {
     }
 
     #[test]
+    fn library_search_and_edits_preserve_bookmark_identity() {
+        let db = Store(Connection::open_in_memory().unwrap());
+        db.0.execute_batch("CREATE TABLE bookmarks(id INTEGER PRIMARY KEY,url TEXT UNIQUE,title TEXT,created_at INTEGER,folder TEXT);").unwrap();
+        db.0.execute(
+            "INSERT INTO bookmarks VALUES(1,?1,'Before',0,'[\"Work\"]')",
+            ["https://example.com/"],
+        )
+        .unwrap();
+        assert_eq!(db.list(false, i64::MAX, "EXAMPLE").unwrap().len(), 1);
+        assert!(db.list(false, i64::MAX, "%").unwrap().is_empty());
+        db.edit_bookmark(1, "After", "").unwrap();
+        let rows = db.list(false, i64::MAX, "After").unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].id, "1");
+        assert_eq!(rows[0].folder, "Work");
+        db.edit_bookmark(1, "After", "/").unwrap();
+        assert!(db.list(false, i64::MAX, "").unwrap()[0].folder.is_empty());
+        assert!(db.edit_bookmark(1, "", "").is_err());
+    }
+
+    #[test]
     fn history_pages_without_overlap_and_deletes_by_id() {
         let fixture = Fixture::new();
         let store = Store::open(&fixture.0).unwrap();
