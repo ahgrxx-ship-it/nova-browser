@@ -28,6 +28,7 @@ jobs:
         run: cargo test --locked --manifest-path spikes/cef-shell/policy/Cargo.toml
       - name: Build against pinned CEF binaries
         id: build
+        id: build
         shell: pwsh
         run: ./spikes/cef-shell/build.ps1 -BuildRoot "${{ runner.temp }}/nort-cef"
       - name: Exercise HTTPS, shutdown and profile cleanup twice
@@ -37,12 +38,16 @@ jobs:
         shell: pwsh
         run: ./spikes/cef-shell/tests/smoke.ps1 -Persistent -Package "${{ runner.temp }}/nort-cef/build/package" -FixtureRoot "${{ runner.temp }}/nort-permanent"
       - name: Check onboarding and persisted preferences
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: pwsh
         run: ./spikes/cef-shell/tests/onboarding.ps1 -Package "${{ runner.temp }}/nort-cef/build/package" -FixtureRoot "${{ runner.temp }}/nort-onboarding"
       - name: Check real downloads and cancellation
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: pwsh
         run: ./spikes/cef-shell/tests/downloads.ps1 -Package "${{ runner.temp }}/nort-cef/build/package" -FixtureRoot "${{ runner.temp }}/nort-downloads"
       - name: Build private Windows distributions
+        id: package
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: pwsh
         run: ./spikes/cef-shell/distribution/package.ps1 -Package "${{ runner.temp }}/nort-cef/build/package" -Output "${{ runner.temp }}/distribution"
       - name: Locate validated 0.9 upgrade fixture
@@ -81,10 +86,11 @@ jobs:
           path: "${{ runner.temp }}/nort-cef/build/package"
           if-no-files-found: error
           retention-days: 1
-      - name: Upload validated test package
+      - name: Upload Windows test package
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
-          name: NORT-0.10.0-windows-x64
+          name: NORT-0.10.0-windows-x64${{ job.status == 'success' && '' || '-candidate' }}
           path: "${{ runner.temp }}/distribution"
           if-no-files-found: error
           retention-days: 3
