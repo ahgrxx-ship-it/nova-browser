@@ -201,6 +201,22 @@ impl Stage {
     fn payload(&self) -> PathBuf {
         self.directory.join("payload.download")
     }
+    fn retained_payload(&self) -> Option<(PathBuf, u64)> {
+        let payload = self.payload();
+        let metadata = fs::symlink_metadata(&payload).ok()?;
+        if !metadata.is_file() {
+            return None;
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            if metadata.file_attributes() & 0x400 != 0 {
+                return None;
+            }
+        }
+        Some((payload, metadata.len()))
+    }
+
     fn publish(&self) -> io::Result<(PathBuf, u64)> {
         let stage = self.payload();
         let m = fs::symlink_metadata(&stage)?;
@@ -435,26 +451,32 @@ impl Transfers {
                 let Some(stage) = self.0.remove(&id) else {
                     return Ok(json!({"action":"finished"}));
                 };
-                let published = if matches!(cmd, Command::Complete) {
-                    stage.publish().ok()
-                } else {
-                    None
+                let (state, file, diagnostic) = match cmd {
+                    Command::Complete => match stage.publish() {
+                        Ok(file) => ("complete", Some(file), None),
+                        Err(error) => {
+                            // Never log a path or a server-controlled filename.
+                            let reason = error.raw_os_error().map_or_else(
+                                || format!("{:?}", error.kind()),
+                                |code| format!("OS {code}"),
+                            );
+                            ("failed", stage.retained_payload(), Some(reason))
+                        }
+                    },
+                    Command::Canceled => ("canceled", None, None),
+                    _ => ("failed", None, None),
                 };
-                let state = if published.is_some() {
-                    "complete"
-                } else if matches!(cmd, Command::Canceled) {
-                    "canceled"
-                } else {
-                    "failed"
-                };
-                let (path, size) = published
+                let retained = state == "failed" && file.is_some();
+                let (path, size) = file
                     .map(|(p, s)| (Some(p.to_string_lossy().into_owned()), s as i64))
                     .unwrap_or_default();
                 db.execute(
                     "UPDATE download_records SET state=?1,path=?2,size=?3 WHERE id=?4",
                     params![state, path, size, stage.row],
                 )?;
-                Ok(json!({"action":"finished","state":state}))
+                Ok(
+                    json!({"action":"finished","state":state,"error":diagnostic,"retained":retained}),
+                )
             }
         }
     }
@@ -480,6 +502,53 @@ mod tests {
         }
         assert!(!unsafe_name("Informe 2026.pdf"));
     }
+    #[test]
+    fn failed_publication_retains_known_payload_and_records_diagnostic() {
+        let db = Connection::open_in_memory().unwrap();
+        let tx = db.unchecked_transaction().unwrap();
+        migrate(&tx).unwrap();
+        tx.commit().unwrap();
+        db.execute(
+            "INSERT INTO download_records(name,state) VALUES('fixture.txt','interrupted')",
+            [],
+        )
+        .unwrap();
+        let root = std::env::temp_dir().join(format!("nort-retention-test-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let directory = root.join("stage");
+        fs::create_dir(&directory).unwrap();
+        let stage = Stage {
+            row: db.last_insert_rowid(),
+            name: "fixture.txt".into(),
+            folder: root.join("missing-destination"),
+            directory: directory.clone(),
+            guards: Vec::new(),
+        };
+        let payload = stage.payload();
+        fs::write(&payload, b"fixture").unwrap();
+        let mut transfers = Transfers::default();
+        transfers.0.insert(5, stage);
+        let reply = transfers
+            .request(&db, &root, 5, r#"{"action":"complete"}"#)
+            .unwrap();
+        assert_eq!(reply["state"], "failed");
+        assert_eq!(reply["retained"], true);
+        let reason = reply["error"].as_str().unwrap();
+        assert!(!reason.is_empty() && !reason.contains("fixture") && !reason.contains(['/', '\\']));
+        let (state, path, size): (String, String, i64) = db
+            .query_row("SELECT state,path,size FROM download_records", [], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })
+            .unwrap();
+        assert_eq!(state, "failed");
+        assert_eq!(Path::new(&path), payload);
+        assert_eq!(size, 7);
+        assert_eq!(fs::read(&payload).unwrap(), b"fixture");
+        fs::remove_file(payload).unwrap();
+        fs::remove_dir(directory).unwrap();
+        fs::remove_dir(root).unwrap();
+    }
+
     #[test]
     fn publication_does_not_replace_existing_files() {
         let root = std::env::temp_dir().join(format!("nort-transfer-test-{}", std::process::id()));

@@ -120,6 +120,7 @@ bool NativeShell::CreateControls() {
       !favorite_ || !library_ || !downloads_ || !settings_ || !overflow_) {
     return false;
   }
+  EnableWindow(settings_, FALSE);
   SetWindowLongPtrW(address_, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
   original_address_proc_ = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(
       address_, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(AddressProc)));

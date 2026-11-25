@@ -22,6 +22,7 @@ public static class NortOnboardingUi {
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out int pid);
     [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr hwnd, int id);
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr hwnd, uint msg, IntPtr w, IntPtr l);
     [DllImport("user32.dll")] static extern IntPtr SendMessageTimeoutW(IntPtr hwnd, uint msg,
         IntPtr w, IntPtr l, uint flags, uint timeout, out UIntPtr value);
@@ -118,6 +119,7 @@ foreach ($cycle in 1..2) {
             Click $welcome 1
         }
         $browser = Find-Panel 110
+        $null = Wait-Ui { [NortOnboardingUi]::IsWindowEnabled((Child $browser 110)) } 'loaded startup preferences'
         Click $browser 110
         $settings = Find-Panel 161
         Assert-Row $settings 162 1 # Home on startup

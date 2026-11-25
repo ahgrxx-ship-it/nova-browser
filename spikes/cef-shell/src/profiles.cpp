@@ -388,7 +388,8 @@ INT_PTR CALLBACK WelcomeDialog(HWND dlg,UINT msg,WPARAM wp,LPARAM lp) {
       if (!Write(L"Names",active.c_str(),name.c_str()) ||
           !Write(L"Search",active.c_str(),w->use_google ? L"1" : L"0") ||
           !Write(L"Language",active.c_str(),w->es ? L"es" : L"en") ||
-          !Write(L"Startup",L"Profile",active.c_str())) {
+          !Write(L"Startup",L"Profile",active.c_str()) ||
+          !Write(L"Welcome",L"State",L"complete")) {
         Label(dlg,132,w->es ? L"No se pudieron guardar los ajustes. Reintenta o cierra la ventana." :
                               L"Settings could not be saved. Retry or close the window.");
         return TRUE;
@@ -548,13 +549,19 @@ bool SelectStartupProfile() {
   wchar_t show_test_welcome[2]{};
   const bool fixture_welcome = n && GetEnvironmentVariableW(L"NORT_TEST_WELCOME",show_test_welcome,2)==1 &&
                                show_test_welcome[0]==L'1';
-  if ((!n || fixture_welcome) && !fs::exists(root / L"profiles.ini",ec)) {
+  const bool profile_exists=fs::exists(root / L"profiles.ini",ec);
+  if (ec) return false;
+  // An existing configuration without this marker belongs to an older release.
+  // A pending marker identifies a first run interrupted before its final write.
+  if ((!n || fixture_welcome) && (!profile_exists || Value(L"Welcome",L"State",L"")==L"pending")) {
+    if (!Write(L"Welcome",L"State",L"pending")) return false;
     Welcome w;
     w.es=NortSpanish();
     const auto result=DialogBoxParamW(GetModuleHandleW(L"NORT.dll"),MAKEINTRESOURCEW(140),nullptr,
                                       WelcomeDialog,reinterpret_cast<LPARAM>(&w));
     if (result==-1) return false;
-    if (result!=IDOK && !Write(L"Startup",L"Profile",active.c_str())) return false;
+    if (result!=IDOK && (!Write(L"Startup",L"Profile",active.c_str()) ||
+                        !Write(L"Welcome",L"State",L"complete"))) return false;
     active = Value(L"Startup",L"Profile",kDefault);
   }
   if (!IsId(active)) return false;

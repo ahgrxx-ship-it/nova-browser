@@ -182,6 +182,7 @@ class CefHost final : public BrowserCommands,
   void OpenDownloads() override { downloads_.Show(); }
 
   void OpenSettings() override {
+    if (!shell_.SettingsEnabled()) return;
     if (ShowNortSettings(shell_.Window(), restore_on_start_) &&
         !data_.Send(BrowserData::Op::SetRestore, {}, {}, restore_on_start_ ? 1 : 2)) StorageError();
     if (NortRestartRequested()) CloseWindow();
@@ -230,7 +231,10 @@ class CefHost final : public BrowserCommands,
       }
       if (serial == startup_session_request_ || serial == previous_session_request_) {
         const bool startup = serial == startup_session_request_;
-        if (startup) restore_on_start_ = reply->GetBool("restore");
+        if (startup) {
+          restore_on_start_ = reply->GetBool("restore");
+          shell_.EnableSettings();
+        }
         const auto value = reply->GetValue("session");
         if (value && value->GetType() == VTYPE_DICTIONARY && (!startup || restore_on_start_)) {
           RestoreSession(value->GetDictionary(), startup);
@@ -245,6 +249,7 @@ class CefHost final : public BrowserCommands,
         if (rows && GetForegroundWindow() == shell_.Window()) ShowEntries(rows);
       }
     }
+    downloads_.RetryFinalizations();
   }
 
   void NewTab() override {
@@ -259,18 +264,14 @@ class CefHost final : public BrowserCommands,
   void CloseActiveTab() override {
     if (shutting_down_) return;
     if (browsers_.size() == 1) { CloseWindow(); return; }
-    if (ConfirmTransferClose(tabs_.ActiveId())) RequestActiveClose();
+    CloseBrowserTab(tabs_.ActiveId());
   }
 
   void CloseTab(std::size_t index) override {
     if (shutting_down_) return;
     const int id = tabs_.IdAt(index);
     if (browsers_.size() == 1 && browsers_.count(id)) { CloseWindow(); return; }
-    if (!ConfirmTransferClose(id)) return;
-    const auto entry = browsers_.find(id);
-    if (entry != browsers_.end() && entry->second.container) {
-      entry->second.browser->GetHost()->CloseBrowser(false);
-    }
+    CloseBrowserTab(id);
   }
 
   void SelectTab(std::size_t index) override {
@@ -346,18 +347,32 @@ class CefHost final : public BrowserCommands,
     }
   }
 
-  bool ConfirmTransferClose(int id = -1) {
-    if (!downloads_.HasTransfers(id)) return true;
-    return MessageBoxW(shell_.Window(),
+  void AfterTransfersClose(int id, std::function<void()> close) {
+    if (downloads_.ClosePending(id)) return;
+    if (!downloads_.HasTransfers(id)) { close(); return; }
+    if (MessageBoxW(shell_.Window(),
         NortText(L"Cancel the pending downloads and close?", L"¿Cancelar las descargas pendientes y cerrar?"),
-        L"NORT", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES;
+        L"NORT", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES) {
+      if (id == -1) CancelNortRestart();
+      return;
+    }
+    downloads_.CancelAndThen(id, std::move(close));
+  }
+
+  void CloseBrowserTab(int id) {
+    AfterTransfersClose(id, [this, id] {
+      const auto entry = browsers_.find(id);
+      if (entry != browsers_.end() && entry->second.container && !shutting_down_)
+        entry->second.browser->GetHost()->CloseBrowser(false);
+    });
   }
 
   void CloseWindow() override {
     if (shutting_down_) return;
-    if (!ConfirmTransferClose()) { CancelNortRestart(); return; }
-    shutting_down_ = true;
-    RequestActiveClose();
+    AfterTransfersClose(-1, [this] {
+      shutting_down_ = true;
+      RequestActiveClose();
+    });
   }
 
   CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }

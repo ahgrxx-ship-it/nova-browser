@@ -68,7 +68,8 @@ void DownloadManager::Show() {
 }
 bool DownloadManager::Offer(int browser_id,CefRefPtr<CefDownloadItem> item,const CefString& suggested,
                             CefRefPtr<CefBeforeDownloadCallback> accept) {
-  if(!item || !item->IsValid() || live_.size()>=8 || !accept)return false;
+  if(!item || !item->IsValid() || live_.size()>=8 || !accept ||
+     waiting_close_.count(-1) || waiting_close_.count(browser_id))return false;
   CefURLParts parts;
   if(!CefParseURL(item->GetURL(),parts) || !(CefString(&parts.scheme)=="https" || CefString(&parts.scheme)=="http") ||
      !CefString(&parts.username).empty() || !CefString(&parts.password).empty() ||
@@ -100,13 +101,24 @@ bool DownloadManager::Offer(int browser_id,CefRefPtr<CefDownloadItem> item,const
 void DownloadManager::Finish(std::int64_t key,const char* state) {
   auto it=live_.find(key);
   if(it==live_.end() || it->second.phase==Phase::Finishing)return;
+  const bool submitted = it->second.phase != Phase::Offered;
   it->second.phase=Phase::Finishing;
   it->second.control=nullptr;it->second.accept=nullptr;
-  if(!Send(state,key)) {
+  if (!submitted) {
     live_.erase(it);
-    error_=T(L"Could not finalize the transfer",L"No se pudo finalizar la transferencia");
+  } else if (!Send(state, key)) {
+    // The bounded Rust queue is full. A worker reply will free capacity.
+    it->second.unsent_result = state;
   }
   Refresh();
+  ResumeClose();
+}
+void DownloadManager::RetryFinalizations() {
+  for (auto& [key, transfer] : live_) {
+    if (transfer.unsent_result.empty()) continue;
+    if (!Send(transfer.unsent_result.c_str(), key)) break;
+    transfer.unsent_result.clear();
+  }
 }
 void DownloadManager::Update(CefRefPtr<CefDownloadItem> item,CefRefPtr<CefDownloadItemCallback> control) {
   if(!item || !item->IsValid())return;
@@ -118,13 +130,55 @@ void DownloadManager::Update(CefRefPtr<CefDownloadItem> item,CefRefPtr<CefDownlo
     Finish(key,item->IsCanceled()?"canceled":"failed");return;
   }
   if(item->IsComplete()) {
-    Finish(key,t.phase==Phase::Receiving && item->GetFullPath().ToWString()==t.stage?"complete":"failed");
+    Finish(key,t.canceled ? "canceled" : t.phase==Phase::Receiving && item->GetFullPath().ToWString()==t.stage?"complete":"failed");
     return;
   }
-  if(t.canceled && control){control->Cancel();return;}
+  if(t.canceled) { RequestCancel(key); return; }
   t.received=item->GetReceivedBytes();t.total=item->GetTotalBytes();t.speed=item->GetCurrentSpeed();
   if(panel_ && IsWindowVisible(panel_) && GetTickCount64()-last_draw_>=200)Refresh();
 }
+void DownloadManager::RequestCancel(std::int64_t key) {
+  const auto it = live_.find(key);
+  if (it == live_.end() || it->second.phase == Phase::Finishing) return;
+  auto& t = it->second;
+  t.canceled = true;
+  if (t.phase != Phase::Receiving) {
+    // Continue was never invoked. Dropping the offer rejects it at CEF.
+    Finish(key, "canceled");
+    return;
+  }
+  if (t.control && !t.cancel_sent) {
+    t.cancel_sent = true;
+    auto control = t.control;
+    control->Cancel();
+  }
+  // The control can first arrive after Continue. Retain this entry until CEF
+  // reports a terminal result, even if cancellation was requested beforehand.
+}
+
+void DownloadManager::CancelAndThen(int id, std::function<void()> on_done) {
+  if (waiting_close_.count(-1)) return;
+  if (id == -1) waiting_close_.clear();
+  waiting_close_.insert_or_assign(id, std::move(on_done));
+  std::vector<std::int64_t> keys;
+  for (const auto& [key, transfer] : live_) {
+    if (id == -1 || transfer.browser_id == id) keys.push_back(key);
+  }
+  for (auto key : keys) RequestCancel(key);
+  Refresh();
+  ResumeClose();
+}
+
+void DownloadManager::ResumeClose() {
+  std::vector<std::function<void()>> ready;
+  for (auto it = waiting_close_.begin(); it != waiting_close_.end();) {
+    if (HasTransfers(it->first)) { ++it; continue; }
+    ready.push_back(std::move(it->second));
+    it = waiting_close_.erase(it);
+  }
+  for (auto& close : ready) close();
+}
+
 void DownloadManager::CloseBrowser(int browser_id) {
   std::vector<std::int64_t> closed;
   for(const auto& [key,t]:live_)if(t.browser_id==browser_id && t.phase!=Phase::Finishing)closed.push_back(key);
@@ -142,7 +196,7 @@ void DownloadManager::Reply(CefRefPtr<CefDictionaryValue> reply) {
   if(!reply->GetBool("ok") || !result) {
     if(it!=live_.end())live_.erase(it);
     error_=T(L"Could not save. Choose a local folder and a valid file name.",L"No se pudo guardar. Elige una carpeta local y un nombre de archivo válido.");
-    Refresh();return;
+    Refresh();ResumeClose();return;
   }
   const auto action=result->GetString("action");
   if(action=="list") {
@@ -158,13 +212,20 @@ void DownloadManager::Reply(CefRefPtr<CefDictionaryValue> reply) {
       auto& t=it->second;t.phase=Phase::Receiving;t.record=result->GetString("row").ToString();
       t.stage=result->GetString("stage").ToWString();
       auto callback=t.accept;t.accept=nullptr;callback->Continue(t.stage,false);
-    } else {Send("canceled",key);}
+    } // A canceled preparation already has a terminal command queued.
   } else if(action=="finished"){
     if(it!=live_.end())live_.erase(it);
-    if(result->GetString("state")=="failed")error_=T(L"Transfer failed. No file was published.",L"Falló la descarga. No se publicó el archivo.");
+    if (result->GetString("state") == "failed") {
+      error_ = result->GetBool("retained")
+          ? T(L"Could not publish. Show in folder to locate the retained file.", L"No se pudo publicar. Usa Ver en carpeta para localizar el archivo conservado.")
+          : T(L"Transfer failed.", L"Falló la descarga.");
+      const auto diagnostic = result->GetString("error").ToWString();
+      if (!diagnostic.empty()) error_ += L" (" + diagnostic + L")";
+    }
     if(panel_ && IsWindowVisible(panel_))Query();
   }
   Refresh();
+  ResumeClose();
 }
 void DownloadManager::Refresh() {
   shell_.SetDownloadActivity(std::any_of(live_.begin(),live_.end(),[](const auto& e){return e.second.phase!=Phase::Offered;}));
@@ -175,7 +236,8 @@ void DownloadManager::Refresh() {
   std::vector<Row> fresh;
   for(const auto& [key,t]:live_) {
     auto detail=t.origin;
-    if(t.phase==Phase::Offered)detail+=L"  ·  "+std::wstring(T(L"Awaiting approval",L"Pendiente de aprobación"));
+    if(t.canceled)detail+=L"  ·  "+std::wstring(T(L"Canceling",L"Cancelando"));
+    else if(t.phase==Phase::Offered)detail+=L"  ·  "+std::wstring(T(L"Awaiting approval",L"Pendiente de aprobación"));
     else if(t.phase==Phase::Preparing)detail+=L"  ·  "+std::wstring(T(L"Preparing",L"Preparando"));
     else if(t.phase==Phase::Finishing)detail+=L"  ·  "+std::wstring(T(L"Finishing",L"Finalizando"));
     else {
@@ -190,7 +252,7 @@ void DownloadManager::Refresh() {
     const auto id=row->GetString("id").ToString();
     if(std::any_of(live_.begin(),live_.end(),[&](const auto& p){return p.second.record==id;}))continue;
     auto status=row->GetString("state");
-    auto detail=std::wstring(status=="complete"?T(L"Completed",L"Completada"):status=="canceled"?T(L"Canceled",L"Cancelada"):T(L"Interrupted",L"Interrumpida"));
+    auto detail=std::wstring(status=="complete"?T(L"Completed",L"Completada"):status=="canceled"?T(L"Canceled",L"Cancelada"):status=="failed"?T(L"Failed",L"Fallida"):T(L"Interrupted",L"Interrumpida"));
     if(status=="complete")detail+=L"  ·  "+Bytes(_wtoi64(row->GetString("size").ToWString().c_str()));
     fresh.push_back({-_wtoi64(row->GetString("id").ToWString().c_str()),row->GetString("name").ToWString(),detail,row->GetString("path").ToWString()});
   }
@@ -217,7 +279,7 @@ void DownloadManager::Buttons() {
   const auto* row=idx>=0 && static_cast<size_t>(idx)<rows_.size()?&rows_[idx]:nullptr;
   const auto it=row?live_.find(row->key):live_.end();
   EnableWindow(GetDlgItem(panel_,kSave),it!=live_.end() && it->second.phase==Phase::Offered && options_ready_ && !folder_.empty());
-  EnableWindow(GetDlgItem(panel_,kCancel),it!=live_.end() && it->second.phase!=Phase::Finishing);
+  EnableWindow(GetDlgItem(panel_,kCancel),it!=live_.end() && !it->second.canceled && it->second.phase!=Phase::Finishing);
   EnableWindow(GetDlgItem(panel_,kReveal),row && !row->path.empty());
   EnableWindow(GetDlgItem(panel_,kOlder),history_ && history_->GetSize()>kPage);
   EnableWindow(GetDlgItem(panel_,kNewer),cursors_.size()>1);
@@ -242,9 +304,7 @@ void DownloadManager::Action(int command) {
       t.phase=Phase::Preparing;error_.clear();
     }else error_=T(L"Storage busy",L"Almacenamiento ocupado");
   } else if(command==kCancel){
-    auto callback=t.control;t.canceled=true;
-    if(callback)callback->Cancel();
-    Finish(row.key,"canceled");
+    RequestCancel(row.key);
   }
   Refresh();
 }

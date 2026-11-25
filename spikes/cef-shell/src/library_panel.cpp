@@ -104,11 +104,12 @@ void LibraryPanel::Show(HWND owner,bool history,std::function<void(std::wstring)
   if (window_) DestroyWindow(window_);
   history_=history; open_=std::move(open); changed_=std::move(changed);
   entries_.clear(); cursors_={BrowserData::kFirstPage}; search_.clear();
-  more_=false; request_=mutation_=0;
+  more_=false; request_=0;
   HWND w=CreateDialogParamW(GetModuleHandleW(L"NORT.dll"),MAKEINTRESOURCEW(IDD_LIBRARY),owner,
                             Dialog,reinterpret_cast<LPARAM>(this));
   if (w) {
-    ShowWindow(w,SW_SHOW); SetForegroundWindow(w); SetFocus(GetDlgItem(w,LIB_SEARCH)); Query();
+    ShowWindow(w,SW_SHOW); SetForegroundWindow(w); SetFocus(GetDlgItem(w,LIB_SEARCH));
+    if (mutation_) UpdateButtons(); else Query();
   }
 }
 
@@ -134,10 +135,16 @@ void LibraryPanel::Query() {
 }
 
 bool LibraryPanel::Reply(std::uint32_t serial,CefRefPtr<CefDictionaryValue> reply) {
-  if (!window_ || !serial || (serial != request_ && serial != mutation_)) return false;
+  if (!serial || (serial != mutation_ && (!window_ || serial != request_))) return false;
   if (serial == mutation_) {
     mutation_=0;
-    if (reply->GetBool("ok")) { if (!history_) changed_(); Query(); return true; }
+    if (reply->GetBool("ok")) {
+      // A write can outlive its panel or complete after another library view opens.
+      changed_();
+      if (window_) Query();
+      return true;
+    }
+    if (!window_) return false;
   } else {
     request_=0;
     if (reply->GetBool("ok")) {
@@ -305,7 +312,7 @@ INT_PTR CALLBACK LibraryPanel::Dialog(HWND w,UINT m,WPARAM wp,LPARAM lp) {
     case WM_CLOSE: DestroyWindow(w); return TRUE;
     case WM_NCDESTROY:
       if (p->hook_) UnhookWindowsHookEx(p->hook_);
-      p->hook_=nullptr; library_window=nullptr; p->window_=nullptr; p->request_=p->mutation_=0;
+      p->hook_=nullptr; library_window=nullptr; p->window_=nullptr; p->request_=0;
       if(p->heading_) DeleteObject(p->heading_);
       if(p->background_) DeleteObject(p->background_);
       if(p->surface_) DeleteObject(p->surface_);

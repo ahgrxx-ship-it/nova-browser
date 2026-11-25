@@ -40,6 +40,8 @@ class NativeShell {
   enum class Transport { Unknown, Http, Https };
   void SetTransport(Transport state);
   void SetDownloadActivity(bool active);
+  void EnableSettings() { EnableWindow(settings_, TRUE); }
+  bool SettingsEnabled() const { return IsWindowEnabled(settings_) != FALSE; }
   void SetTabs(const std::vector<std::wstring>& titles, const std::vector<int>& ids);
   // Takes ownership of an HICON created for this tab. Null clears it.
   void SetTabIcon(int id, HICON icon);
