@@ -3,7 +3,7 @@
 #include "include/cef_parser.h"
 #include <shlobj.h>
 #include <wrl/client.h>
-#include <optional>
+#include <algorithm>
 
 namespace {
 constexpr int kList=242, kFolder=244, kCancel=245, kReveal=246, kSave=247, kNewer=248, kOlder=249;
@@ -88,6 +88,13 @@ bool DownloadManager::Offer(int browser_id,CefRefPtr<CefDownloadItem> item,const
   t.accept=accept;t.total=item->GetTotalBytes();
   Show();
   if(!panel_) {live_.erase(it);return false;}
+  const auto row = std::find_if(rows_.begin(), rows_.end(), [&](const Row& candidate) {
+    return candidate.key == Key(item);
+  });
+  if (row != rows_.end()) {
+    SendDlgItemMessageW(panel_, kList, LB_SETCURSEL, row - rows_.begin(), 0);
+    Buttons();
+  }
   return true;
 }
 void DownloadManager::Finish(std::int64_t key,const char* state) {

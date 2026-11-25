@@ -1,4 +1,5 @@
 #include "native_shell.h"
+#include "library_panel.h"
 #include "site_icons.h"
 #include "browser_data.h"
 #include "download_manager.h"
@@ -202,7 +203,8 @@ class CefHost final : public BrowserCommands,
       ChooseNextProfile(shell_.Window());
       if (NortRestartRequested()) CloseWindow();
     }
-    if (selected == 1 || selected == 2) RequestPage(selected == 2, BrowserData::kFirstPage);
+    if (selected == 1 || selected == 2) library_.Show(shell_.Window(), selected == 2,
+        [this](std::wstring url) { Navigate(url); }, [this] { CheckFavorite(); });
     if (selected == 3 && !restored_previous_) {
       previous_session_request_ = data_.Send(BrowserData::Op::PreviousSession);
       if (!previous_session_request_) StorageError();
@@ -216,6 +218,7 @@ class CefHost final : public BrowserCommands,
   void StorageReply() override {
     while (const auto reply = data_.Poll()) {
       const auto serial = static_cast<std::uint32_t>(reply->GetInt("serial"));
+      if (library_.Reply(serial, reply)) continue;
       if (reply->HasKey("download_key")) { downloads_.Reply(reply); continue; }
       if (!reply->GetBool("ok")) {
         StorageError();
@@ -742,7 +745,7 @@ class CefHost final : public BrowserCommands,
     }
     if (const auto* tab = tabs_.Find(id)) {
       shell_.SetSelectedTab(tabs_.IndexOf(id));
-      shell_.SetAddress(tab->address);
+      shell_.SetAddress(tab->address, true);
       shell_.SetStatus(tab->title);
       shell_.SetHistory(tab->can_go_back, tab->can_go_forward);
       shell_.SetTransport(VisibleTransport(ActiveBrowser()));
@@ -758,6 +761,7 @@ class CefHost final : public BrowserCommands,
   NativeShell shell_;
   SiteIcons site_icons_{shell_};
   BrowserData data_;
+  LibraryPanel library_{data_};
   DownloadManager downloads_{shell_, data_};
   TabManager tabs_;
   std::map<int, BrowserEntry> browsers_;

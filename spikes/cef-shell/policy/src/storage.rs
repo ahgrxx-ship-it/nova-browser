@@ -127,15 +127,16 @@ impl Store {
         Ok(!removed)
     }
 
-    pub fn list(&self, history: bool, before: i64) -> rusqlite::Result<Vec<Row>> {
+    pub fn list(&self, history: bool, before: i64, query: &str) -> rusqlite::Result<Vec<Row>> {
         let table = if history { "visits" } else { "bookmarks" };
         let folder = if history { "'[]'" } else { "folder" };
         let sql = format!(
             "SELECT id,url,title,datetime(created_at,'unixepoch','localtime'),{folder}
-             FROM {table} WHERE id < ?1 ORDER BY id DESC LIMIT ?2"
+             FROM {table} WHERE id < ?1 AND (?3='' OR instr(lower(title),lower(?3))>0
+                 OR instr(lower(url),lower(?3))>0) ORDER BY id DESC LIMIT ?2"
         );
         let mut stmt = self.0.prepare_cached(&sql)?;
-        let rows = stmt.query_map(params![before, PAGE_SIZE + 1], |row| {
+        let rows = stmt.query_map(params![before, PAGE_SIZE + 1, query], |row| {
             Ok(Row {
                 id: row.get::<_, i64>(0)?.to_string(),
                 url: row.get(1)?,
@@ -147,6 +148,40 @@ impl Store {
             })
         })?;
         rows.collect()
+    }
+
+    pub fn edit_bookmark(&self, id: i64, title: &str, folder: &str) -> rusqlite::Result<()> {
+        let title = safe_title(title.trim());
+        if title.is_empty() {
+            return Err(rusqlite::Error::InvalidQuery);
+        }
+        // An empty parameter preserves imported folder components exactly.
+        // A slash names the root when the user explicitly clears the folder.
+        let path = if folder.is_empty() {
+            None
+        } else {
+            let parts: Vec<&str> = folder
+                .split('/')
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .collect();
+            if parts.len() > 8
+                || parts
+                    .iter()
+                    .any(|s| s.chars().count() > 80 || safe_title(s) != *s)
+            {
+                return Err(rusqlite::Error::InvalidQuery);
+            }
+            Some(serde_json::to_string(&parts).map_err(|_| rusqlite::Error::InvalidQuery)?)
+        };
+        if self.0.execute(
+            "UPDATE bookmarks SET title=?2,folder=coalesce(?3,folder) WHERE id=?1",
+            params![id, title, path],
+        )? != 1
+        {
+            return Err(rusqlite::Error::QueryReturnedNoRows);
+        }
+        Ok(())
     }
 
     pub fn remove(&self, history: bool, id: i64) -> rusqlite::Result<()> {
@@ -210,12 +245,12 @@ mod tests {
             store.bookmark(EXAMPLE, "Other title").unwrap();
         }
         let mut store = Store::open(&fixture.0).unwrap();
-        let rows = store.list(false, i64::MAX).unwrap();
+        let rows = store.list(false, i64::MAX, "").unwrap();
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].title, "Example");
         assert!(store.bookmarked(EXAMPLE).unwrap());
         assert!(!store.toggle(EXAMPLE, "Example").unwrap());
-        assert!(store.list(false, i64::MAX).unwrap().is_empty());
+        assert!(store.list(false, i64::MAX, "").unwrap().is_empty());
     }
 
     #[test]
@@ -226,17 +261,17 @@ mod tests {
         for _ in 0..PAGE_SIZE {
             store.visit(EXAMPLE, "Example").unwrap();
         }
-        let newest = store.list(true, i64::MAX).unwrap();
+        let newest = store.list(true, i64::MAX, "").unwrap();
         assert_eq!(newest.len(), PAGE_SIZE + 1);
         assert!(!newest[0].date.is_empty());
         let rest = store
-            .list(true, newest[PAGE_SIZE - 1].id.parse().unwrap())
+            .list(true, newest[PAGE_SIZE - 1].id.parse().unwrap(), "")
             .unwrap();
         assert_eq!(rest.len(), 1);
         assert_eq!(rest[0].id, first.to_string());
         store.remove(true, first).unwrap();
-        assert!(store.list(true, first + 1).unwrap().is_empty());
-        assert_eq!(store.list(true, i64::MAX).unwrap().len(), PAGE_SIZE);
+        assert!(store.list(true, first + 1, "").unwrap().is_empty());
+        assert_eq!(store.list(true, i64::MAX, "").unwrap().len(), PAGE_SIZE);
     }
 
     #[test]
@@ -248,11 +283,11 @@ mod tests {
         drop(store);
 
         let store = Store::open(&fixture.0).unwrap();
-        assert_eq!(store.list(true, i64::MAX).unwrap().len(), 1);
+        assert_eq!(store.list(true, i64::MAX, "").unwrap().len(), 1);
         store.clear_history().unwrap();
-        assert!(store.list(true, i64::MAX).unwrap().is_empty());
+        assert!(store.list(true, i64::MAX, "").unwrap().is_empty());
         assert!(store.bookmarked(EXAMPLE).unwrap());
-        let bookmark = &store.list(false, i64::MAX).unwrap()[0];
+        let bookmark = &store.list(false, i64::MAX, "").unwrap()[0];
         store.remove(false, bookmark.id.parse().unwrap()).unwrap();
         assert!(!store.bookmarked(EXAMPLE).unwrap());
     }
@@ -286,7 +321,9 @@ mod tests {
         drop(old);
         let personal = Store::open(&fixture.0).unwrap();
         assert!(personal.bookmarked(EXAMPLE).unwrap());
-        assert!(personal.list(false, i64::MAX).unwrap()[0].folder.is_empty());
+        assert!(personal.list(false, i64::MAX, "").unwrap()[0]
+            .folder
+            .is_empty());
         let second = Store::open(&fixture.0.join("Profiles").join("synthetic")).unwrap();
         assert!(!second.bookmarked(EXAMPLE).unwrap());
         second.bookmark("https://example.org/", "Second").unwrap();

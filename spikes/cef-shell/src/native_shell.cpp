@@ -548,7 +548,8 @@ void NativeShell::FocusAddress() {
   SendMessageW(address_, EM_SETSEL, 0, -1);
 }
 
-void NativeShell::SetAddress(const std::wstring& address) {
+void NativeShell::SetAddress(const std::wstring& address, bool force) {
+  if (address_edited_ && !force) return;
   SetWindowTextW(address_, address.c_str());
   address_edited_ = false;
   const RECT field = AddressBounds();
@@ -569,6 +570,7 @@ void NativeShell::SetStatus(const std::wstring& status) {
 void NativeShell::SubmitAddress() {
   std::array<wchar_t, kMaxAddressLength + 1> buffer{};
   const auto length = GetWindowTextW(address_, buffer.data(), static_cast<int>(buffer.size()));
+  address_edited_ = false;
   browser_.Navigate(std::wstring(buffer.data(), length));
 }
 

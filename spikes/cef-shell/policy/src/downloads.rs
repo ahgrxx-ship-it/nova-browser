@@ -208,7 +208,7 @@ impl Stage {
             return Err(io::ErrorKind::InvalidData.into());
         }
         #[cfg(windows)]
-        let _locked = mark_for_windows(&stage)?;
+        let locked = mark_for_windows(&stage)?;
         let orig = Path::new(&self.name);
         let stem = orig.file_stem().unwrap_or_default().to_string_lossy();
         let ext = orig
@@ -222,7 +222,11 @@ impl Stage {
                 format!("{stem} ({i}){ext}")
             };
             let target = self.folder.join(name);
-            match publish_new(&stage, &target) {
+            #[cfg(windows)]
+            let publication = publish_new(&locked, &target);
+            #[cfg(not(windows))]
+            let publication = publish_new(&stage, &target);
+            match publication {
                 Ok(()) => return Ok((target, m.len())),
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
                 Err(e) => return Err(e),
@@ -243,15 +247,50 @@ fn mark_for_windows(path: &Path) -> io::Result<fs::File> {
     use std::io::Write;
     use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
     let f = fs::OpenOptions::new()
-        .read(true)
-        .share_mode(1 | 4)
+        .access_mode(0x00010000 | 0x80) // DELETE and FILE_READ_ATTRIBUTES for a handle-based rename.
+        .share_mode(1 | 2) // no rename/unlink while the ADS is being marked
         .custom_flags(0x00200000)
         .open(path)?;
-    if f.metadata()?.file_attributes() & 0x400 != 0 {
+    use std::os::windows::io::AsRawHandle;
+    #[repr(C)]
+    #[derive(Default)]
+    struct StandardInfo {
+        allocation: i64,
+        size: i64,
+        links: u32,
+        deleting: u8,
+        directory: u8,
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetFileInformationByHandleEx(
+            file: *mut std::ffi::c_void,
+            kind: i32,
+            data: *mut std::ffi::c_void,
+            size: u32,
+        ) -> i32;
+    }
+    let mut info = StandardInfo::default();
+    if unsafe {
+        GetFileInformationByHandleEx(
+            f.as_raw_handle(),
+            1,
+            (&mut info as *mut StandardInfo).cast(),
+            std::mem::size_of::<StandardInfo>() as u32,
+        )
+    } == 0
+    {
+        return Err(io::Error::last_os_error());
+    }
+    if info.links != 1
+        || info.deleting != 0
+        || info.directory != 0
+        || f.metadata()?.file_attributes() & 0x400 != 0
+    {
         return Err(io::ErrorKind::InvalidData.into());
     }
     // Chromium may already have attached source metadata. Leave a valid Internet
-    // or Restricted zone intact. Otherwise write a conservative Restricted zone.
+    // or Restricted zone intact. Otherwise write the Internet zone.
     let mut tag = path.as_os_str().to_owned();
     tag.push(":Zone.Identifier");
     let marked = fs::read_to_string(&tag).is_ok_and(|t| {
@@ -270,19 +309,49 @@ fn mark_for_windows(path: &Path) -> io::Result<fs::File> {
     Ok(f)
 }
 #[cfg(windows)]
-fn publish_new(source: &Path, dest: &Path) -> io::Result<()> {
-    use std::os::windows::ffi::OsStrExt;
+fn publish_new(source: &fs::File, dest: &Path) -> io::Result<()> {
+    use std::os::windows::{ffi::OsStrExt, io::AsRawHandle};
+    use std::{
+        ffi::c_void,
+        mem::{offset_of, size_of},
+    };
+    #[repr(C)]
+    struct RenameInfo {
+        replace: u32,
+        root: *mut c_void,
+        length: u32,
+        name: [u16; 1],
+    }
     #[link(name = "kernel32")]
     extern "system" {
-        fn MoveFileW(from: *const u16, to: *const u16) -> i32;
+        fn SetFileInformationByHandle(
+            file: *mut c_void,
+            kind: i32,
+            data: *const c_void,
+            size: u32,
+        ) -> i32;
     }
-    let wide = |p: &Path| {
-        p.as_os_str()
-            .encode_wide()
-            .chain(Some(0))
-            .collect::<Vec<_>>()
-    };
-    if unsafe { MoveFileW(wide(source).as_ptr(), wide(dest).as_ptr()) } == 0 {
+    let name: Vec<_> = dest.as_os_str().encode_wide().collect();
+    let bytes = offset_of!(RenameInfo, name) + name.len() * 2;
+    let mut aligned = vec![
+        0usize;
+        bytes
+            .max(size_of::<RenameInfo>())
+            .div_ceil(size_of::<usize>())
+    ];
+    let data = aligned.as_mut_ptr().cast::<RenameInfo>();
+    // Header is zeroed, including ReplaceIfExists; destination is absolute.
+    unsafe {
+        (*data).length = (name.len() * 2) as u32;
+        std::ptr::copy_nonoverlapping(
+            name.as_ptr(),
+            std::ptr::addr_of_mut!((*data).name).cast(),
+            name.len(),
+        );
+    }
+    if unsafe { SetFileInformationByHandle(source.as_raw_handle(), 3, data.cast(), bytes as u32) }
+        == 0
+    {
         return Err(io::Error::last_os_error());
     }
     Ok(())

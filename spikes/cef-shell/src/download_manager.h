@@ -4,6 +4,7 @@
 #include "slate_dialog.h"
 #include "include/cef_download_handler.h"
 #include <map>
+#include <vector>
 
 class DownloadManager {
  public:

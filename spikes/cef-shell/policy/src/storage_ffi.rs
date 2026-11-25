@@ -30,6 +30,7 @@ enum Operation {
     ApplyImport,
     CancelImport,
     Download,
+    EditBookmark,
 }
 
 impl Operation {
@@ -51,6 +52,7 @@ impl Operation {
             14 => Self::ApplyImport,
             15 => Self::CancelImport,
             16 => Self::Download,
+            17 => Self::EditBookmark,
             _ => return None,
         })
     }
@@ -102,10 +104,17 @@ impl Worker {
                             }),
                             Visit => store.visit(&request.url, &request.title).map(|_| ()),
                             Bookmarks | History => store
-                                .list(matches!(request.operation, History), request.key)
+                                .list(
+                                    matches!(request.operation, History),
+                                    request.key,
+                                    &request.title,
+                                )
                                 .map(|rows| reply["rows"] = serde_json::json!(rows)),
                             RemoveBookmark | RemoveVisit => {
                                 store.remove(matches!(request.operation, RemoveVisit), request.key)
+                            }
+                            EditBookmark => {
+                                store.edit_bookmark(request.key, &request.title, &request.url)
                             }
                             ClearHistory => store.clear_history(),
                             SaveSession => {

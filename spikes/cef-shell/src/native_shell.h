@@ -45,7 +45,7 @@ class NativeShell {
   void SetTabIcon(int id, HICON icon);
   void SetTabTitle(int index, const std::wstring& title);
   void SetSelectedTab(int index);
-  void SetAddress(const std::wstring& address);
+  void SetAddress(const std::wstring& address, bool force = false);
   void FocusAddress();
   void SetHistory(bool can_go_back, bool can_go_forward);
   void SetLoading(bool loading);
