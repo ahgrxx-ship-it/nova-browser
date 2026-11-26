@@ -3,7 +3,8 @@ param(
     [string] $Package,
     [Parameter(Mandatory)]
     [string] $FixtureRoot,
-    [switch] $Persistent
+    [switch] $Persistent,
+    [ValidateRange(1,2)][int] $Cycles = 2
 )
 
 $ErrorActionPreference = 'Stop'
@@ -116,7 +117,7 @@ try {
         do { Start-Sleep -Milliseconds 100; $port=Get-Content -LiteralPath $portFile -ErrorAction SilentlyContinue } until ($port -or [datetime]::UtcNow -gt $until)
         if (!$port) { throw 'Loopback fixture did not start.' }
     }
-    foreach ($attempt in 1..2) {
+    foreach ($attempt in 1..$Cycles) {
         $process = Start-Process -FilePath $exe -WorkingDirectory $Package -PassThru
         try {
             Wait-WindowTitle $process 'NORT Home'
