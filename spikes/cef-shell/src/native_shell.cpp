@@ -15,8 +15,8 @@ namespace {
 constexpr wchar_t kWindowClass[] = L"NortCefPrototype";
 constexpr wchar_t kWindowTitle[] = L"NORT Browser";
 using namespace nort::slate;
-constexpr int kTabRowHeight = 44;
-constexpr int kToolbarHeight = kTabRowHeight + 48;
+constexpr int kTabRowHeight = 40;
+constexpr int kToolbarHeight = kTabRowHeight + 44;
 constexpr WORD kBootstrapIcon = 32512;
 
 void PaintRect(HDC dc, const RECT& bounds, COLORREF color) {
