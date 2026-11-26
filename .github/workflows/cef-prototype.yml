@@ -79,7 +79,7 @@ jobs:
       - name: Check progressive restore without eager renderers
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: pwsh
-        run: python ./spikes/cef-shell/tests/benchmark_tree.py --exe "${{ runner.temp }}/nort-cef/build/package/NORT.exe" --kind nort --root "${{ runner.temp }}/nort-lazy-restore" --tabs 20 --repeats 1 --verify-lazy
+        run: python ./spikes/cef-shell/tests/benchmark_tree.py --exe "${{ runner.temp }}/nort-cef/build/package/NORT.exe" --kind nort --root "${{ runner.temp }}/nort-lazy-restore" --tabs 20 --repeats 1 --mode memory --verify-lazy
       - name: Check onboarding and persisted preferences
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: pwsh

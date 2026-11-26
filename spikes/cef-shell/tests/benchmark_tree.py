@@ -139,6 +139,9 @@ def run(args):
         for repeat in range(args.repeats):
             if args.kind=="nort":
                 with sqlite3.connect(profile/"browser.sqlite3") as db:
+                    if db.execute("PRAGMA user_version").fetchone()[0] >= 5:
+                        options=json.dumps({"mode":{"balanced":0,"memory":1,"fluent":2}[args.mode],"excluded":[]})
+                        db.execute("INSERT INTO feather_options VALUES(1,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload",(options,))
                     payload=json.dumps({"urls":urls,"active":args.tabs//2,"titles":[f"Feather fixture {i}" for i in range(args.tabs)]})
                     db.execute("INSERT INTO session_snapshots VALUES('current',?) ON CONFLICT(slot) DO UPDATE SET payload=excluded.payload",(payload,))
                 argv=[str(exe)]
@@ -162,11 +165,11 @@ def run(args):
             # Match creation timestamps so exited/reused PIDs cannot distort CPU.
             previous={(p['pid'],p['created']):p['cpu_seconds'] for p in a['processes']}
             delta=sum(max(0,p['cpu_seconds']-previous[(p['pid'],p['created'])]) for p in b['processes'] if (p['pid'],p['created']) in previous)
-            b.update(repeat=repeat,window_ms=first_window,ui_ready_ms=ui_ready,first_fixture_ms=usable,
+            b.update(feather_mode=args.mode if args.kind=="nort" else None,repeat=repeat,window_ms=first_window,ui_ready_ms=ui_ready,first_fixture_ms=usable,
                      cpu_one_core_percent=100*delta/(b['time']-a['time']),loaded_pages=len(Page.hits))
             if args.verify_lazy:
                 if args.kind != "nort" or args.tabs < 5:raise RuntimeError("Lazy check requires NORT 5/10/20")
-                if len(Page.hits)!=1:raise RuntimeError("Restoration eagerly loaded background pages")
+                if len(Page.hits)!=1:raise RuntimeError(f"Expected one loaded page, observed {len(Page.hits)} in {args.mode} mode")
                 hwnd=windows(proc.pid)[0];strip=u.GetDlgItem(hwnd,105);count=c.c_size_t()
                 if not u.SendMessageTimeoutW(strip,0x1304,0,0,2,1000,c.byref(count)) or count.value!=args.tabs:
                     raise RuntimeError("Pending tab metadata missing from strip")
@@ -199,5 +202,6 @@ if __name__=="__main__":
     p.add_argument("--exe",type=Path,required=True);p.add_argument("--kind",choices=("nort","chrome"),required=True)
     p.add_argument("--root",type=Path,required=True);p.add_argument("--tabs",type=int,choices=(1,5,10,20),default=5)
     p.add_argument("--repeats",type=int,choices=range(1,6),default=3)
+    p.add_argument("--mode",choices=("balanced","memory","fluent"),default="balanced")
     p.add_argument("--verify-lazy",action="store_true",help="Assert deferred rendering, materialization and persistence")
     run(p.parse_args())
