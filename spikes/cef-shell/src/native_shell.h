@@ -29,6 +29,7 @@ class BrowserCommands {
   virtual void OpenDownloads() = 0;
   virtual void OpenSettings() = 0;
   virtual void StorageReply() = 0;
+  virtual void RestoreIdle() = 0;
 };
 
 class NativeShell {
@@ -58,6 +59,7 @@ class NativeShell {
   void PostTabClose(int browser_id);
   void PostWindowCloseContinuation();
   void PostAddressFocus();
+  void PostRestoreWarm();
   bool PostShortcut(int key, bool control, bool shift, bool alt, bool repeat);
   void Destroy();
 

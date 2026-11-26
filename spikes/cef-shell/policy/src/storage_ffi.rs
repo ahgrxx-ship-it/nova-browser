@@ -31,6 +31,8 @@ enum Operation {
     CancelImport,
     Download,
     EditBookmark,
+    Feather,
+    ExportBookmarks,
 }
 
 impl Operation {
@@ -53,6 +55,8 @@ impl Operation {
             15 => Self::CancelImport,
             16 => Self::Download,
             17 => Self::EditBookmark,
+            18 => Self::Feather,
+            19 => Self::ExportBookmarks,
             _ => return None,
         })
     }
@@ -93,6 +97,17 @@ impl Worker {
                     if let Ok(store) = &mut database {
                         use Operation::*;
                         let outcome = match request.operation {
+                            ExportBookmarks => crate::migration::export(
+                                &mut store.0,
+                                &directory,
+                                std::path::Path::new(&request.url),
+                            )
+                            .map(|(added, skipped)| {
+                                reply["exported"] = added.into();
+                                reply["skipped"] = skipped.into();
+                            }),
+                            Feather => crate::feather::request(&store.0, &request.url)
+                                .map(|options| reply["feather"] = options),
                             Download => transfers
                                 .request(&store.0, &directory, request.key, &request.url)
                                 .map(|d| reply["download"] = d),

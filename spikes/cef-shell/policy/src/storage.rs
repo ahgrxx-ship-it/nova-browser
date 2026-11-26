@@ -16,17 +16,7 @@ pub struct Row {
 }
 
 pub fn web_address(input: &str) -> bool {
-    let Some((scheme, rest)) = input.split_once("://") else {
-        return false;
-    };
-    let authority = rest.split('/').next().unwrap_or_default();
-    (scheme == "https" || scheme == "http")
-        && !authority.is_empty()
-        && !authority.contains('@')
-        && !authority.eq_ignore_ascii_case("nort.invalid")
-        && !authority.to_ascii_lowercase().starts_with("nort.invalid:")
-        && !input.contains(['?', '#', '\\'])
-        && !input.chars().any(|c| c.is_control() || c.is_whitespace())
+    crate::urls::persistable(input)
 }
 
 pub fn safe_title(title: &str) -> String {
@@ -70,7 +60,7 @@ impl Store {
                  ) STRICT;
                  PRAGMA user_version=1;",
             )?,
-            1..=4 => (),
+            1..=5 => (),
             _ => return Err(rusqlite::Error::InvalidQuery),
         }
         if version < 2 {
@@ -81,6 +71,9 @@ impl Store {
         }
         if version < 4 {
             crate::downloads::migrate(&tx)?;
+        }
+        if version < 5 {
+            crate::feather::migrate(&tx)?;
         }
         tx.commit()?;
         Ok(Self(db))
@@ -351,14 +344,15 @@ mod tests {
         assert!(!personal.bookmarked("https://example.org/").unwrap());
     }
     #[test]
-    fn rejects_internal_credentials_queries_and_fragments() {
+    fn rejects_internal_and_credential_links_without_losing_routes() {
         assert!(web_address(EXAMPLE));
+        assert!(web_address("https://example.com/?q=rust#local"));
         for url in [
             "https://nort.invalid/",
             "https://nort.invalid:443/",
             "https://user:pass@example.com/",
-            "https://example.com/?q=secret",
-            "https://example.com/#local",
+            "https://example.com/?access_token=secret",
+            "https://example.com/#id_token=secret",
             "file:///private",
         ] {
             assert!(!web_address(url), "{url}");

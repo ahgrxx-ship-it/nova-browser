@@ -21,6 +21,7 @@ std::atomic_bool spanish{false};
 bool import_on_start = false;
 bool restart_requested = false;
 bool download_settings_requested = false;
+bool feather_settings_requested = false;
 std::optional<bool> welcome_restore;
 
 struct Copy {
@@ -44,7 +45,7 @@ constexpr Copy categories[] = {
     {L"Downloads",L"Descargas"},{L"Performance",L"Rendimiento"},{L"Language",L"Idioma"},
     {L"About NORT",L"Acerca de NORT"}};
 // Keep stable storage/UI identifiers while exposing only actionable sections.
-constexpr int setting_pages[] = {0,3,5,2,7,8};
+constexpr int setting_pages[] = {0,3,5,6,2,7,8};
 constexpr Copy setting_body[] = {
     {L"Choose what opens when you start this profile.",L"Elige qué se abre al iniciar este perfil."},
     {L"NORT Slate uses the compass, solid surfaces and native window controls. Windows high contrast takes priority.",L"NORT Slate utiliza la brújula, superficies sólidas y controles de ventana nativos. El contraste alto de Windows tiene prioridad."},
@@ -54,7 +55,7 @@ constexpr Copy setting_body[] = {
     {L"Manage transfers from the downloads button on the navigation bar.",L"Gestiona las transferencias desde el botón de descargas de la barra de navegación."},
     {L"Inactive tabs retain their page state. Closing a tab releases its browser view.",L"Las pestañas inactivas conservan su estado. Al cerrar una pestaña se libera su vista del navegador."},
     {L"Choose the language used by NORT. Reopen any existing panels to apply it.",L"Elige el idioma de NORT. Vuelve a abrir los paneles que ya estaban abiertos para aplicar el cambio."},
-    {L"NORT Browser 0.11.0\nCEF 156 · Chromium 156\n\nMore speed. Less waste.",L"NORT Browser 0.11.0\nCEF 156 · Chromium 156\n\nMore speed. Less waste."}};
+    {L"NORT Browser 0.12.0\nCEF 156 · Chromium 156\n\nMore speed. Less waste.",L"NORT Browser 0.12.0\nCEF 156 · Chromium 156\n\nMore speed. Less waste."}};
 
 bool IsId(const std::wstring& id) {
   if (id == kDefault) return true;
@@ -434,7 +435,8 @@ void SettingsPage(HWND dlg,Settings& s) {
   }
   Choices(dlg,161,nav,selected_page,32);
   Visible(dlg,162,s.page==0 || s.page==3 || s.page==7);
-  Visible(dlg,164,s.page==2 || s.page==5 || s.page==8);
+  Visible(dlg,164,s.page==2 || s.page==5 || s.page==6 || s.page==8);
+  if (s.page==6) Label(dlg,164,es ? L"Abrir Feather Control Center" : L"Open Feather Control Center");
   if (s.page==5) Label(dlg,164,es ? L"Elegir carpeta de descargas" : L"Choose download folder");
   if (s.page==8) Label(dlg,164,es ? L"Aplicaciones predeterminadas de Windows" : L"Windows default apps");
   if (s.page==0)
@@ -468,6 +470,11 @@ INT_PTR CALLBACK SettingsDialog(HWND dlg,UINT msg,WPARAM wp,LPARAM lp) {
     EndDialog(dlg,IDCANCEL);return TRUE;
   }
   if (cmd==164) {
+    if (s->page==6) {
+      feather_settings_requested=true;
+      SendMessageW(dlg,WM_COMMAND,IDOK,0);
+      return TRUE;
+    }
     if (s->page==5) {
       download_settings_requested=true;
       // Apply pending preferences before leaving for the native folder picker.
@@ -521,6 +528,7 @@ bool ChooseNextProfile(HWND owner) {
 }
 bool ShowNortSettings(HWND owner,bool& restore_tabs) {
   download_settings_requested=false;
+  feather_settings_requested=false;
   Settings s{{},restore_tabs,UseGoogleSearch(),NortSpanish()};
   if (DialogBoxParamW(GetModuleHandleW(L"NORT.dll"),MAKEINTRESOURCEW(160),owner,SettingsDialog,
                       reinterpret_cast<LPARAM>(&s))!=IDOK) return false;
@@ -615,4 +623,8 @@ bool ImportAtStartup() { return import_on_start; }
 bool NortSpanish() {return spanish.load();}
 const wchar_t* NortText(const wchar_t* english,const wchar_t* translation) {
   return NortSpanish() ? translation : english;
+}
+
+bool ConsumeFeatherSettingsRequest() {
+  const bool requested=feather_settings_requested;feather_settings_requested=false;return requested;
 }

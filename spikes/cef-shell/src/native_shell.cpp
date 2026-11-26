@@ -212,6 +212,7 @@ void NativeShell::Layout() {
   const int strip_width = std::min(strip_space, width * count + Px(6));
   TabCtrl_SetItemSize(tabs_, width, Px(32));
   MoveWindow(tabs_, Px(40), Px(4), strip_width, Px(38), TRUE);
+  if(const auto arrows=FindWindowExW(tabs_,nullptr,UPDOWN_CLASSW,nullptr))ShowWindow(arrows,SW_HIDE);
   MoveWindow(new_tab_, Px(44) + strip_width, Px(6), Px(32), Px(32), TRUE);
   ShowWindow(overflow_, overflow ? SW_SHOWNA : SW_HIDE);
   if (overflow) MoveWindow(overflow_, bounds.right - Px(40), Px(6), Px(32), Px(32), TRUE);
@@ -565,6 +566,7 @@ void NativeShell::SetTabIcon(int id, HICON icon) {
 
 void NativeShell::SetSelectedTab(int index) {
   TabCtrl_SetCurSel(tabs_, index);
+  if(const auto arrows=FindWindowExW(tabs_,nullptr,UPDOWN_CLASSW,nullptr))ShowWindow(arrows,SW_HIDE);
   InvalidateRect(tabs_, nullptr, FALSE);
 }
 
@@ -607,6 +609,8 @@ void NativeShell::PostTabClose(int browser_id) {
 void NativeShell::PostWindowCloseContinuation() {
   PostMessageW(window_, kContinueWindowCloseMessage, 0, 0);
 }
+
+void NativeShell::PostRestoreWarm() { PostMessageW(window_,WM_APP+6,0,0); }
 
 void NativeShell::PostAddressFocus() {
   PostMessageW(window_, kAddressFocusMessage, 0, 0);
@@ -825,6 +829,9 @@ LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
         return 0;
       }
       break;
+    case WM_APP+6:
+      browser_.RestoreIdle();
+      return 0;
     case kShortcutMessage:
       switch (wparam) {
         case kOpen: browser_.NewTab(); return 0;

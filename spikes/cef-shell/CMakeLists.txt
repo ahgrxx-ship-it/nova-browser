@@ -45,7 +45,7 @@ string(REPLACE "<html lang=\"en\">" "<html lang=\"es\">" NORT_ES_GOOGLE_TAB_HTML
 configure_file(resources/new_tab.h.in "${CMAKE_CURRENT_BINARY_DIR}/new_tab_html.h" @ONLY)
 add_library(nort-spike SHARED src/cef_host.cpp src/native_shell.cpp src/site_icons.cpp src/tab_manager.cpp
   src/temporary_profile.cpp src/browser_data.cpp src/profiles.cpp src/package_access.cpp src/bookmark_import.cpp
-  src/download_manager.cpp src/library_panel.cpp src/main_menu.cpp resources/main_menu.rc resources/library.rc resources/downloads.rc resources/profiles.rc)
+  src/download_manager.cpp src/feather_engine.cpp src/library_panel.cpp src/main_menu.cpp resources/main_menu.rc resources/library.rc resources/downloads.rc resources/profiles.rc resources/feather.rc)
 SET_LIBRARY_TARGET_PROPERTIES(nort-spike)
 target_compile_features(nort-spike PRIVATE cxx_std_20)
 set_target_properties(nort-spike PROPERTIES
@@ -55,7 +55,7 @@ target_include_directories(nort-spike PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 add_dependencies(nort-spike nort_policy libcef_dll_wrapper)
 target_link_libraries(nort-spike PRIVATE
   libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS} "${policy_lib}"
-  userenv ntdll dbghelp synchronization ole32 dwmapi shell32 uuid comdlg32 advapi32)
+  psapi userenv ntdll dbghelp synchronization ole32 dwmapi shell32 uuid comdlg32 advapi32)
 
 find_program(POWERSHELL_EXECUTABLE pwsh REQUIRED)
 set(nort_executable "${CEF_TARGET_OUT_DIR}/NORT.exe")

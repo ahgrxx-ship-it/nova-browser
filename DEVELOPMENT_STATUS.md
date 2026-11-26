@@ -2,6 +2,93 @@
 
 Actualizado el 26 de noviembre de 2026.
 
+## Misión 012 · Feather Ecosystem · en curso
+
+Rama `mission-012/feather-ecosystem` desde 0.11, con [PR privada #14](https://github.com/ahgrxx-ship-it/nova-browser/pull/14), sin fusiones.
+El bloque P0 copia la página de historial CEF para que sobreviva a la respuesta
+Rust, acepta las dos variantes de keydown y envía el comando nativo de navegación
+en la prueba de actualización antigua. Se añadió una regresión para rechazar una
+oferta y conservar el historial visible sin reabrir el panel.
+
+[Rust CI](https://github.com/ahgrxx-ship-it/nova-browser/actions/runs/45858316683)
+pasó. [Windows P0](https://github.com/ahgrxx-ship-it/nova-browser/actions/runs/45858316720)
+pasó compilación MSVC, 17 pruebas Rust, CTest, HTTPS/AppContainer, limpieza,
+reapertura, bienvenida y la regresión de descargas. La preparación antigua con
+comandos de UI seguía fallando; usar su apertura oficial de URL permitió pasar la
+[actualización 0.9, desinstalación y portable](https://github.com/ahgrxx-ship-it/nova-browser/actions/runs/45860768720)
+sin recompilar el mismo binario ffe8927.
+
+En Windows se probaron Ctrl+T desde CEF, Ctrl+Tab, Ctrl+Shift+Tab y Ctrl+W,
+con cierre normal, cero procesos y sin perfil temporal residual. P0 quedó guardado antes de iniciar la restauración progresiva.
+El bloque 8383468 pasó [Windows completo](https://github.com/ahgrxx-ship-it/nova-browser/actions/runs/45862841730):
+22 pruebas MSVC Rust, dos CTest, 20 pendientes/materialización/persistencia,
+HTTPS/AppContainer, descargas, bienvenida y actualización real 0.9.
+En el PC del propietario pasaron tres repeticiones de 5/10/20: una página
+inicial y seis procesos, sin perder metadatos ni recargar la cargada al regresar.
+La UI Feather guardó modo 1 y la exclusión docs.google.com en SQLite.
+Paquetes firmados no disponibles; la compilación utilizable de este bloque está
+en `NORT-Builds/0.12.0-preview-8383468`, con hashes comprobados.
+
+Hay mediciones iniciales de 0.11 y Chrome con perfiles aislados de 1/5/10/20
+pestañas: método, cifras y límites en [BENCHMARKS-012.md](BENCHMARKS-012.md).
+La carga parcial de fondo en Chrome impide tratarlos como cargas idénticas.
+
+[FEATHER-ENGINE.md](FEATHER-ENGINE.md) fija el contrato conservador: restauración
+pendiente sin renderizadores y ninguna suspensión de trabajo desconocido.
+[GOOGLE-ECOSYSTEM.md](GOOGLE-ECOSYSTEM.md) registra restricciones oficiales de CEF,
+la validación manual todavía pendiente y un diseño futuro de Sync no implementado.
+
+### Bloque de compatibilidad y biblioteca
+
+El código 15cb039 añade lista de procesos propios en Feather (PID, compromiso,
+working set y CPU), elimina las flechas blancas duplicadas en el desbordamiento,
+conserva query/fragmentos funcionales y ofrece exportación HTML de favoritos a
+un archivo nuevo. El filtro Rust omite enlaces con claves de autenticación
+reconocidas; no es un detector universal de secretos. La exportación usa consultas
+de 64 filas y el trabajador existente, sin sobrescribir archivos ni tocar perfiles.
+Rust CI pasó 21 pruebas del núcleo y 24 del puente, incluidas las tres nuevas.
+La [validación Windows completa](https://github.com/ahgrxx-ship-it/nova-browser/actions/runs/45897818168)
+pasó con el código 15cb039: 25 pruebas Rust MSVC, dos CTest, HTTPS, perfiles,
+20 pestañas pendientes, bienvenida, descargas/cancelación y actualización real
+0.9, desinstalación conservando datos y portable. [Rust CI](https://github.com/ahgrxx-ship-it/nova-browser/actions/runs/45897818154)
+también pasó. El ejecutable contiene SQLite compilado para MSVC; el fallo
+0xc0000005 del antiguo arnés GNU independiente no se declara resuelto.
+
+Se comprobó YouTube público a 1080p60 AV1 y 2160p60 VP9; en la muestra VP9 hubo
+actividad VideoDecode del proceso GPU propio. Las APIs no anuncian H.264/AAC.
+Drive redirige a su presentación pública y Maps renderiza sin autorizar ubicación.
+No se comprobó inicio de sesión ni persistencia real de cuentas Google; no se
+importan credenciales ni se eluden restricciones de CEF.
+
+Entrega privada de pruebas: `NORT-Builds/0.12.0`, código 15cb039,
+con instalador, portable, README y SHA256SUMS comprobados contra el artefacto
+15154823257. Ejecutable en `0.12.0/Portable/NORT.exe`, versión 0.12.0.0,
+sin firma Authenticode. Las versiones anteriores se conservaron.
+
+La revisión local del mismo binario confirmó cinco pestañas (cuatro pendientes),
+contadores por proceso, favorito e historial con URL completa, exportación desde
+la UI con resultado «1 exportados, 0 omitidos», cierre sin procesos propios y
+persistencia de selección/URL/favorito/preferencia Feather tras cerrar y reabrir
+(estrella marcada). Ctrl+T abrió una sexta pestaña Home; se deja esa ventana abierta
+con el perfil de prueba aislado. Capturas
+reales en `docs/evidence/mission-012/`: Home, Feather, exportación e instalador.
+El asistente local se canceló antes de instalar; `C:\NORT-Preview` no se creó.
+La actualización real 0.9 se validó en CI con perfiles aislados, sin tocar el
+perfil personal ni el acceso directo del propietario.
+
+Refinamiento visual pendiente: el anillo de foco de la primera fila de procesos
+es demasiado estrecho; aumentar su altura en un bloque posterior. La revisión
+local actual cubre cinco pestañas; el desbordamiento de veinte conserva la prueba
+funcional CI, pero su revisión visual manual final queda pendiente. No se atribuye
+ningún ahorro a las páginas ya cargadas ni se considera completa la Misión 012.
+
+Pendientes de la misión completa: suspensión de páginas cargadas (se protegen
+siempre ante actividad desconocida), validación de cuentas y llamadas con el
+propietario, migración autorizada de historial/preferencias, mejoras adicionales
+de bienvenida/perfiles/biblioteca/idiomas, comparación multimedia equivalente
+con Chrome, ensayos de 4/16 GB y presión controlada fuera del PC personal.
+NORT Sync sigue siendo solo diseño, sin servidor ni facturación.
+
 ## Misión 011 · Core Experience · 0.11.0
 
 La [PR privada #13](https://github.com/ahgrxx-ship-it/nova-browser/pull/13)

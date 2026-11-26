@@ -10,6 +10,26 @@ bool Check(bool success, const char* operation) {
 }  // namespace
 
 int main() {
+  for (int count : {5, 10, 20}) {
+    TabManager restored;
+    for (int i = 0; i < count; ++i) {
+      restored.Add(1000+i);
+      auto* tab = restored.Find(1000+i);
+      tab->pending = i != count/2;
+      tab->title = L"retained title";
+      tab->address = L"https://example.com/";
+    }
+    restored.Select(1000+count/2);
+    if (!Check(restored.PendingCount() == count-1, "deferred restore count")) return 1;
+    restored.Select(1000);
+    if (!Check(restored.BindPending(1000,7) && restored.ActiveId()==7 &&
+               restored.IdAt(0)==7 && restored.Find(7)->title==L"retained title" &&
+               restored.Find(7)->address==L"https://example.com/" &&
+               !restored.Find(7)->pending && !restored.BindPending(7,8) &&
+               !restored.BindPending(1001,7), "materialize once without reorder or collision")) return 1;
+    if (!Check(restored.Remove(1001) && restored.Tabs().size()==count-1 &&
+               restored.ActiveId()==7, "close pending without disturbing loaded tab")) return 1;
+  }
   TabManager tabs;
   if (!Check(tabs.ActiveId() == 0 && !tabs.Cycle(false) && !tabs.Remove(1),
              "empty manager")) return 1;

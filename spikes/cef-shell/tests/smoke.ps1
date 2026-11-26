@@ -119,9 +119,14 @@ try {
         if (!$port) { throw 'Loopback fixture did not start.' }
     }
     foreach ($attempt in 1..$Cycles) {
-        $process = Start-Process -FilePath $exe -WorkingDirectory $Package -PassThru
+        # The legacy release supports URL launch. Use it for the old-version seed
+        # instead of injecting a navigation while its initial Home is loading.
+        $launch = @{}
+        if ($LegacyStartup -and $Persistent) { $launch.ArgumentList = "http://127.0.0.1:$port/" }
+        $process = Start-Process -FilePath $exe -WorkingDirectory $Package -PassThru @launch
         try {
-            Wait-WindowTitle $process 'NORT Home'
+            if ($LegacyStartup -and $Persistent) { Wait-WindowTitle $process 'Fixture fresh' }
+            else { Wait-WindowTitle $process 'NORT Home' }
             $window = $process.MainWindowHandle
             if ([NortTabSmoke]::GetClassLongPtrW($window, -14) -eq [IntPtr]::Zero -or
                 [NortTabSmoke]::GetClassLongPtrW($window, -34) -eq [IntPtr]::Zero) {
@@ -148,15 +153,19 @@ try {
             if ($Persistent) {
                 $target="http://127.0.0.1:$port/"
                 if ($go -eq [IntPtr]::Zero -or $address -eq [IntPtr]::Zero) { throw 'Missing navigation controls for loopback fixture.' }
-                Wait-WindowTitle $process 'NORT Home'
+                if (!$LegacyStartup) { Wait-WindowTitle $process 'NORT Home' }
                 Wait-ButtonLabel ([NortTabSmoke]::GetDlgItem($window,102)) 'Reload'
+                if (!$LegacyStartup) {
                 $sent = [NortTabSmoke]::SendMessageTimeoutW($address,0x000C,[IntPtr]::Zero,$target,2,1000,[ref]$result)
                 if ($sent -eq [IntPtr]::Zero -or $result -eq [UIntPtr]::Zero) { throw "Loopback URL edit failed in cycle $attempt." }
                 $readback = [Text.StringBuilder]::new(256)
                 $sent = [NortTabSmoke]::SendMessageTimeoutW($address,0x000D,[IntPtr]256,$readback,2,1000,[ref]$result)
                 if ($sent -eq [IntPtr]::Zero -or $readback.ToString() -cne $target) { throw "Loopback URL did not remain in the address bar in cycle $attempt." }
-                if ([NortTabSmoke]::SendMessageTimeoutW($go,0x00F5,[IntPtr]::Zero,[IntPtr]::Zero,2,1000,[ref]$result) -eq [IntPtr]::Zero) {
+                # Send the native navigation command directly. BM_CLICK is unreliable on
+                # an inactive legacy owner-drawn button in a headless CI desktop.
+                if ([NortTabSmoke]::SendMessageTimeoutW($window,0x0111,[IntPtr]104,$go,2,1000,[ref]$result) -eq [IntPtr]::Zero) {
                     throw "Loopback navigation button did not respond in cycle $attempt."
+                }
                 }
                 $expected=if ($attempt -eq 1) { 'Fixture fresh' } else { 'Fixture retained' }
                 Wait-WindowTitle $process $expected

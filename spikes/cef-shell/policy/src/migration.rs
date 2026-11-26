@@ -55,7 +55,13 @@ fn importable_url(url: &str) -> bool {
     if url.len() > 8192 || !web_address(url) || url.contains(['<', '>', '"']) {
         return false;
     }
-    let authority = url.split_once("://").unwrap().1.split('/').next().unwrap();
+    let authority = url
+        .split_once("://")
+        .unwrap()
+        .1
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap();
     let (host, port) = if let Some(ip) = authority.strip_prefix('[') {
         let Some((ip, rest)) = ip.split_once(']') else {
             return false;
@@ -210,5 +216,164 @@ mod tests {
         assert!(apply(&mut store, &p, &[1]).is_err());
         assert_eq!(apply(&mut store, &p, &[0]).unwrap(), 1);
         assert_eq!(apply(&mut store, &p, &[0]).unwrap(), 0);
+    }
+}
+
+/// Export a consistent snapshot in bounded pages. A destination must be a new
+/// local HTML file; keep all ancestor directory handles pinned against renames.
+pub fn export(
+    db: &mut rusqlite::Connection,
+    profile: &Path,
+    path: &Path,
+) -> Result<(usize, usize)> {
+    use std::io::Write;
+    let parent = path.parent().ok_or(Error::InvalidQuery)?;
+    let name = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .ok_or(Error::InvalidQuery)?;
+    if !path
+        .extension()
+        .and_then(|s| s.to_str())
+        .is_some_and(|s| s.eq_ignore_ascii_case("html"))
+        || crate::downloads::unsafe_name(name)
+        || !crate::downloads::safe_dir(parent, profile)
+    {
+        return Err(Error::InvalidQuery);
+    }
+    let _guards = crate::downloads::pin_chain(parent).map_err(|_| Error::InvalidQuery)?;
+    if !crate::downloads::safe_dir(parent, profile) {
+        return Err(Error::InvalidQuery);
+    }
+    let tx = db.transaction()?;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.share_mode(1).custom_flags(0x00200000);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let file = options.open(path).map_err(|_| Error::InvalidQuery)?;
+    let mut writer = std::io::BufWriter::new(file);
+    let escape = |text: &str| {
+        text.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+            .replace('"', "&quot;")
+            .replace('\'', "&#39;")
+    };
+    let failure = |_| Error::InvalidQuery;
+    writeln!(writer,"<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=UTF-8\">\n<TITLE>NORT Favorites</TITLE>\n<H1>NORT Favorites</H1>\n<DL><p>").map_err(failure)?;
+    let (mut cursor, mut added, mut skipped) = (0i64, 0usize, 0usize);
+    loop {
+        let page = {
+            let mut statement=tx.prepare("SELECT id,substr(url,1,8193),substr(title,1,1024),substr(folder,1,16384) FROM bookmarks WHERE id>?1 ORDER BY id LIMIT 64")?;
+            let rows = statement.query_map([cursor], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                ))
+            })?;
+            rows.collect::<Result<Vec<_>>>()?
+        };
+        if page.is_empty() {
+            break;
+        }
+        for (id, url, title, folder) in page {
+            cursor = id;
+            let folders = serde_json::from_str::<Vec<String>>(&folder);
+            let Ok(folders) = folders else {
+                skipped += 1;
+                continue;
+            };
+            if !web_address(&url) || folders.len() > 31 {
+                skipped += 1;
+                continue;
+            }
+            for name in &folders {
+                writeln!(
+                    writer,
+                    "<DT><H3>{}</H3>\n<DL><p>",
+                    escape(&safe_title(name))
+                )
+                .map_err(failure)?;
+            }
+            writeln!(
+                writer,
+                "<DT><A HREF=\"{}\">{}</A>",
+                escape(&url),
+                escape(&safe_title(&title))
+            )
+            .map_err(failure)?;
+            for _ in &folders {
+                writeln!(writer, "</DL><p>").map_err(failure)?;
+            }
+            added += 1;
+        }
+    }
+    writeln!(writer, "</DL><p>").map_err(failure)?;
+    writer.flush().map_err(failure)?;
+    writer.get_ref().sync_all().map_err(failure)?;
+    tx.commit()?;
+    Ok((added, skipped))
+}
+#[cfg(test)]
+mod export_tests {
+    use super::*;
+    #[test]
+    fn html_round_trip_retains_folders_query_and_fragment_without_overwrite() {
+        let root = std::env::current_dir()
+            .unwrap()
+            .join("target")
+            .join(format!(
+                "nort-export-{}-{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos()
+            ));
+        let profile = root.join("profile");
+        let exports = root.join("exports");
+        std::fs::create_dir_all(&exports).unwrap();
+        let mut store = Store::open(&profile).unwrap();
+        let url = "https://example.org/?q=Rust&view=2#section";
+        store
+            .0
+            .execute(
+                "INSERT INTO bookmarks(url,title,folder)VALUES(?1,?2,?3)",
+                params![
+                    url,
+                    "One <two> & \"quoted\"",
+                    r#"["Work & Reading","Child"]"#
+                ],
+            )
+            .unwrap();
+        let target = exports.join("favorites.html");
+        store
+            .0
+            .execute(
+                "INSERT INTO bookmarks(url,title,folder)VALUES(?1,'omit','[]')",
+                ["https://example.org/?access_token=NEVER_EXPORT"],
+            )
+            .unwrap();
+        assert_eq!(export(&mut store.0, &profile, &target).unwrap(), (1, 1));
+        let parsed = read(&target).unwrap();
+        assert_eq!(parsed.items[0].url, url);
+        assert_eq!(parsed.items[0].folder, ["Work & Reading", "Child"]);
+        let before = std::fs::read(&target).unwrap();
+        assert!(!String::from_utf8_lossy(&before).contains("NEVER_EXPORT"));
+        assert!(export(&mut store.0, &profile, &target).is_err());
+        assert_eq!(std::fs::read(&target).unwrap(), before);
+        assert!(export(&mut store.0, &profile, &profile.join("wrong.html")).is_err());
+        assert!(export(&mut store.0, &profile, &exports.join("wrong.exe")).is_err());
+        // Fixture remains local for inspection; no recursive delete of a computed path.
     }
 }

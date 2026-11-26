@@ -1,0 +1,220 @@
+#include "feather_engine.h"
+#include "profiles.h"
+#include "include/cef_parser.h"
+#include <tlhelp32.h>
+#include <psapi.h>
+#include <chrono>
+#include <map>
+#include <set>
+#include <sstream>
+#include <array>
+#include <iomanip>
+
+extern "C" std::uint32_t nort_feather_sample_seconds(std::uint32_t,std::uint64_t,std::uint64_t,bool);
+extern "C" bool nort_feather_can_warm(std::uint32_t,std::uint64_t,std::uint64_t);
+namespace {
+std::uint64_t Ticks(FILETIME t) { return (static_cast<std::uint64_t>(t.dwHighDateTime)<<32)|t.dwLowDateTime; }
+std::wstring MiB(std::uint64_t bytes) { return std::to_wstring(bytes/(1024*1024))+L" MiB"; }
+std::wstring Lower(std::wstring text) { for(auto& c:text)if(c>=L'A' && c<=L'Z')c+=L'a'-L'A';return text; }
+}
+FeatherEngine::~FeatherEngine() {
+  {std::lock_guard lock(mutex_);stopping_=true;++generation_;}
+  wake_.notify_one();
+  if(thread_.joinable())thread_.join();
+  if(panel_)DestroyWindow(panel_);
+}
+void FeatherEngine::Start(HWND owner) {
+  owner_=owner;
+  request_=data_.Send(BrowserData::Op::Feather,R"({"action":"read"})");
+  try {thread_=std::thread([this]{try {Observe();} catch(...) {std::lock_guard lock(mutex_);sample_.valid=false;}}); } catch(...) {error_=NortText(L"Observer unavailable",L"Observador no disponible");}
+}
+void FeatherEngine::Wake() { {std::lock_guard lock(mutex_);++generation_;}wake_.notify_one(); }
+bool FeatherEngine::Excluded(const std::wstring& host) const {
+  const auto key=Lower(host);
+  return std::find(excluded_.begin(),excluded_.end(),key)!=excluded_.end();
+}
+bool FeatherEngine::WarmNeighbor() const {
+  std::lock_guard lock(mutex_);
+  return sample_.valid && nort_feather_can_warm(mode_,sample_.total,sample_.available);
+}
+bool FeatherEngine::Reply(std::uint32_t serial,CefRefPtr<CefDictionaryValue> reply) {
+  if(serial!=request_)return false;
+  request_=0;
+  const auto options=reply->GetDictionary("feather");
+  if(!reply->GetBool("ok") || !options) {
+    error_=NortText(L"Could not save. Use up to 32 plain hostnames, without URLs.",L"No se pudo guardar. Usa hasta 32 dominios, sin URL completas.");
+  } else {
+    mode_=static_cast<unsigned>(options->GetInt("mode"));
+    excluded_.clear();
+    if(const auto hosts=options->GetList("excluded"))for(size_t i=0;i<hosts->GetSize();++i)excluded_.push_back(hosts->GetString(i).ToWString());
+    ready_=true;error_.clear();Wake();
+    if(panel_) {
+      SendDlgItemMessageW(panel_,273,LB_SETCURSEL,mode_,0);
+      std::wstring list;for(const auto& h:excluded_)list+=h+L"\r\n";
+      SetDlgItemTextW(panel_,275,list.c_str());
+    }
+  }
+  if(panel_)EnableWindow(GetDlgItem(panel_,IDOK),ready_);
+  Refresh();return true;
+}
+void FeatherEngine::Show(std::function<std::wstring()> stats) {
+  tab_stats_=std::move(stats);
+  if(!ready_ && !request_)request_=data_.Send(BrowserData::Op::Feather,R"({"action":"read"})");
+  if(!panel_)panel_=CreateDialogParamW(GetModuleHandleW(L"NORT.dll"),MAKEINTRESOURCEW(270),owner_,Dialog,reinterpret_cast<LPARAM>(this));
+  if(!panel_)return;
+  showing_=true;Wake();Refresh();
+  ShowWindow(panel_,SW_SHOWNORMAL);SetForegroundWindow(panel_);
+}
+void FeatherEngine::Observe() {
+  using Clock=std::chrono::steady_clock;
+  std::map<std::pair<DWORD,std::uint64_t>,std::uint64_t> previous;
+  auto last=Clock::now();
+  wchar_t image[32768]{};GetModuleFileNameW(nullptr,image,32768);
+  const std::wstring own=Lower(image);
+  for(;;) {
+    Sample next;
+    MEMORYSTATUSEX memory{sizeof(memory)};
+    const bool memory_ok=GlobalMemoryStatusEx(&memory)!=FALSE;
+    if(memory_ok){next.total=memory.ullTotalPhys;next.available=memory.ullAvailPhys;}
+    PERFORMANCE_INFORMATION system{sizeof(system)};
+    if(GetPerformanceInfo(&system,sizeof(system))){next.commit=system.CommitTotal*system.PageSize;next.commit_valid=true;}
+    const HANDLE snapshot=CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS,0);
+    std::map<DWORD,DWORD> parents;
+    if(snapshot!=INVALID_HANDLE_VALUE) {
+      PROCESSENTRY32W entry{sizeof(entry)};
+      if(Process32FirstW(snapshot,&entry))do {parents[entry.th32ProcessID]=entry.th32ParentProcessID;}while(Process32NextW(snapshot,&entry));
+      CloseHandle(snapshot);
+    }
+    std::set<DWORD> ids{GetCurrentProcessId()};
+    for(bool changed=true;changed;) {
+      changed=false;
+      for(const auto& [pid,parent]:parents)if(ids.count(parent) && !ids.count(pid)){ids.insert(pid);changed=true;}
+    }
+    std::map<std::pair<DWORD,std::uint64_t>,std::uint64_t> current;
+    std::uint64_t delta=0;
+    for(const DWORD pid:ids) {
+      const HANDLE process=OpenProcess(PROCESS_QUERY_INFORMATION|PROCESS_VM_READ,FALSE,pid);
+      if(!process){++next.missing;continue;}
+      std::array<wchar_t,32768> path{};DWORD length=static_cast<DWORD>(path.size());
+      PROCESS_MEMORY_COUNTERS_EX counters{};counters.cb=sizeof(counters);
+      FILETIME created{},exit{},kernel{},user{};
+      if(!QueryFullProcessImageNameW(process,0,path.data(),&length))++next.missing;
+      else if(Lower(std::wstring(path.data(),length))==own) {
+        if(GetProcessMemoryInfo(process,reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&counters),sizeof(counters)) &&
+           GetProcessTimes(process,&created,&exit,&kernel,&user)) {
+          ++next.processes;next.private_bytes+=counters.PrivateUsage;next.working_set+=counters.WorkingSetSize;
+          const auto key=std::make_pair(pid,Ticks(created));const auto cpu=Ticks(kernel)+Ticks(user);
+          current[key]=cpu;
+          next.details.push_back(ProcessSample{pid,counters.PrivateUsage,counters.WorkingSetSize,Ticks(created),cpu});
+          if(const auto old=previous.find(key);old!=previous.end() && cpu>=old->second)delta+=cpu-old->second;
+        } else ++next.missing;
+      }
+      CloseHandle(process);
+    }
+    const auto now=Clock::now();
+    const double seconds=std::chrono::duration<double>(now-last).count();
+    const DWORD cores=std::max<DWORD>(1,GetActiveProcessorCount(ALL_PROCESSOR_GROUPS));
+    next.cpu_valid=!previous.empty() && seconds>0;
+    for(auto& detail:next.details) {
+      const auto old=previous.find(std::make_pair(detail.pid,detail.created));
+      if(old!=previous.end() && detail.ticks>=old->second && seconds>0) {
+        detail.cpu_valid=true;
+        detail.cpu=100.0*static_cast<double>(detail.ticks-old->second)/10000000.0/seconds/cores;
+      }
+    }
+    next.cpu=next.cpu_valid ? 100.0*static_cast<double>(delta)/10000000.0/seconds/cores : 0;
+    next.valid=memory_ok && !parents.empty() && next.processes>0;
+    next.sampled_at=GetTickCount64();
+    next.interval=nort_feather_sample_seconds(mode_,next.total,next.available,showing_);
+    previous=std::move(current);last=now;
+    std::unique_lock lock(mutex_);sample_=next;
+    const auto generation=generation_;
+    if(wake_.wait_for(lock,std::chrono::seconds(next.interval),[&]{return stopping_ || generation_!=generation;}) && stopping_)break;
+  }
+}
+void FeatherEngine::Refresh() {
+  if(!panel_)return;
+  Sample s;{std::lock_guard lock(mutex_);s=sample_;}
+  std::wstring text;
+  if(!s.valid)text=NortText(L"Collecting process counters…",L"Recogiendo contadores de procesos…");
+  else {
+    text=NortText(L"NORT private commit: ",L"Compromiso privado NORT: ")+MiB(s.private_bytes)+L"\r\n"+
+      NortText(L"Working set sum: ",L"Suma de working sets: ")+MiB(s.working_set)+L"\r\n";
+    if(s.cpu_valid)text+=L"CPU: "+std::to_wstring(static_cast<int>(s.cpu+0.5))+L"% ";
+    else text+=L"CPU: — ";
+    text+=NortText(L"(whole machine capacity)   Processes: ",L"(capacidad total del equipo)   Procesos: ")+std::to_wstring(s.processes)+L"\r\n";
+    text+=NortText(L"System available: ",L"Disponible del sistema: ")+MiB(s.available)+L" / "+MiB(s.total)+L"\r\n";
+    text+=NortText(L"System commit: ",L"Compromiso del sistema: ")+(s.commit_valid ? MiB(s.commit) : L"—")+L"\r\n";
+    text+=std::wstring(NortText(L"Memory pressure: ",L"Presión de memoria: "))+(s.available<s.total/10 ? NortText(L"high",L"alta") : NortText(L"normal",L"normal"));
+    text+=L" · "+std::to_wstring(s.interval)+L" s";
+    text+=NortText(L" · age ",L" · hace ")+std::to_wstring((GetTickCount64()-s.sampled_at)/1000)+L" s";
+    if(s.missing)text+=NortText(L" · incomplete counters",L" · contadores incompletos");
+  }
+  if(tab_stats_)text+=L"\r\n"+tab_stats_();
+  if(text!=last_stats_){SetDlgItemTextW(panel_,272,text.c_str());last_stats_=text;}
+  SetDlgItemTextW(panel_,278,error_.c_str());
+  std::vector<std::wstring> lines;
+  for(const auto& process:s.details) {
+    std::wostringstream row;
+    row<<L"PID "<<process.pid<<L" · "<<MiB(process.private_bytes)<<L" · WS "<<MiB(process.working_set)<<L" · CPU ";
+    if(process.cpu_valid)row<<std::fixed<<std::setprecision(1)<<process.cpu<<L"%";
+    else row<<L"—";
+    lines.push_back(row.str());
+  }
+  if(lines!=last_process_lines_) {
+    const auto list=GetDlgItem(panel_,280);
+    const auto top=SendMessageW(list,LB_GETTOPINDEX,0,0);
+    SendMessageW(list,WM_SETREDRAW,FALSE,0);SendMessageW(list,LB_RESETCONTENT,0,0);
+    for(const auto& line:lines)SendMessageW(list,LB_ADDSTRING,0,reinterpret_cast<LPARAM>(line.c_str()));
+    if(top>=0)SendMessageW(list,LB_SETTOPINDEX,top,0);
+    SendMessageW(list,WM_SETREDRAW,TRUE,0);InvalidateRect(list,nullptr,FALSE);
+    last_process_lines_=std::move(lines);
+  }
+}
+void FeatherEngine::Save() {
+  auto options=CefDictionaryValue::Create();
+  const auto mode=SendDlgItemMessageW(panel_,273,LB_GETCURSEL,0,0);
+  options->SetInt("mode",static_cast<int>(mode));
+  wchar_t input[2049]{};GetDlgItemTextW(panel_,275,input,2049);
+  std::wistringstream stream(input);std::wstring host;auto hosts=CefListValue::Create();
+  while(stream>>host)hosts->SetString(hosts->GetSize(),Lower(host));
+  options->SetList("excluded",hosts);
+  auto request=CefDictionaryValue::Create();request->SetString("action","save");request->SetDictionary("options",options);
+  auto value=CefValue::Create();value->SetDictionary(request);
+  request_=data_.Send(BrowserData::Op::Feather,CefWriteJSON(value,JSON_WRITER_DEFAULT).ToString());
+  if(!request_)error_=NortText(L"Storage busy; try again",L"Almacenamiento ocupado; inténtalo de nuevo");
+  Refresh();
+}
+INT_PTR CALLBACK FeatherEngine::Dialog(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
+  auto* self=reinterpret_cast<FeatherEngine*>(GetWindowLongPtrW(w,DWLP_USER));
+  if(msg==WM_INITDIALOG) {
+    self=reinterpret_cast<FeatherEngine*>(lp);SetWindowLongPtrW(w,DWLP_USER,lp);self->panel_=w;self->theme_.Init(w,271);
+    SetWindowTextW(w,L"NORT · Feather Engine");
+    SetDlgItemTextW(w,279,NortText(L"Own process counters: PID / private / working set / CPU",L"Procesos propios: PID / privados / working set / CPU"));
+    SendDlgItemMessageW(w,280,LB_SETITEMHEIGHT,0,slate::Px(w,18));
+    SetDlgItemTextW(w,274,NortText(L"Observation / restore profile",L"Perfil de observación y restauración"));
+    SetDlgItemTextW(w,276,NortText(L"Exclusions: one plain hostname per line (max 32)",L"Exclusiones: un dominio por línea (máximo 32)"));
+    SetDlgItemTextW(w,277,NortText(L"Pending tabs have no renderer. Loaded pages are never discarded automatically. Exclusions load on restore. Working sets include shared pages; no reliable per-tab memory attribution.",L"Las pendientes no tienen renderizador. No se descartan páginas cargadas. Los excluidos se cargan al restaurar. Working sets incluyen páginas compartidas; no hay atribución fiable por pestaña."));
+    SetDlgItemTextW(w,IDOK,NortText(L"Save",L"Guardar"));SetDlgItemTextW(w,IDCANCEL,NortText(L"Close",L"Cerrar"));
+    for(const auto* label:{NortText(L"Balanced",L"Equilibrado"),NortText(L"Memory saving",L"Ahorro de memoria"),NortText(L"Maximum fluency",L"Máxima fluidez")})SendDlgItemMessageW(w,273,LB_ADDSTRING,0,reinterpret_cast<LPARAM>(label));
+    SendDlgItemMessageW(w,273,LB_SETITEMHEIGHT,0,slate::Px(w,28));SendDlgItemMessageW(w,273,LB_SETCURSEL,self->mode_,0);
+    SendDlgItemMessageW(w,275,EM_SETLIMITTEXT,2048,0);
+    std::wstring list;for(const auto& h:self->excluded_)list+=h+L"\r\n";SetDlgItemTextW(w,275,list.c_str());
+    EnableWindow(GetDlgItem(w,IDOK),self->ready_);SetTimer(w,1,5000,nullptr);return TRUE;
+  }
+  if(!self)return FALSE;
+  if(const auto color=self->theme_.Colors(msg,wp,lp,271))return color;
+  if(msg==WM_DRAWITEM) {
+    const auto& item=*reinterpret_cast<DRAWITEMSTRUCT*>(lp);
+    if(item.CtlType==ODT_BUTTON)self->theme_.Button(item);
+    else if(item.CtlType==ODT_LISTBOX && item.itemID!=static_cast<UINT>(-1))self->theme_.Row(item,slate::RowText(item.hwndItem,item.itemID));
+    return TRUE;
+  }
+  if(msg==WM_TIMER){self->Refresh();return TRUE;}
+  if(msg==WM_COMMAND && LOWORD(wp)==IDOK){self->Save();return TRUE;}
+  if(msg==WM_CLOSE || (msg==WM_COMMAND && LOWORD(wp)==IDCANCEL)) {
+    KillTimer(w,1);self->showing_=false;self->Wake();ShowWindow(w,SW_HIDE);return TRUE;
+  }
+  if(msg==WM_SHOWWINDOW && wp)SetTimer(w,1,5000,nullptr);
+  return FALSE;
+}

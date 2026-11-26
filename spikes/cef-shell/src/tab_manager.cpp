@@ -46,3 +46,20 @@ int TabManager::IndexOf(int id) const {
   }
   return -1;
 }
+
+// Replace only the identifier, preserving order and metadata. No duplicate view.
+bool TabManager::BindPending(int placeholder, int browser_id) {
+  auto* tab = Find(placeholder);
+  if (!tab || !tab->pending || browser_id <= 0 || Find(browser_id)) return false;
+  tab->id = browser_id;
+  tab->pending = false;
+  tab->restoring = true;
+  if (active_id_ == placeholder) active_id_ = browser_id;
+  return true;
+}
+
+std::size_t TabManager::PendingCount() const {
+  std::size_t count = 0;
+  for (const auto& tab : tabs_) if (tab.pending) ++count;
+  return count;
+}

@@ -6,6 +6,7 @@ bool SelectStartupProfile();
 bool ChooseNextProfile(HWND owner);
 bool ShowNortSettings(HWND owner, bool& restore_tabs);
 bool ConsumeDownloadSettingsRequest();
+bool ConsumeFeatherSettingsRequest();
 bool WelcomeRestorePreference(bool& restore_tabs);
 bool NortRestartRequested();
 void CancelNortRestart();

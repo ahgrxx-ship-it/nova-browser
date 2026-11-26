@@ -24,6 +24,7 @@ class LibraryPanel {
   std::optional<slate::Theme> theme_;
   bool history_ = false;
   bool more_ = false;
+  bool exporting_ = false;
   std::uint32_t request_ = 0, mutation_ = 0;
   std::wstring search_;
   struct Entry { std::int64_t id; std::wstring url, title, detail, day, folder; };
