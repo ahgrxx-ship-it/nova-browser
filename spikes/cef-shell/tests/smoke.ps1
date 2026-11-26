@@ -145,6 +145,7 @@ try {
                 $target="http://127.0.0.1:$port/"
                 if ($go -eq [IntPtr]::Zero -or $address -eq [IntPtr]::Zero) { throw 'Missing navigation controls for loopback fixture.' }
                 Wait-WindowTitle $process 'NORT Home'
+                Wait-ButtonLabel ([NortTabSmoke]::GetDlgItem($window,102)) 'Reload'
                 $sent = [NortTabSmoke]::SendMessageTimeoutW($address,0x000C,[IntPtr]::Zero,$target,2,1000,[ref]$result)
                 if ($sent -eq [IntPtr]::Zero -or $result -eq [UIntPtr]::Zero) { throw "Loopback URL edit failed in cycle $attempt." }
                 $readback = [Text.StringBuilder]::new(256)

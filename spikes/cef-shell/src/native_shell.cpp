@@ -307,6 +307,8 @@ void NativeShell::SetTabLoading(int id, bool loading) {
 void NativeShell::SetLoading(bool loading) {
   if (loading_ == loading) return;
   loading_ = loading;
+  SetWindowTextW(reload_,loading ? NortText(L"Reload (loading)",L"Recargar (cargando)") :
+                                 NortText(L"Reload",L"Recargar"));
   RECT bounds = ContentBounds();
   bounds.bottom = bounds.top;
   bounds.top = std::max<LONG>(0, bounds.top - Px(2));
