@@ -463,11 +463,15 @@ INT_PTR CALLBACK SettingsDialog(HWND dlg,UINT msg,WPARAM wp,LPARAM lp) {
   }
   if (msg!=WM_COMMAND) return FALSE;
   const int cmd=LOWORD(wp);
-  if (cmd==IDCANCEL) {EndDialog(dlg,IDCANCEL);return TRUE;}
+  if (cmd==IDCANCEL) {
+    download_settings_requested=false;
+    EndDialog(dlg,IDCANCEL);return TRUE;
+  }
   if (cmd==164) {
     if (s->page==5) {
       download_settings_requested=true;
-      EndDialog(dlg,IDCANCEL);
+      // Apply pending preferences before leaving for the native folder picker.
+      SendMessageW(dlg,WM_COMMAND,IDOK,0);
       return TRUE;
     }
     if (s->page==8) {
