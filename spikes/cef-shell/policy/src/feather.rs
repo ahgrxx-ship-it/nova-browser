@@ -132,7 +132,9 @@ pub fn request(db: &Connection, payload: &str) -> rusqlite::Result<serde_json::V
 }
 #[no_mangle]
 pub extern "C" fn nort_feather_can_warm(mode: u32, total: u64, available: u64) -> bool {
-    mode == 2 && total > 0 && available > total / 8 && available > 512 * 1024 * 1024
+    let headroom = total > 0 && available > total / 8 && available > 512 * 1024 * 1024;
+    headroom
+        && (mode == 2 || (mode == 0 && total >= 12 * 1024 * 1024 * 1024 && available > total / 2))
 }
 #[cfg(test)]
 mod option_tests {
@@ -156,5 +158,7 @@ mod option_tests {
         assert!(!nort_feather_can_warm(2, 4 << 30, 100 << 20));
         assert!(!nort_feather_can_warm(0, 8 << 30, 4 << 30));
         assert!(nort_feather_can_warm(2, 8 << 30, 4 << 30));
+        assert!(nort_feather_can_warm(0, 16 << 30, 12 << 30));
+        assert!(!nort_feather_can_warm(1, 16 << 30, 12 << 30));
     }
 }

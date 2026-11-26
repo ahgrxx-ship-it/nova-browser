@@ -64,7 +64,8 @@ Ver `BENCHMARKS-012.md`. GPU, vídeo y cuentas Google requieren evidencia adicio
 
 ## Efectos reales de los perfiles
 
-Equilibrado: solo seleccionada al restaurar y muestreo normal de 15 s.
+Equilibrado: seleccionada al restaurar, muestreo de 15 s y una precarga solo
+con al menos 12 GiB totales y más de la mitad libre.
 Ahorro: misma restauración conservadora y muestreo de 10 s en equipos de hasta
 8 GiB para observar presión. Fluidez: muestreo de 30 s y precarga de una pendiente
 tras terminar la seleccionada, solo con más de 512 MiB y un octavo de RAM libre.
