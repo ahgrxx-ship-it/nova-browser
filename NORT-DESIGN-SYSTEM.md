@@ -13,6 +13,20 @@ La brújula identifica el producto. El título de la pestaña, el origen visible
 
 ## Componentes
 
+En 0.11 la barra de pestañas ocupa 40 píxeles lógicos y la navegación 44.
+Los controles de navegación conservan objetivos de 32 píxeles y el marco
+de ventana nativo. El indicador de carga de cada pestaña cambia con los
+eventos de CEF, sin temporizador de animación.
+
+Los ajustes muestran General, Buscador, Descargas, Perfiles, Idioma y
+Acerca de NORT. El selector de carpeta pertenece a Windows y el acceso
+a aplicaciones predeterminadas abre su mecanismo oficial. Las páginas
+web externas no reciben una API de configuración.
+
+El panel de descargas se ancla bajo la barra y se limita al área de trabajo
+del monitor. Comparte colores, tipografía, estados y botones de Slate
+con los demás paneles.
+
 - Alinear en unidades lógicas de 4 y 8. Recalcular geometría y fuentes al cambiar de DPI. Usar Segoe UI Variable con Segoe UI de reserva. Respetar los colores del sistema en alto contraste.
 - Mantener un orden de foco predecible, un nombre accesible para cada icono y un indicador de foco independiente de hover. Combinar texto o forma con color para comunicar selección, carga y errores.
 - Conservar minimizar, maximizar, arrastrar y redimensionar mediante el marco de Windows. Favorecer botones Win32 con dibujo propio donde interese conservar semántica de teclado. El repintado responde a cambios de estado.

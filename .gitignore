@@ -48,3 +48,5 @@ backups/
 /dist/
 /build/
 /out/
+__pycache__/
+*.py[cod]
