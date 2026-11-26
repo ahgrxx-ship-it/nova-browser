@@ -11,8 +11,8 @@ function Run-Installer($File,$Arguments) {
 }
 if ($PreviousSetup) {
     $previousHash = (Get-FileHash -LiteralPath $PreviousSetup).Hash
-    if ($previousHash -ne '3614d8ebe1462e487a9933402c76cabab62dbae1f2f376e621345a014b03d901') {
-        throw 'Unexpected 0.9 installer checksum.'
+    if ($previousHash -notin @('3614d8ebe1462e487a9933402c76cabab62dbae1f2f376e621345a014b03d901','46a5b039c21da4cd14c96c2a7e57cb18b2d826ccf9c4fb6b7b850047a1dcc4e0')) {
+        throw 'Unexpected pinned previous installer checksum.'
     }
     Run-Installer $PreviousSetup $flags
 } else {

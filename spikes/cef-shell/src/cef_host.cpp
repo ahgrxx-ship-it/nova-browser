@@ -515,7 +515,7 @@ class CefHost final : public BrowserCommands,
 
   bool CanDownload(CefRefPtr<CefBrowser> browser, const CefString& url, const CefString& method) override {
     CefURLParts parts;
-    return !shutting_down_ && browser && browsers_.count(browser->GetIdentifier()) &&
+    return !shutting_down_ && browser && browser->GetIdentifier()!=optimizing_id_ && browsers_.count(browser->GetIdentifier()) &&
         (method == "GET" || method == "POST") && CefParseURL(url, parts) && IsWebUrl(parts) &&
         CefString(&parts.host) != "nort.invalid";
   }
@@ -523,7 +523,7 @@ class CefHost final : public BrowserCommands,
   bool OnBeforeDownload(CefRefPtr<CefBrowser> browser, CefRefPtr<CefDownloadItem> item,
                         const CefString& name, CefRefPtr<CefBeforeDownloadCallback> callback) override {
     // Returning true without continuing the callback rejects the transfer in Chrome style.
-    if (!shutting_down_ && browser && browsers_.count(browser->GetIdentifier()))
+    if (!shutting_down_ && browser && browser->GetIdentifier()!=optimizing_id_ && browsers_.count(browser->GetIdentifier()))
       downloads_.Offer(browser->GetIdentifier(), item, name, callback);
     return true;
   }
