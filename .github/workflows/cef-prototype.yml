@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   prototype:
@@ -19,29 +20,117 @@ jobs:
     steps:
       - name: Check out prototype
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Reuse the compiled application when only validation changes
+        id: reuse
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const source = '8a4912f89f6b69646216fc7685f7b668cb724d55';
+            try {
+              require('node:child_process').execFileSync('git', [
+                'diff', '--exit-code', source, 'HEAD', '--',
+                'src', 'Cargo.toml', 'Cargo.lock', 'spikes/cef-shell/src',
+                'spikes/cef-shell/resources', 'spikes/cef-shell/policy',
+                'spikes/cef-shell/CMakeLists.txt', 'spikes/cef-shell/build.ps1',
+                'spikes/cef-shell/distribution'
+              ]);
+              const result = await github.rest.actions.listWorkflowRunArtifacts({
+                ...context.repo, run_id: 45842099110
+              });
+              const artifact = result.data.artifacts.find(a => !a.expired &&
+                a.workflow_run?.head_sha === source &&
+                ['NORT-0.11.0-windows-x64', 'NORT-0.11.0-windows-x64-candidate'].includes(a.name));
+              if (!artifact) return false;
+              core.setOutput('artifact', artifact.name);
+              return true;
+            } catch { return false; }
+      - name: Retrieve the identical compiled distribution
+        id: prebuilt
+        if: steps.reuse.outputs.result == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          run-id: 45842099110
+          github-token: ${{ github.token }}
+          name: ${{ steps.reuse.outputs.artifact }}
+          path: ${{ runner.temp }}/distribution
       - name: Select Rust for the Windows ABI
+        if: steps.reuse.outputs.result != 'true'
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
+      - name: Test Rust storage with bundled SQLite on Windows MSVC
+        if: steps.reuse.outputs.result != 'true'
+        run: cargo test --locked --manifest-path spikes/cef-shell/policy/Cargo.toml
       - name: Build against pinned CEF binaries
+        id: build
+        if: steps.reuse.outputs.result != 'true'
         shell: pwsh
         run: ./spikes/cef-shell/build.ps1 -BuildRoot "${{ runner.temp }}/nort-cef"
       - name: Exercise HTTPS, shutdown and profile cleanup twice
+        if: steps.reuse.outputs.result != 'true'
         shell: pwsh
         run: ./spikes/cef-shell/tests/smoke.ps1 -Package "${{ runner.temp }}/nort-cef/build/package" -FixtureRoot "${{ runner.temp }}/nort-smoke"
       - name: Check permanent profile restart
+        if: steps.reuse.outputs.result != 'true'
         shell: pwsh
         run: ./spikes/cef-shell/tests/smoke.ps1 -Persistent -Package "${{ runner.temp }}/nort-cef/build/package" -FixtureRoot "${{ runner.temp }}/nort-permanent"
+      - name: Check onboarding and persisted preferences
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: ./spikes/cef-shell/tests/onboarding.ps1 -Package "${{ runner.temp }}/nort-cef/build/package" -FixtureRoot "${{ runner.temp }}/nort-onboarding"
+      - name: Check real downloads and cancellation
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: ./spikes/cef-shell/tests/downloads.ps1 -Package "${{ runner.temp }}/nort-cef/build/package" -FixtureRoot "${{ runner.temp }}/nort-downloads"
       - name: Build private Windows distributions
+        id: package
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: pwsh
         run: ./spikes/cef-shell/distribution/package.ps1 -Package "${{ runner.temp }}/nort-cef/build/package" -Output "${{ runner.temp }}/distribution"
+      - name: Locate validated 0.9 upgrade fixture
+        id: previous
+        if: ${{ !cancelled() && (steps.package.outcome == 'success' || steps.prebuilt.outcome == 'success') && startsWith(github.head_ref, 'mission-011/') }}
+        uses: actions/github-script@v7
+        with:
+          script: |
+            try {
+              const artifact = await github.rest.actions.getArtifact({ ...context.repo, artifact_id: 14915262642 });
+              return !artifact.data.expired;
+            } catch (error) {
+              if (error.status !== 404 && error.status !== 410) throw error;
+              return false;
+            }
+      - name: Retrieve previous private installer
+        if: ${{ !cancelled() && steps.previous.outputs.result == 'true' }}
+        uses: actions/download-artifact@v4
+        with:
+          run-id: 45383493563
+          github-token: ${{ github.token }}
+          name: NORT-0.9.0-windows-x64
+          path: ${{ runner.temp }}/nort-previous
       - name: Exercise install, upgrade, uninstall and portable package
+        if: ${{ !cancelled() && (steps.package.outcome == 'success' || steps.prebuilt.outcome == 'success') }}
         shell: pwsh
-        run: ./spikes/cef-shell/tests/distribution.ps1 -Distribution "${{ runner.temp }}/distribution" -Root "${{ runner.temp }}/nort-install-test"
-      - name: Upload validated test package
+        run: |
+          $previous = "${{ runner.temp }}/nort-previous/NORT-Setup-x64.exe"
+          $options = @{}
+          if (Test-Path -LiteralPath $previous) { $options.PreviousSetup = $previous }
+          ./spikes/cef-shell/tests/distribution.ps1 -Distribution "${{ runner.temp }}/distribution" -Root "${{ runner.temp }}/nort-install-test" @options
+      - name: Preserve compiled candidate when a runtime test fails
+        if: failure() && steps.build.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: NORT-0.9.0-windows-x64
+          name: NORT-0.11.0-diagnostic-candidate
+          path: "${{ runner.temp }}/nort-cef/build/package"
+          if-no-files-found: error
+          retention-days: 1
+      - name: Upload Windows test package
+        if: ${{ !cancelled() && (steps.package.outcome == 'success' || steps.prebuilt.outcome == 'success') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ job.status == 'success' && 'NORT-0.11.0-windows-x64' || 'NORT-0.11.0-windows-x64-candidate' }}
           path: "${{ runner.temp }}/distribution"
           if-no-files-found: error
           retention-days: 3

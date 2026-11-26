@@ -1,6 +1,83 @@
 # Estado de desarrollo de NORT Browser
 
-Actualizado el 24 de noviembre de 2026.
+Actualizado el 26 de noviembre de 2026.
+
+## Misión 011 · Core Experience · 0.11.0
+
+La [PR privada #13](https://github.com/ahgrxx-ship-it/nova-browser/pull/13)
+reutiliza los bloques útiles de la 010 y compara la entrega con la
+referencia validada 0.9.0. Se implementaron barra Slate compacta de 40+44
+píxeles lógicos, favicons HTTPS también desde CDN, carga por pestaña sin
+animación continua, menú compacto y ajustes con apartados utilizables.
+El selector de carpeta aplica las preferencias pendientes y el acceso a
+aplicaciones predeterminadas utiliza Windows.
+
+El gestor CEF conserva aprobación, tamaño, porcentaje, velocidad real,
+cancelación confirmada, historial paginado SQLite, carpeta persistente y
+mostrar en carpeta. Las operaciones de SQLite pasan por el trabajador Rust.
+La publicación de archivos conserva la marca de Internet y evita reemplazos.
+
+La [compilación 9b9a046](https://github.com/ahgrxx-ship-it/nova-browser/actions/runs/45835979128)
+pasó Windows MSVC, 17 pruebas del puente Rust, dos CTest, navegación HTTPS,
+AppContainer de red, reapertura, bienvenida, descargas e instalación. La
+actualización real desde el instalador 0.9.0 conservó favoritos, historial,
+preferencias, cookies y un segundo perfil aislado.
+
+En Windows 11 se abrieron Example Domain, Wikipedia, Google, Rust y GitHub
+en cinco navegadores CEF independientes. Se comprobaron favicons, selección,
+maximizar/restaurar, guardar un favorito, carpeta desde ajustes, descarga
+exacta de 2 MiB con marca de Internet, mostrar en Explorador y cancelación.
+Tras cerrar, quedaron cero procesos de esa distribución y SQLite conservó
+el favorito, cinco visitas y los dos registros de descarga.
+
+La revisión detectó un indicador HTTPS retenido durante una descarga HTTP.
+El commit 8a4912f lo oculta cuando el texto de dirección difiere de la página
+confirmada. El binario 8a4912f compiló y pasó las pruebas de componentes en
+[Windows](https://github.com/ahgrxx-ship-it/nova-browser/actions/runs/45842099110).
+La comprobación local de la descarga HTTP confirmó que ya no muestra HTTPS.
+Al reabrir esta distribución se conservaron cinco pestañas, el favorito,
+Google como buscador, la carpeta y el historial de descargas.
+
+Medición básica en el mismo equipo con dos arranques por versión. En 0.9
+se observaron 1552/577 ms y 168,1/164,1 MiB privados. En el candidato 0.11
+9b9a046 fueron 948/550 ms y 168,0/164,1 MiB, con seis procesos en ambos casos.
+Se registró el título Home y la memoria 800 ms después. La muestra no
+permite atribuir mejoras de rendimiento.
+
+La distribución está en `NORT-Builds/0.11.0`: instalador, ZIP portable,
+README y SHA256SUMS verificados. El ejecutable está en `Portable/NORT.exe`.
+Carece de firma Authenticode. Se conservaron las distribuciones anteriores.
+Las [capturas reales](docs/evidence/mission-011/README.md) documentan la entrega.
+
+La última [validación de instalación](https://github.com/ahgrxx-ship-it/nova-browser/actions/runs/45844854853)
+reutilizó exactamente el binario 8a4912f para evitar recompilar. Falló al
+navegar en el instalador antiguo 0.9 durante la preparación de datos,
+antes de actualizar: esperaba Fixture fresh y observó Home. La actualización
+pasó en 9b9a046, pero la validación del paquete final sigue pendiente.
+[Rust CI](https://github.com/ahgrxx-ship-it/nova-browser/actions/runs/45844855214) pasó.
+
+Al cancelar una oferta de descarga sin aceptarla, el panel perdió
+visualmente el historial hasta cerrarlo y abrirlo; los registros persistentes
+continuaron intactos. Quedan por corregir este refresco y la ubicación
+inicial de algunos diálogos en pantallas pequeñas. No se declara cerrada
+la misión ni toda la CI aprobada.
+
+La revisión de atajos con foco en contenido CEF queda
+pendiente, aunque Ctrl+T funcionó desde el campo de dirección. El fallo
+del montaje adicional SQLite GNU 0xc0000005 sigue sin causa confirmada.
+La ruta Release MSVC utiliza SQLite integrado y pasó las pruebas indicadas.
+
+## Misión 010 · implementación de experiencia
+
+La [PR privada #12](https://github.com/ahgrxx-ship-it/nova-browser/pull/12) incorpora barra Slate con favicons y desbordamiento, Home local con accesos editables, bienvenida de cuatro pasos, paneles oscuros de ajustes y perfiles, biblioteca paginada con búsqueda y edición de favoritos, y descargas CEF con historial SQLite. Los avisos de navegación, sesiones e importación comparten la selección de español e inglés.
+
+Las descargas conservan la marca de Internet, evitan reemplazar archivos y esperan confirmación de cancelación antes de cerrar. Se corrigieron la pérdida de finalizaciones al llenarse la cola y un terminador UTF-16 ausente en el renombrado Windows. La última corrección está en el commit 590e3e7.
+
+Ese commit pasó compilación Windows, pruebas Rust MSVC, limpieza temporal, bienvenida y descargas en CI. La prueba del perfil persistente sigue fallando de forma intermitente esperando la página local, con Home como resultado. La ejecución anterior 10833b8 pasó la actualización desde 0.9.0. La descarga local del candidato anterior reveló el error de nombre que motivó 590e3e7. La descarga desde el ejecutable corregido sigue pendiente de comprobación local.
+
+Por indicación del propietario se posponen las pruebas adicionales y las correcciones pendientes. La PR permanece en borrador. Quedan pendientes la revisión visual completa de la última compilación, DPI 125/150 %, restauración progresiva, exportación HTML y localización restante de mensajes técnicos. El error SQLite GNU 0xc0000005 sigue sin causa confirmada.
+
+Los ejecutables ya extraídos en NORT-Builds son candidatos de prueba. El directorio 0.10.0-eaa6bb7 contiene una versión anterior al arreglo del nombre de descarga.
 
 ## Misión 009 · ecosistema y distribución
 

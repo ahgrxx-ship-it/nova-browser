@@ -1,12 +1,19 @@
-#pragma once
+﻿#pragma once
 #include <windows.h>
 #include <filesystem>
 
-// Resolve the application root once, before CEF starts. The default profile
-// keeps the Mission 007 database at its original location across upgrades.
 bool SelectStartupProfile();
 bool ChooseNextProfile(HWND owner);
+bool ShowNortSettings(HWND owner, bool& restore_tabs);
+bool ConsumeDownloadSettingsRequest();
+bool WelcomeRestorePreference(bool& restore_tabs);
+bool NortRestartRequested();
+void CancelNortRestart();
+void RestartNortAfterShutdown();
+
 const std::filesystem::path& CurrentProfile();
 bool UseTemporaryEngine();
 bool UseGoogleSearch();
+bool NortSpanish();
+const wchar_t* NortText(const wchar_t* english, const wchar_t* spanish);
 bool ImportAtStartup();

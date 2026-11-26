@@ -1,4 +1,6 @@
-#include "bookmark_import.h"
+﻿#include "bookmark_import.h"
+#include "profiles.h"
+#include "slate_dialog.h"
 #include <commdlg.h>
 #include <vector>
 
@@ -7,15 +9,22 @@ struct Review {
   CefRefPtr<CefListValue> items;
   int skipped;
   std::string selection;
+  slate::Theme theme;
 };
 INT_PTR CALLBACK PreviewDialog(HWND dlg, UINT message, WPARAM wp, LPARAM lp) {
   auto* review = reinterpret_cast<Review*>(GetWindowLongPtrW(dlg,DWLP_USER));
   if (message == WM_INITDIALOG) {
     review = reinterpret_cast<Review*>(lp);
     SetWindowLongPtrW(dlg,DWLP_USER,lp);
+    review->theme.Init(dlg,131);
+    SetWindowTextW(dlg,NortText(L"NORT · Import",L"NORT · Importación"));
+    SetDlgItemTextW(dlg,131,NortText(L"Import favorites",L"Importar favoritos"));
+    SetDlgItemTextW(dlg,IDOK,NortText(L"Import selected",L"Importar selección"));
+    SetDlgItemTextW(dlg,IDCANCEL,NortText(L"Cancel",L"Cancelar"));
+    SendDlgItemMessageW(dlg,122,LB_SETITEMHEIGHT,0,slate::Px(dlg,34));
     const auto total = review->items->GetSize();
-    const auto summary = std::to_wstring(total) + L" compatible, " +
-      std::to_wstring(review->skipped) + L" skipped. Select favorites to import.";
+    const auto summary = std::to_wstring(total) + NortText(L" compatible, ",L" compatibles, ") +
+      std::to_wstring(review->skipped) + NortText(L" skipped. Select the favorites to keep.",L" omitidos. Selecciona los favoritos que quieras conservar.");
     SetDlgItemTextW(dlg,121,summary.c_str());
     for (size_t i=0;i<total;++i) {
       auto item = review->items->GetDictionary(i);
@@ -28,9 +37,26 @@ INT_PTR CALLBACK PreviewDialog(HWND dlg, UINT message, WPARAM wp, LPARAM lp) {
       }
     }
     SendDlgItemMessageW(dlg,122,LB_SETSEL,TRUE,-1);
+    EnableWindow(GetDlgItem(dlg,IDOK),total!=0);
     return TRUE;
   }
-  if (message != WM_COMMAND || !review) return FALSE;
+  if (!review) return FALSE;
+  if (const auto color=review->theme.Colors(message,wp,lp,131)) return color;
+  if (message==WM_DRAWITEM) {
+    const auto& d=*reinterpret_cast<DRAWITEMSTRUCT*>(lp);
+    if (d.CtlType==ODT_BUTTON) review->theme.Button(d);
+    else if (d.CtlID==122 && d.itemID!=static_cast<UINT>(-1)) {
+      auto label=slate::RowText(d.hwndItem,d.itemID);
+      const auto split=label.rfind(L"   ");
+      review->theme.Row(d,label.substr(0,split),split==std::wstring::npos ? L"" : label.substr(split+3));
+    }
+    return TRUE;
+  }
+  if (message != WM_COMMAND) return FALSE;
+  if (LOWORD(wp)==122 && HIWORD(wp)==LBN_SELCHANGE) {
+    EnableWindow(GetDlgItem(dlg,IDOK),SendDlgItemMessageW(dlg,122,LB_GETSELCOUNT,0,0)>0);
+    return TRUE;
+  }
   if (LOWORD(wp)==IDOK) {
     review->selection = "[";
     for (size_t i=0;i<review->items->GetSize();++i) {
@@ -49,18 +75,19 @@ void ChooseBookmarkFile(HWND owner, BrowserData& data) {
   wchar_t file[32768]{};
   OPENFILENAMEW picker{};
   picker.lStructSize=sizeof(picker); picker.hwndOwner=owner;
-  picker.lpstrFilter=L"Chrome bookmarks (*.html;*.htm)\0*.html;*.htm\0";
+  picker.lpstrFilter=NortText(L"Chrome bookmarks (*.html;*.htm)\0*.html;*.htm\0",
+                              L"Favoritos de Chrome (*.html;*.htm)\0*.html;*.htm\0");
   picker.lpstrFile=file; picker.nMaxFile=32768;
   picker.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR|OFN_DONTADDTORECENT;
   if (GetOpenFileNameW(&picker) && !data.Send(BrowserData::Op::PreviewImport,CefString(file).ToString()))
-    MessageBoxW(owner,L"Could not queue the import.",L"NORT",MB_OK|MB_ICONERROR);
+    MessageBoxW(owner,NortText(L"Could not queue the import.",L"No se pudo iniciar la importación."),L"NORT",MB_OK|MB_ICONERROR);
 }
 void ReviewBookmarkImport(HWND owner, BrowserData& data, int serial, CefRefPtr<CefDictionaryValue> preview) {
-  Review review{preview->GetList("items"),preview->GetInt("skipped"),{}};
+  Review review{preview->GetList("items"),preview->GetInt("skipped"),{},{}};
   if (!review.items) return;
   const auto result=DialogBoxParamW(GetModuleHandleW(L"NORT.dll"),MAKEINTRESOURCEW(120),
       owner,PreviewDialog,reinterpret_cast<LPARAM>(&review));
   const auto op=result==IDOK ? BrowserData::Op::ApplyImport : BrowserData::Op::CancelImport;
   if (!data.Send(op,review.selection,{},serial))
-    MessageBoxW(owner,L"Could not finish the import.",L"NORT",MB_OK|MB_ICONERROR);
+    MessageBoxW(owner,NortText(L"Could not finish the import.",L"No se pudo completar la importación."),L"NORT",MB_OK|MB_ICONERROR);
 }
