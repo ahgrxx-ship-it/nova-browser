@@ -80,6 +80,10 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: pwsh
         run: python ./spikes/cef-shell/tests/benchmark_tree.py --exe "${{ runner.temp }}/nort-cef/build/package/NORT.exe" --kind nort --root "${{ runner.temp }}/nort-lazy-restore" --tabs 20 --repeats 1 --mode memory --verify-lazy
+      - name: Check confirmed unload and URL-only recovery of owned blank fixtures
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: python ./spikes/cef-shell/tests/benchmark_tree.py --exe "${{ runner.temp }}/nort-cef/build/package/NORT.exe" --kind nort --root "${{ runner.temp }}/nort-manual-unload" --tabs 5 --repeats 1 --mode memory --load-all --verify-unload
       - name: Check onboarding and persisted preferences
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: pwsh
