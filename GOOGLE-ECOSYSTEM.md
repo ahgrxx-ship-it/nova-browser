@@ -24,17 +24,24 @@ aplicación en el navegador del sistema no transfiere una sesión web a NORT.
 |---|---|---|---|
 | Accounts | Pendiente en 0.12 | Manual; posible restricción CEF | Pendiente |
 | Gmail | Pendiente | Pendiente manual | Pendiente |
-| YouTube | Pendiente | Pendiente manual | Pendiente |
-| Drive | Pendiente | Pendiente manual | Pendiente |
+| YouTube | Reproducción pública 1080p60 AV1 y 2160p60 VP9 | Cuenta pendiente manual | Pendiente |
+| Drive | Redirige a presentación pública de Workspace; renderiza | Pendiente manual | Pendiente |
 | Docs | Pendiente | Edición/guardado pendientes | Pendiente |
 | Sheets | Pendiente | Edición/guardado pendientes | Pendiente |
 | Calendar | Pendiente | Pendiente manual | Pendiente |
-| Maps | Pendiente | Pendiente manual | Pendiente |
+| Maps | Mapa renderiza tras rechazar cookies opcionales | Pendiente manual | Pendiente |
 | Meet | Pendiente | Cámara/micrófono y llamada pendientes | Pendiente |
+
+Prueba pública con 0.12 (8383468), perfil vacío sin cuenta. No se autorizaron
+cámara, micrófono ni ubicación. No se publican coordenadas ni identificadores de
+consentimiento. Vídeo, códecs y límites: `BENCHMARKS-012.md`.
 
 La persistencia local usa los perfiles Chromium separados ya existentes, sujeta
 a expiración y decisiones de Google. La prueba sintética de cookies entre
 sesiones no se presenta como prueba de las cuentas de estos nueve servicios.
+La distribución tampoco anuncia H.264/AAC en las APIs multimedia: no se
+promete compatibilidad completa de videollamadas. VP9 y AV1 sí se anuncian;
+la reproducción pública y los detalles están en `BENCHMARKS-012.md`.
 El cliente actual bloquea popups; cualquier apertura compatible necesita conservar
 la política de navegación, el perfil y el control de gestos del usuario. No se
 rebaja esa protección para declarar compatibilidad sin evidencia.
@@ -43,6 +50,19 @@ rebaja esa protección para declarar compatibilidad sin evidencia.
 
 La entrada admitida es un HTML exportado explícitamente de favoritos: vista
 previa, selección y confirmación, con originales intactos. Consultar `migration.rs`.
+Se añadió exportación HTML de favoritos desde Biblioteca: archivo nuevo elegido
+por el usuario, sin reemplazar archivos, páginas de 64 filas y escritura en el
+trabajador Rust. Se rechazan rutas internas, enlaces/reparse points y destinos
+protegidos; un fallo puede dejar un archivo parcial nuevo, nunca borrar otro.
+La importación conserva su límite de 4 MiB y 2000 elementos, por lo que exportaciones
+mayores requieren selección externa antes de reimportarlas en esta versión.
+
+Las URLs conservan parámetros y fragmentos funcionales. Se omiten enlaces con
+credenciales reconocibles en claves de query/fragmento, en vez de truncarlos.
+Este filtro conservador no es detección general de secretos: los datos de
+navegación siguen siendo privados y locales. No hay retroactividad sobre URLs
+que ya se guardaron truncadas.
+
 No se leen almacenes protegidos de Chrome. Historial y preferencias requieren
 formato de exportación documentado y revisión previa. Contraseñas se mantienen
 fuera de alcance hasta disponer de almacenamiento protegido y auditoría; no se

@@ -1,18 +1,12 @@
 # Mediciones · Misión 012
 
-
-
 Windows 11 x64 build 26200, Ryzen 5 3500 (6 procesadores lógicos), 7,91 GiB RAM,
 
 GTX 1650, controlador 32.0.16.1692. NORT 0.11 binario 8a4912f / Chromium 156;
 
 Chrome 158.0.8127.37. Motores distintos: no atribuir diferencias solo a NORT.
 
-
-
 ## Método inicial
-
-
 
 `spikes/cef-shell/tests/benchmark_tree.py` crea perfiles nuevos aislados y páginas
 
@@ -28,8 +22,6 @@ La referencia NORT restaura la sesión; Chrome abre URLs mediante línea de coma
 
 Esto compara cargas de arranque diferentes y debe tenerse en cuenta.
 
-
-
 Se enumeran descendientes del proceso raíz y se consultan contadores de Windows.
 
 PrivateUsage es compromiso privado, no memoria física ni una categoría adicional
@@ -42,8 +34,6 @@ Las muestras de CPU son de un segundo tras dos segundos de asentamiento: no
 
 representan consumo prolongado de reposo ni reproducción multimedia.
 
-
-
 Ventana: primera ventana visible. UI NORT: controles de dirección y ajustes
 
 habilitados. UI Chrome: solo ventana visible, proxy distinto. Primera página:
@@ -52,11 +42,7 @@ título sintético observado, no una medida de primera pintura o latencia de tec
 
 No se oculta esta limitación como si fuese una navegación interactiva comprobada.
 
-
-
 ## Medianas iniciales
-
-
 
 | Carga | Pestañas | Título de primera página (ms) | Compromiso privado (MiB) | Suma WS (MiB) | Páginas cargadas |
 
@@ -70,19 +56,13 @@ No se oculta esta limitación como si fuese una navegación interactiva comproba
 
 | baseline-chrome-5 | 5 | 902 | 396.1 | 717.5 | 5 |
 
-
-
 | baseline-chrome-10 | 10 | 924 | 453.6 | 965.4 | 9 |
 
 | baseline-chrome-20 | 20 | 1210 | 664.3 | 1465.6 | 18 |
 
-
-
 | baseline-011-1 | 1 | 474 | 167.0 | 317.1 | 1 |
 
 | baseline-chrome-1 | 1 | 694 | 297.0 | 532.7 | 1 |
-
-
 
 Chrome cargó parcialmente sus pestañas de fondo durante esta ventana de muestra
 
@@ -90,19 +70,13 @@ Chrome cargó parcialmente sus pestañas de fondo durante esta ventana de muestr
 
 comparación válida de memoria con todas las páginas disponibles.
 
-
-
 Los [datos originales](docs/benchmarks/012/) conservan las tres muestras y sus
 
 contadores por proceso. No incluyen páginas, perfiles o credenciales personales.
 
 No se afirma ahorro respecto a Chrome ni mejora de 0.12 antes de medirla.
 
-
-
 ## Pendiente
-
-
 
 Comparación 0.12, Home, latencia real de entrada,
 
@@ -111,7 +85,6 @@ YouTube 1080p/4K con códec y fotogramas perdidos, GPU/decodificación, reposo s
 y memoria bajo presión controlada. No se induce presión artificial en el PC del
 
 propietario. Validación de 4 y 16 GB pendiente; no se simulan resultados.
-
 
 ## Primera compilación 0.12 · 8383468
 
@@ -171,7 +144,29 @@ proceso GPU de NORT. No se cambió ninguna protección ni se forzó otro códec.
 
 No hay ensayos equivalentes de 0.11 y Chrome para estos vídeos. No se atribuye
 esta diferencia a una optimización de código 0.12 ni se declara resuelto el
-consumo multimedia general. H.264 de la distribución sigue pendiente de prueba:
+consumo multimedia general. La capacidad H.264 se comprobó después mediante las APIs (apartado siguiente):
 la [documentación de Google sobre CEF](https://support.google.com/webdesigner/answer/10043691)
 distingue la compilación con códecs propietarios; no se descarga otra versión ni
 se habilita una función sujeta a licencias sin verificarla.
+
+### Capacidades declaradas por el motor
+
+Ensayo local ordinario de `canPlayType`, `MediaSource.isTypeSupported` y
+`mediaCapabilities.decodingInfo` (1080p60, 8 Mbps), sin puente nativo ni flags:
+
+| Códec | canPlayType | MediaSource | decodingInfo |
+|---|---|---|---|
+| H.264 avc1.640028 | vacío | false | supported false |
+| AAC mp4a.40.2 | vacío | false | no consultado |
+| VP9 vp09.00.51.08 | probably | true | supported/smooth/powerEfficient true |
+| AV1 av01.0.09M.08 | probably | true | supported/smooth true, powerEfficient false |
+
+Datos en `docs/benchmarks/012/media-capabilities.json`. Reproducción reproducible:
+`python spikes/cef-shell/tests/codec_probe.py --output <archivo-nuevo.json>`;
+abrir la URL loopback impresa en NORT. El servidor termina tras recibir el informe
+(o a los 180 s). No descarga medios, no configura Windows ni exige permisos.
+Esta es evidencia de capacidades anunciadas; no demuestra todos los perfiles de
+cada códec ni sustituye una prueba real H.264. El build no anuncia H.264/AAC,
+lo que puede impedir algunos contenidos y llamadas. Para una futura distribución
+con esos códecs hacen falta soporte del proveedor y revisión de licencias;
+no se cambia el binario CEF en esta misión.

@@ -88,3 +88,11 @@ no equivalen al número de procesos y no se suman sus memorias.
 
 El título de ventana permanece en Restaurando hasta recibir el fin de carga real;
 no se usa el título guardado para aparentar una primera navegación disponible.
+
+
+El Control Center ofrece también una lista de procesos propios por PID con
+compromiso privado, working set y CPU normalizada a una décima. No atribuye esa
+memoria a pestañas individuales ni ofrece una acción para matar procesos.
+La lista solo se repinta cuando cambia y se conserva su posición de scroll.
+
+El bloque 15cb039 pasó [Windows completo](https://github.com/ahgrxx-ship-it/nova-browser/actions/runs/45897818168), incluida restauración de veinte pendientes. La exportación y la lista por PID se comprobaron en el PC con datos aislados; el anillo de foco compacto de la primera fila necesita refinamiento visual.
