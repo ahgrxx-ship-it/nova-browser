@@ -19,12 +19,19 @@ class FeatherEngine {
   bool Excluded(const std::wstring& host) const;
   bool WarmNeighbor() const;
  private:
+  struct ProcessSample {
+    DWORD pid=0;
+    std::uint64_t private_bytes=0, working_set=0, created=0, ticks=0;
+    double cpu=0;
+    bool cpu_valid=false;
+  };
   struct Sample {
     std::uint64_t private_bytes=0, working_set=0, total=0, available=0, commit=0;
     unsigned processes=0, missing=0, interval=0;
     double cpu=0;
     bool valid=false, cpu_valid=false, commit_valid=false;
     ULONGLONG sampled_at=0;
+    std::vector<ProcessSample> details;
   };
   void Observe();
   void Refresh();
@@ -47,4 +54,5 @@ class FeatherEngine {
   std::vector<std::wstring> excluded_;
   std::function<std::wstring()> tab_stats_;
   std::wstring last_stats_, error_;
+  std::vector<std::wstring> last_process_lines_;
 };

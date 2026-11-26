@@ -8,6 +8,7 @@
 #include <set>
 #include <sstream>
 #include <array>
+#include <iomanip>
 
 extern "C" std::uint32_t nort_feather_sample_seconds(std::uint32_t,std::uint64_t,std::uint64_t,bool);
 extern "C" bool nort_feather_can_warm(std::uint32_t,std::uint64_t,std::uint64_t);
@@ -104,6 +105,7 @@ void FeatherEngine::Observe() {
           ++next.processes;next.private_bytes+=counters.PrivateUsage;next.working_set+=counters.WorkingSetSize;
           const auto key=std::make_pair(pid,Ticks(created));const auto cpu=Ticks(kernel)+Ticks(user);
           current[key]=cpu;
+          next.details.push_back(ProcessSample{pid,counters.PrivateUsage,counters.WorkingSetSize,Ticks(created),cpu});
           if(const auto old=previous.find(key);old!=previous.end() && cpu>=old->second)delta+=cpu-old->second;
         } else ++next.missing;
       }
@@ -113,6 +115,13 @@ void FeatherEngine::Observe() {
     const double seconds=std::chrono::duration<double>(now-last).count();
     const DWORD cores=std::max<DWORD>(1,GetActiveProcessorCount(ALL_PROCESSOR_GROUPS));
     next.cpu_valid=!previous.empty() && seconds>0;
+    for(auto& detail:next.details) {
+      const auto old=previous.find(std::make_pair(detail.pid,detail.created));
+      if(old!=previous.end() && detail.ticks>=old->second && seconds>0) {
+        detail.cpu_valid=true;
+        detail.cpu=100.0*static_cast<double>(detail.ticks-old->second)/10000000.0/seconds/cores;
+      }
+    }
     next.cpu=next.cpu_valid ? 100.0*static_cast<double>(delta)/10000000.0/seconds/cores : 0;
     next.valid=memory_ok && !parents.empty() && next.processes>0;
     next.sampled_at=GetTickCount64();
@@ -144,6 +153,23 @@ void FeatherEngine::Refresh() {
   if(tab_stats_)text+=L"\r\n"+tab_stats_();
   if(text!=last_stats_){SetDlgItemTextW(panel_,272,text.c_str());last_stats_=text;}
   SetDlgItemTextW(panel_,278,error_.c_str());
+  std::vector<std::wstring> lines;
+  for(const auto& process:s.details) {
+    std::wostringstream row;
+    row<<L"PID "<<process.pid<<L" · "<<MiB(process.private_bytes)<<L" · WS "<<MiB(process.working_set)<<L" · CPU ";
+    if(process.cpu_valid)row<<std::fixed<<std::setprecision(1)<<process.cpu<<L"%";
+    else row<<L"—";
+    lines.push_back(row.str());
+  }
+  if(lines!=last_process_lines_) {
+    const auto list=GetDlgItem(panel_,280);
+    const auto top=SendMessageW(list,LB_GETTOPINDEX,0,0);
+    SendMessageW(list,WM_SETREDRAW,FALSE,0);SendMessageW(list,LB_RESETCONTENT,0,0);
+    for(const auto& line:lines)SendMessageW(list,LB_ADDSTRING,0,reinterpret_cast<LPARAM>(line.c_str()));
+    if(top>=0)SendMessageW(list,LB_SETTOPINDEX,top,0);
+    SendMessageW(list,WM_SETREDRAW,TRUE,0);InvalidateRect(list,nullptr,FALSE);
+    last_process_lines_=std::move(lines);
+  }
 }
 void FeatherEngine::Save() {
   auto options=CefDictionaryValue::Create();
@@ -164,6 +190,8 @@ INT_PTR CALLBACK FeatherEngine::Dialog(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
   if(msg==WM_INITDIALOG) {
     self=reinterpret_cast<FeatherEngine*>(lp);SetWindowLongPtrW(w,DWLP_USER,lp);self->panel_=w;self->theme_.Init(w,271);
     SetWindowTextW(w,L"NORT · Feather Engine");
+    SetDlgItemTextW(w,279,NortText(L"Own process counters: PID / private / working set / CPU",L"Procesos propios: PID / privados / working set / CPU"));
+    SendDlgItemMessageW(w,280,LB_SETITEMHEIGHT,0,slate::Px(w,18));
     SetDlgItemTextW(w,274,NortText(L"Observation / restore profile",L"Perfil de observación y restauración"));
     SetDlgItemTextW(w,276,NortText(L"Exclusions: one plain hostname per line (max 32)",L"Exclusiones: un dominio por línea (máximo 32)"));
     SetDlgItemTextW(w,277,NortText(L"Pending tabs have no renderer. Loaded pages are never discarded automatically. Exclusions load on restore. Working sets include shared pages; no reliable per-tab memory attribution.",L"Las pendientes no tienen renderizador. No se descartan páginas cargadas. Los excluidos se cargan al restaurar. Working sets incluyen páginas compartidas; no hay atribución fiable por pestaña."));
