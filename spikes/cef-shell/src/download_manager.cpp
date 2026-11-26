@@ -63,8 +63,23 @@ void DownloadManager::Show() {
   }
   error_.clear();
   Query();Refresh();
+  RECT panel_bounds{};
+  GetWindowRect(panel_,&panel_bounds);
+  const auto anchor=shell_.LibraryAnchor();
+  MONITORINFO monitor{sizeof(monitor)};
+  if (GetMonitorInfoW(MonitorFromWindow(shell_.Window(),MONITOR_DEFAULTTONEAREST),&monitor)) {
+    const int width=panel_bounds.right-panel_bounds.left;
+    const int height=panel_bounds.bottom-panel_bounds.top;
+    const int left=std::max<int>(monitor.rcWork.left,std::min<int>(anchor.x-width,monitor.rcWork.right-width));
+    const int top=std::max<int>(monitor.rcWork.top,std::min<int>(anchor.y,monitor.rcWork.bottom-height));
+    SetWindowPos(panel_,nullptr,left,top,0,0,SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE);
+  }
   ShowWindow(panel_,SW_SHOWNORMAL);
   SetForegroundWindow(panel_);
+}
+void DownloadManager::ChooseFolder() {
+  Show();
+  if(panel_) Action(kFolder);
 }
 bool DownloadManager::Offer(int browser_id,CefRefPtr<CefDownloadItem> item,const CefString& suggested,
                             CefRefPtr<CefBeforeDownloadCallback> accept) {
@@ -242,7 +257,11 @@ void DownloadManager::Refresh() {
     else if(t.phase==Phase::Finishing)detail+=L"  ·  "+std::wstring(T(L"Finishing",L"Finalizando"));
     else {
       detail+=L"  ·  "+Bytes(t.received);
-      if(t.total>0)detail+=L" / "+Bytes(t.total);
+      if(t.total>0) {
+        const auto percent=static_cast<int>(std::clamp(
+            static_cast<double>(t.received)*100.0/static_cast<double>(t.total),0.0,100.0));
+        detail+=L" / "+Bytes(t.total)+L"  ("+std::to_wstring(percent)+L"%)";
+      }
       if(t.speed>0)detail+=L"  ·  "+Bytes(t.speed)+L"/s";
     }
     fresh.push_back({key,t.name,detail,{}});

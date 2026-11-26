@@ -47,6 +47,7 @@ add_library(nort-spike SHARED src/cef_host.cpp src/native_shell.cpp src/site_ico
   src/temporary_profile.cpp src/browser_data.cpp src/profiles.cpp src/package_access.cpp src/bookmark_import.cpp
   src/download_manager.cpp src/library_panel.cpp src/main_menu.cpp resources/main_menu.rc resources/library.rc resources/downloads.rc resources/profiles.rc)
 SET_LIBRARY_TARGET_PROPERTIES(nort-spike)
+target_compile_features(nort-spike PRIVATE cxx_std_20)
 set_target_properties(nort-spike PROPERTIES
   OUTPUT_NAME NORT RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CEF_TARGET_OUT_DIR}")
 target_compile_definitions(nort-spike PRIVATE NOMINMAX)

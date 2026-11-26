@@ -51,6 +51,7 @@ class NativeShell {
   void FocusAddress();
   void SetHistory(bool can_go_back, bool can_go_forward);
   void SetLoading(bool loading);
+  void SetTabLoading(int id, bool loading);
   void SetFavorite(bool enabled, bool saved);
   POINT LibraryAnchor() const;
   void SetStatus(const std::wstring& status);
@@ -98,6 +99,7 @@ class NativeShell {
   HWND overflow_ = nullptr;
   HWND tips_ = nullptr;
   std::map<int, HICON> site_icons_;
+  std::map<int, bool> loading_tabs_;
   bool address_edited_ = false;
   Transport transport_ = Transport::Unknown;
   bool downloads_active_ = false;

@@ -123,9 +123,9 @@ foreach ($cycle in 1..2) {
         Click $browser 110
         $settings = Find-Panel 161
         Assert-Row $settings 162 1 # Home on startup
-        Select-Row $settings 161 3
+        Select-Row $settings 161 1
         Assert-Row $settings 162 1 # Google
-        Select-Row $settings 161 7
+        Select-Row $settings 161 4
         Assert-Row $settings 162 1 # Spanish
         Click $settings 2
         $null = Wait-Ui { -not [NortOnboardingUi]::IsWindowVisible($settings) } 'settings to close'

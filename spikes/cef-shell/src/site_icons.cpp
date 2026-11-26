@@ -79,7 +79,8 @@ void SiteIcons::Request(CefRefPtr<CefBrowser> browser, const std::vector<CefStri
     const auto& candidate = candidates[i];
     CefURLParts icon;
     if (candidate.length() > 4096 || !CefParseURL(candidate, icon) ||
-        CefString(&icon.origin) != CefString(&page.origin) ||
+        CefString(&icon.scheme) != "https" || CefString(&icon.host).empty() ||
+        CefString(&icon.host) == "nort.invalid" ||
         !CefString(&icon.username).empty() || !CefString(&icon.password).empty()) continue;
     const auto ticket = ++state_->next_ticket;
     state_->tickets.emplace(id, ticket);

@@ -185,6 +185,7 @@ class CefHost final : public BrowserCommands,
     if (!shell_.SettingsEnabled()) return;
     if (ShowNortSettings(shell_.Window(), restore_on_start_) &&
         !data_.Send(BrowserData::Op::SetRestore, {}, {}, restore_on_start_ ? 1 : 2)) StorageError();
+    if (ConsumeDownloadSettingsRequest()) downloads_.ChooseFolder();
     if (NortRestartRequested()) CloseWindow();
   }
 
@@ -521,6 +522,7 @@ class CefHost final : public BrowserCommands,
     auto* tab = tabs_.Find(browser->GetIdentifier());
     if (!tab) return;
     tab->loading = loading;
+    shell_.SetTabLoading(tab->id,loading);
     tab->can_go_back = can_go_back;
     tab->can_go_forward = can_go_forward;
     if (!loading && !tab->visit_written && !tab->completed_url.empty()) {

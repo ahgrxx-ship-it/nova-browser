@@ -12,6 +12,7 @@ class DownloadManager {
   DownloadManager(NativeShell& shell, BrowserData& data) : shell_(shell), data_(data) {}
   ~DownloadManager();
   void Show();
+  void ChooseFolder();
   bool Offer(int browser_id, CefRefPtr<CefDownloadItem> item, const CefString& suggested,
              CefRefPtr<CefBeforeDownloadCallback> accept);
   void Update(CefRefPtr<CefDownloadItem> item, CefRefPtr<CefDownloadItemCallback> control);

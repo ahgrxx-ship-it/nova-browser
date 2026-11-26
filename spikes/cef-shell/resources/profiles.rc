@@ -1,7 +1,7 @@
 ﻿#include <windows.h>
 1 VERSIONINFO
-FILEVERSION 0,10,0,0
-PRODUCTVERSION 0,10,0,0
+FILEVERSION 0,11,0,0
+PRODUCTVERSION 0,11,0,0
 FILEOS VOS_NT_WINDOWS32
 FILETYPE VFT_APP
 BEGIN
@@ -10,9 +10,9 @@ BEGIN
   BLOCK "040904B0"
   BEGIN
    VALUE "FileDescription", "NORT Browser"
-   VALUE "FileVersion", "0.10.0.0"
+   VALUE "FileVersion", "0.11.0.0"
    VALUE "ProductName", "NORT Browser"
-   VALUE "ProductVersion", "0.10.0"
+   VALUE "ProductVersion", "0.11.0"
    VALUE "OriginalFilename", "NORT.exe"
   END
  END
@@ -90,7 +90,7 @@ BEGIN
  LTEXT "", 131, 142, 16, 264, 25
  LTEXT "", 132, 142, 47, 264, 42
  LISTBOX 162, 142, 96, 261, 62, LIST_STYLE
- CONTROL "Profiles", 164, "Button", ACTION_STYLE, 142, 97, 145, 22
+ CONTROL "Profiles", 164, "Button", ACTION_STYLE, 142, 97, 261, 22
  CONTROL "Cancel", IDCANCEL, "Button", ACTION_STYLE, 247, 198, 69, 22
  CONTROL "Save", IDOK, "Button", ACTION_STYLE, 322, 198, 82, 22
 END

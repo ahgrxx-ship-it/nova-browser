@@ -2,6 +2,7 @@
 #include "slate_dialog.h"
 
 #include <shlobj.h>
+#include <shellapi.h>
 
 #include <array>
 #include <atomic>
@@ -19,6 +20,7 @@ std::atomic_bool google{false};
 std::atomic_bool spanish{false};
 bool import_on_start = false;
 bool restart_requested = false;
+bool download_settings_requested = false;
 std::optional<bool> welcome_restore;
 
 struct Copy {
@@ -41,6 +43,8 @@ constexpr Copy categories[] = {
     {L"Search engine",L"Buscador"},{L"Privacy & security",L"Privacidad y seguridad"},
     {L"Downloads",L"Descargas"},{L"Performance",L"Rendimiento"},{L"Language",L"Idioma"},
     {L"About NORT",L"Acerca de NORT"}};
+// Keep stable storage/UI identifiers while exposing only actionable sections.
+constexpr int setting_pages[] = {0,3,5,2,7,8};
 constexpr Copy setting_body[] = {
     {L"Choose what opens when you start this profile.",L"Elige qué se abre al iniciar este perfil."},
     {L"NORT Slate uses the compass, solid surfaces and native window controls. Windows high contrast takes priority.",L"NORT Slate utiliza la brújula, superficies sólidas y controles de ventana nativos. El contraste alto de Windows tiene prioridad."},
@@ -50,7 +54,7 @@ constexpr Copy setting_body[] = {
     {L"Manage transfers from the downloads button on the navigation bar.",L"Gestiona las transferencias desde el botón de descargas de la barra de navegación."},
     {L"Inactive tabs retain their page state. Closing a tab releases its browser view.",L"Las pestañas inactivas conservan su estado. Al cerrar una pestaña se libera su vista del navegador."},
     {L"Choose the language used by NORT. Reopen any existing panels to apply it.",L"Elige el idioma de NORT. Vuelve a abrir los paneles que ya estaban abiertos para aplicar el cambio."},
-    {L"NORT Browser 0.10.0\nCEF 156 · Chromium 156\n\nMore speed. Less waste.",L"NORT Browser 0.10.0\nCEF 156 · Chromium 156\n\nMore speed. Less waste."}};
+    {L"NORT Browser 0.11.0\nCEF 156 · Chromium 156\n\nMore speed. Less waste.",L"NORT Browser 0.11.0\nCEF 156 · Chromium 156\n\nMore speed. Less waste."}};
 
 bool IsId(const std::wstring& id) {
   if (id == kDefault) return true;
@@ -423,10 +427,16 @@ void SettingsPage(HWND dlg,Settings& s) {
   Label(dlg,IDCANCEL,es ? L"Cancelar" : L"Cancel");
   Label(dlg,IDOK,es ? L"Guardar" : L"Save");
   std::vector<std::wstring> nav;
-  for (const auto& c:categories) nav.emplace_back(c.Get(es));
-  Choices(dlg,161,nav,s.page,27);
+  int selected_page=0;
+  for (int page:setting_pages) {
+    if (page==s.page) selected_page=static_cast<int>(nav.size());
+    nav.emplace_back(categories[page].Get(es));
+  }
+  Choices(dlg,161,nav,selected_page,32);
   Visible(dlg,162,s.page==0 || s.page==3 || s.page==7);
-  Visible(dlg,164,s.page==2);
+  Visible(dlg,164,s.page==2 || s.page==5 || s.page==8);
+  if (s.page==5) Label(dlg,164,es ? L"Elegir carpeta de descargas" : L"Choose download folder");
+  if (s.page==8) Label(dlg,164,es ? L"Aplicaciones predeterminadas de Windows" : L"Windows default apps");
   if (s.page==0)
     Choices(dlg,162,{es ? L"Restaurar pestañas" : L"Restore tabs",L"NORT Home"},s.restore ? 0 : 1,30);
   if (s.page==3) Choices(dlg,162,{L"DuckDuckGo",L"Google"},s.use_google ? 1 : 0,30);
@@ -455,14 +465,25 @@ INT_PTR CALLBACK SettingsDialog(HWND dlg,UINT msg,WPARAM wp,LPARAM lp) {
   const int cmd=LOWORD(wp);
   if (cmd==IDCANCEL) {EndDialog(dlg,IDCANCEL);return TRUE;}
   if (cmd==164) {
+    if (s->page==5) {
+      download_settings_requested=true;
+      EndDialog(dlg,IDCANCEL);
+      return TRUE;
+    }
+    if (s->page==8) {
+      if (reinterpret_cast<INT_PTR>(ShellExecuteW(dlg,L"open",
+          L"ms-settings:defaultapps?registeredAppUser=NORT%20Browser",nullptr,nullptr,SW_SHOWNORMAL))<=32)
+        Label(dlg,132,NortText(L"Could not open Windows Settings.",L"No se pudieron abrir los ajustes de Windows."));
+      return TRUE;
+    }
     ChooseNextProfile(dlg);
     if (NortRestartRequested()) EndDialog(dlg,IDCANCEL);
     return TRUE;
   }
   if (cmd==161 && HIWORD(wp)==LBN_SELCHANGE) {
     const int index=Selection(dlg,161);
-    if (index>=0 && index<static_cast<int>(std::size(categories))) {
-      s->page=index; SettingsPage(dlg,*s);
+    if (index>=0 && index<static_cast<int>(std::size(setting_pages))) {
+      s->page=setting_pages[index]; SettingsPage(dlg,*s);
     }
     return TRUE;
   }
@@ -495,11 +516,17 @@ bool ChooseNextProfile(HWND owner) {
                          reinterpret_cast<LPARAM>(&picker))==1;
 }
 bool ShowNortSettings(HWND owner,bool& restore_tabs) {
+  download_settings_requested=false;
   Settings s{{},restore_tabs,UseGoogleSearch(),NortSpanish()};
   if (DialogBoxParamW(GetModuleHandleW(L"NORT.dll"),MAKEINTRESOURCEW(160),owner,SettingsDialog,
                       reinterpret_cast<LPARAM>(&s))!=IDOK) return false;
   restore_tabs=s.restore;
   return true;
+}
+bool ConsumeDownloadSettingsRequest() {
+  const bool requested=download_settings_requested;
+  download_settings_requested=false;
+  return requested;
 }
 bool WelcomeRestorePreference(bool& restore_tabs) {
   if (!welcome_restore) return false;

@@ -298,6 +298,12 @@ POINT NativeShell::LibraryAnchor() const {
   return {bounds.right, bounds.bottom};
 }
 
+void NativeShell::SetTabLoading(int id, bool loading) {
+  if (loading_tabs_[id]==loading) return;
+  loading_tabs_[id]=loading;
+  InvalidateRect(tabs_,nullptr,FALSE);
+}
+
 void NativeShell::SetLoading(bool loading) {
   if (loading_ == loading) return;
   loading_ = loading;
@@ -336,7 +342,14 @@ void NativeShell::DrawTabs(HWND window) {
     const int glyph_x = tab.left + Px(18);
     const int glyph_y = (tab.top + tab.bottom) / 2;
     const auto site = site_icons_.find(static_cast<int>(item.lParam));
-    if (site != site_icons_.end()) {
+    if (loading_tabs_[static_cast<int>(item.lParam)]) {
+      const auto pen=IconPen(std::max(1,Px(2)),active ? kText : kMuted);
+      const auto old_pen=SelectObject(dc,pen);
+      const auto old_brush=SelectObject(dc,GetStockObject(NULL_BRUSH));
+      Arc(dc,glyph_x-Px(6),glyph_y-Px(6),glyph_x+Px(6),glyph_y+Px(6),
+          glyph_x+Px(6),glyph_y,glyph_x,glyph_y-Px(6));
+      SelectObject(dc,old_brush); SelectObject(dc,old_pen); DeleteObject(pen);
+    } else if (site != site_icons_.end()) {
       DrawIconEx(dc, glyph_x - Px(8), glyph_y - Px(8), site->second, Px(16), Px(16), 0, nullptr, DI_NORMAL);
     } else {
       const auto globe = IconPen(std::max(1, Px(1)), active ? kText : kMuted);
@@ -501,6 +514,9 @@ LRESULT CALLBACK NativeShell::SurfaceProc(HWND window, UINT message, WPARAM wpar
 }
 
 void NativeShell::SetTabs(const std::vector<std::wstring>& titles, const std::vector<int>& ids) {
+  std::erase_if(loading_tabs_, [&](const auto& entry) {
+    return std::find(ids.begin(),ids.end(),entry.first)==ids.end();
+  });
   pressed_close_ = -1;
   TabCtrl_DeleteAllItems(tabs_);
   for (int index = 0; index < static_cast<int>(titles.size()); ++index) {
