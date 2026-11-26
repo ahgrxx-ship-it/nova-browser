@@ -63,3 +63,16 @@ std::size_t TabManager::PendingCount() const {
   for (const auto& tab : tabs_) if (tab.pending) ++count;
   return count;
 }
+
+
+// Called only after CEF confirms the independent browser has actually closed.
+bool TabManager::Park(int id, int placeholder) {
+  auto* tab=Find(id);
+  if(!tab || tab->pending || placeholder<=0 || Find(placeholder))return false;
+  tab->id=placeholder;tab->pending=true;tab->optimized=true;
+  tab->restoring=false;tab->loading=false;
+  tab->can_go_back=false;tab->can_go_forward=false;
+  tab->track_visit=false;tab->visit_written=false;tab->completed_url.clear();
+  if(active_id_==id)active_id_=placeholder;
+  return true;
+}

@@ -50,3 +50,6 @@ backups/
 /out/
 __pycache__/
 *.py[cod]
+
+# Standalone Rust bridge build products
+/spikes/cef-shell/policy/target/

@@ -161,12 +161,24 @@ def run(args):
                 if proc.poll() is not None:raise RuntimeError("Browser exited during startup")
                 time.sleep(.025)
             if usable is None:close(proc);raise RuntimeError("First fixture did not become usable")
+            if args.load_all:
+                if args.kind=="nort":
+                    hwnd=windows(proc.pid)[0]
+                    for step in range(args.tabs):
+                        selected=(args.tabs//2+step+1)%args.tabs
+                        if not u.PostMessageW(hwnd,0x8001,2,0):raise RuntimeError("Cycle failed")
+                        until=time.monotonic()+20
+                        while time.monotonic()<until and title(hwnd)!=f"NORT Browser | Feather fixture {selected}":time.sleep(.025)
+                        if title(hwnd)!=f"NORT Browser | Feather fixture {selected}":raise RuntimeError("Loaded-page cycle timeout")
+                until=time.monotonic()+45
+                while len(Page.hits)<args.tabs and time.monotonic()<until:time.sleep(.1)
             time.sleep(2);a=sample(proc.pid);time.sleep(1);b=sample(proc.pid)
             # Match creation timestamps so exited/reused PIDs cannot distort CPU.
             previous={(p['pid'],p['created']):p['cpu_seconds'] for p in a['processes']}
             delta=sum(max(0,p['cpu_seconds']-previous[(p['pid'],p['created'])]) for p in b['processes'] if (p['pid'],p['created']) in previous)
             b.update(feather_mode=args.mode if args.kind=="nort" else None,repeat=repeat,window_ms=first_window,ui_ready_ms=ui_ready,first_fixture_ms=usable,
-                     cpu_one_core_percent=100*delta/(b['time']-a['time']),loaded_pages=len(Page.hits))
+                     cpu_one_core_percent=100*delta/(b['time']-a['time']),loaded_pages=len(Page.hits),
+                     load_all_requested=args.load_all,all_requested_pages_loaded=len(Page.hits)==args.tabs)
             if args.verify_lazy:
                 if args.kind != "nort" or args.tabs < 5:raise RuntimeError("Lazy check requires NORT 5/10/20")
                 if len(Page.hits)!=1:raise RuntimeError(f"Expected one loaded page, observed {len(Page.hits)} in {args.mode} mode")
@@ -186,11 +198,15 @@ def run(args):
                 if title(hwnd)!=f"NORT Browser | Feather fixture {active}":raise RuntimeError("Loaded tab selection failed")
                 if Page.counts.get(str(active))!=1:raise RuntimeError("Loaded tab was reloaded")
                 b["pending_activation_verified"]=True
+            if args.verify_unload:
+                if args.kind!="nort" or not args.load_all:raise RuntimeError("Unload verification requires loaded NORT fixture pages")
+                from lifecycle_probe import measure_unload
+                b["manual_unload"]=measure_unload(proc,args.tabs,args.tabs//2,Page)
             output.append(b);close(proc)
-            if args.verify_lazy:
+            if args.verify_lazy or args.verify_unload:
                 with sqlite3.connect(profile/"browser.sqlite3") as db:
                     saved=json.loads(db.execute("SELECT payload FROM session_snapshots WHERE slot='current'").fetchone()[0])
-                if saved["urls"]!=urls or saved["active"]!=args.tabs//2 or len(saved.get("titles",[]))!=args.tabs:
+                if saved["urls"]!=urls or saved["active"]!=((args.tabs//2+1)%args.tabs if args.verify_unload else args.tabs//2) or len(saved.get("titles",[]))!=args.tabs:
                     raise RuntimeError("Closing with pending tabs lost order, URLs, titles or selection")
             (root/"results.json").write_text(json.dumps({"kind":args.kind,"tabs":args.tabs,"runs":output,
                 "limitations":["Working sets sum shared pages; not unique RAM","Private commit is PrivateUsage, not an additional memory category","Chrome UI-ready is only a visible window proxy","GPU, video and input latency not measured","OS cache not cleared"]},indent=2))
@@ -203,5 +219,7 @@ if __name__=="__main__":
     p.add_argument("--root",type=Path,required=True);p.add_argument("--tabs",type=int,choices=(1,5,10,20),default=5)
     p.add_argument("--repeats",type=int,choices=range(1,6),default=3)
     p.add_argument("--mode",choices=("balanced","memory","fluent"),default="balanced")
+    p.add_argument("--load-all",action="store_true",help="Select every NORT fixture and wait for all requested HTTP pages; never call deferred work fully loaded")
+    p.add_argument("--verify-unload",action="store_true",help="Confirm manual unload ONLY for this owned, blank synthetic fixture")
     p.add_argument("--verify-lazy",action="store_true",help="Assert deferred rendering, materialization and persistence")
     run(p.parse_args())
