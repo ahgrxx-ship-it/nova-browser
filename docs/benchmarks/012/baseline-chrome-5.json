@@ -1,0 +1,368 @@
+{
+  "kind": "chrome",
+  "tabs": 5,
+  "runs": [
+    {
+      "time": 107061.3147271,
+      "private_commit_bytes": 524808192,
+      "working_set_sum_bytes": 963784704,
+      "cpu_seconds": 5.9375,
+      "processes": [
+        {
+          "pid": 10944,
+          "created": 134401840649791721,
+          "private_bytes": 22630400,
+          "working_set_bytes": 52625408,
+          "cpu_seconds": 0.09375
+        },
+        {
+          "pid": 15812,
+          "created": 134401840647499878,
+          "private_bytes": 13434880,
+          "working_set_bytes": 40329216,
+          "cpu_seconds": 0.28125
+        },
+        {
+          "pid": 16708,
+          "created": 134401840651949440,
+          "private_bytes": 20029440,
+          "working_set_bytes": 40534016,
+          "cpu_seconds": 0.09375
+        },
+        {
+          "pid": 15736,
+          "created": 134401840647363323,
+          "private_bytes": 159031296,
+          "working_set_bytes": 112525312,
+          "cpu_seconds": 1.109375
+        },
+        {
+          "pid": 17340,
+          "created": 134401840649106112,
+          "private_bytes": 22650880,
+          "working_set_bytes": 52666368,
+          "cpu_seconds": 0.171875
+        },
+        {
+          "pid": 15380,
+          "created": 134401840649150563,
+          "private_bytes": 20504576,
+          "working_set_bytes": 56164352,
+          "cpu_seconds": 0.140625
+        },
+        {
+          "pid": 16340,
+          "created": 134401840652238087,
+          "private_bytes": 23347200,
+          "working_set_bytes": 45654016,
+          "cpu_seconds": 0.046875
+        },
+        {
+          "pid": 17044,
+          "created": 134401840679900505,
+          "private_bytes": 22720512,
+          "working_set_bytes": 53256192,
+          "cpu_seconds": 0.078125
+        },
+        {
+          "pid": 4504,
+          "created": 134401840652195171,
+          "private_bytes": 19890176,
+          "working_set_bytes": 40337408,
+          "cpu_seconds": 0.078125
+        },
+        {
+          "pid": 14232,
+          "created": 134401840649699667,
+          "private_bytes": 19931136,
+          "working_set_bytes": 49913856,
+          "cpu_seconds": 0.09375
+        },
+        {
+          "pid": 5404,
+          "created": 134401840649590195,
+          "private_bytes": 23126016,
+          "working_set_bytes": 53583872,
+          "cpu_seconds": 0.09375
+        },
+        {
+          "pid": 16608,
+          "created": 134401840641829306,
+          "private_bytes": 61165568,
+          "working_set_bytes": 169541632,
+          "cpu_seconds": 3.125
+        },
+        {
+          "pid": 5480,
+          "created": 134401840680577828,
+          "private_bytes": 17956864,
+          "working_set_bytes": 34738176,
+          "cpu_seconds": 0.0625
+        },
+        {
+          "pid": 12332,
+          "created": 134401840682420135,
+          "private_bytes": 22454272,
+          "working_set_bytes": 46190592,
+          "cpu_seconds": 0.0625
+        },
+        {
+          "pid": 13296,
+          "created": 134401840642199990,
+          "private_bytes": 2707456,
+          "working_set_bytes": 10809344,
+          "cpu_seconds": 0.03125
+        },
+        {
+          "pid": 17208,
+          "created": 134401840648733579,
+          "private_bytes": 45195264,
+          "working_set_bytes": 86429696,
+          "cpu_seconds": 0.3125
+        },
+        {
+          "pid": 10044,
+          "created": 134401840647861944,
+          "private_bytes": 8032256,
+          "working_set_bytes": 18485248,
+          "cpu_seconds": 0.0625
+        }
+      ],
+      "missing_processes": 0,
+      "system_total_bytes": 8494915584,
+      "system_available_bytes": 1044332544,
+      "system_memory_load_percent": 87,
+      "repeat": 0,
+      "window_ms": 871.5412999881664,
+      "ui_ready_ms": 871.5528999891831,
+      "first_fixture_ms": 1153.087399987271,
+      "cpu_one_core_percent": 164.35698585417865,
+      "loaded_pages": 5
+    },
+    {
+      "time": 107065.4844945,
+      "private_commit_bytes": 415297536,
+      "working_set_sum_bytes": 752373760,
+      "cpu_seconds": 3.828125,
+      "processes": [
+        {
+          "pid": 3296,
+          "created": 134401840692231586,
+          "private_bytes": 21458944,
+          "working_set_bytes": 57458688,
+          "cpu_seconds": 0.125
+        },
+        {
+          "pid": 17028,
+          "created": 134401840692698497,
+          "private_bytes": 20004864,
+          "working_set_bytes": 50356224,
+          "cpu_seconds": 0.0625
+        },
+        {
+          "pid": 16772,
+          "created": 134401840692972902,
+          "private_bytes": 20033536,
+          "working_set_bytes": 50401280,
+          "cpu_seconds": 0.078125
+        },
+        {
+          "pid": 17352,
+          "created": 134401840690673020,
+          "private_bytes": 12242944,
+          "working_set_bytes": 39124992,
+          "cpu_seconds": 0.15625
+        },
+        {
+          "pid": 6700,
+          "created": 134401840686097861,
+          "private_bytes": 56848384,
+          "working_set_bytes": 165572608,
+          "cpu_seconds": 1.8125
+        },
+        {
+          "pid": 12812,
+          "created": 134401840690611554,
+          "private_bytes": 141594624,
+          "working_set_bytes": 84942848,
+          "cpu_seconds": 0.734375
+        },
+        {
+          "pid": 7212,
+          "created": 134401840692812978,
+          "private_bytes": 20025344,
+          "working_set_bytes": 50368512,
+          "cpu_seconds": 0.109375
+        },
+        {
+          "pid": 2352,
+          "created": 134401840686239346,
+          "private_bytes": 2662400,
+          "working_set_bytes": 10948608,
+          "cpu_seconds": 0.03125
+        },
+        {
+          "pid": 17136,
+          "created": 134401840693068276,
+          "private_bytes": 15527936,
+          "working_set_bytes": 32559104,
+          "cpu_seconds": 0.078125
+        },
+        {
+          "pid": 6676,
+          "created": 134401840690977968,
+          "private_bytes": 8183808,
+          "working_set_bytes": 18812928,
+          "cpu_seconds": 0.078125
+        },
+        {
+          "pid": 4084,
+          "created": 134401840695706069,
+          "private_bytes": 25317376,
+          "working_set_bytes": 49147904,
+          "cpu_seconds": 0.140625
+        },
+        {
+          "pid": 11128,
+          "created": 134401840691801549,
+          "private_bytes": 48529408,
+          "working_set_bytes": 89522176,
+          "cpu_seconds": 0.328125
+        },
+        {
+          "pid": 5948,
+          "created": 134401840692227382,
+          "private_bytes": 22867968,
+          "working_set_bytes": 53157888,
+          "cpu_seconds": 0.09375
+        }
+      ],
+      "missing_processes": 0,
+      "system_total_bytes": 8494915584,
+      "system_available_bytes": 1119277056,
+      "system_memory_load_percent": 86,
+      "repeat": 1,
+      "window_ms": 705.1110999891534,
+      "ui_ready_ms": 706.7983000015374,
+      "first_fixture_ms": 902.4661000003107,
+      "cpu_one_core_percent": 62.116196446172495,
+      "loaded_pages": 5
+    },
+    {
+      "time": 107069.7387113,
+      "private_commit_bytes": 398675968,
+      "working_set_sum_bytes": 718512128,
+      "cpu_seconds": 3.625,
+      "processes": [
+        {
+          "pid": 15712,
+          "created": 134401840733525977,
+          "private_bytes": 8060928,
+          "working_set_bytes": 18731008,
+          "cpu_seconds": 0.078125
+        },
+        {
+          "pid": 13636,
+          "created": 134401840735081989,
+          "private_bytes": 20172800,
+          "working_set_bytes": 50483200,
+          "cpu_seconds": 0.09375
+        },
+        {
+          "pid": 7964,
+          "created": 134401840734874815,
+          "private_bytes": 20070400,
+          "working_set_bytes": 50384896,
+          "cpu_seconds": 0.125
+        },
+        {
+          "pid": 16744,
+          "created": 134401840734290119,
+          "private_bytes": 46505984,
+          "working_set_bytes": 87232512,
+          "cpu_seconds": 0.3125
+        },
+        {
+          "pid": 16808,
+          "created": 134401840733226593,
+          "private_bytes": 12091392,
+          "working_set_bytes": 38895616,
+          "cpu_seconds": 0.125
+        },
+        {
+          "pid": 16584,
+          "created": 134401840735158088,
+          "private_bytes": 20025344,
+          "working_set_bytes": 50372608,
+          "cpu_seconds": 0.09375
+        },
+        {
+          "pid": 16620,
+          "created": 134401840730117732,
+          "private_bytes": 2678784,
+          "working_set_bytes": 10960896,
+          "cpu_seconds": 0.015625
+        },
+        {
+          "pid": 16652,
+          "created": 134401840734652209,
+          "private_bytes": 23515136,
+          "working_set_bytes": 59494400,
+          "cpu_seconds": 0.125
+        },
+        {
+          "pid": 12208,
+          "created": 134401840733173971,
+          "private_bytes": 143552512,
+          "working_set_bytes": 86081536,
+          "cpu_seconds": 0.5
+        },
+        {
+          "pid": 7152,
+          "created": 134401840736262908,
+          "private_bytes": 8241152,
+          "working_set_bytes": 18542592,
+          "cpu_seconds": 0.0625
+        },
+        {
+          "pid": 2068,
+          "created": 134401840729976704,
+          "private_bytes": 55529472,
+          "working_set_bytes": 161730560,
+          "cpu_seconds": 1.96875
+        },
+        {
+          "pid": 12504,
+          "created": 134401840734639754,
+          "private_bytes": 20025344,
+          "working_set_bytes": 50397184,
+          "cpu_seconds": 0.0625
+        },
+        {
+          "pid": 15708,
+          "created": 134401840735392300,
+          "private_bytes": 18206720,
+          "working_set_bytes": 35205120,
+          "cpu_seconds": 0.0625
+        }
+      ],
+      "missing_processes": 0,
+      "system_total_bytes": 8494915584,
+      "system_available_bytes": 1138860032,
+      "system_memory_load_percent": 86,
+      "repeat": 2,
+      "window_ms": 558.9825000060955,
+      "ui_ready_ms": 558.9898000034736,
+      "first_fixture_ms": 769.2242000048282,
+      "cpu_one_core_percent": 63.58566474152842,
+      "loaded_pages": 5
+    }
+  ],
+  "limitations": [
+    "Working sets sum shared pages; not unique RAM",
+    "Private commit is PrivateUsage, not an additional memory category",
+    "Chrome UI-ready is only a visible window proxy",
+    "GPU, video and input latency not measured",
+    "OS cache not cleared"
+  ]
+}
