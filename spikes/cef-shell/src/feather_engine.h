@@ -40,6 +40,7 @@ class FeatherEngine {
   void Observe();
   void Refresh();
   void Save();
+  void UpdateGameChoice();
   void Wake();
   static INT_PTR CALLBACK Dialog(HWND,UINT,WPARAM,LPARAM);
   static INT_PTR CALLBACK TabsDialog(HWND,UINT,WPARAM,LPARAM);
@@ -59,7 +60,7 @@ class FeatherEngine {
   std::function<std::wstring(int)> optimize_;
   std::vector<TabRow> shown_tabs_;
   std::uint32_t request_=0;
-  bool ready_=false;
+  bool ready_=false, game_choice_=false;
   std::vector<std::wstring> excluded_;
   std::function<std::wstring()> tab_stats_;
   std::wstring last_stats_, error_;

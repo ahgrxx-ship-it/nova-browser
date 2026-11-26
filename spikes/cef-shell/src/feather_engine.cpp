@@ -48,13 +48,13 @@ bool FeatherEngine::Reply(std::uint32_t serial,CefRefPtr<CefDictionaryValue> rep
     error_=NortText(L"Could not save. Use up to 32 plain hostnames, without URLs.",L"No se pudo guardar. Usa hasta 32 dominios, sin URL completas.");
   } else {
     mode_=static_cast<unsigned>(options->GetInt("mode"));
-    game_sense_=options->GetBool("game_sense");
+    game_sense_=options->GetBool("game_sense");game_choice_=game_sense_;
     excluded_.clear();
     if(const auto hosts=options->GetList("excluded"))for(size_t i=0;i<hosts->GetSize();++i)excluded_.push_back(hosts->GetString(i).ToWString());
     ready_=true;error_.clear();Wake();
     if(panel_) {
       SendDlgItemMessageW(panel_,273,LB_SETCURSEL,mode_,0);
-      CheckDlgButton(panel_,281,game_sense_ ? BST_CHECKED : BST_UNCHECKED);
+      UpdateGameChoice();
       std::wstring list;for(const auto& h:excluded_)list+=h+L"\r\n";
       SetDlgItemTextW(panel_,275,list.c_str());
     }
@@ -186,11 +186,17 @@ void FeatherEngine::Refresh() {
     last_process_lines_=std::move(lines);
   }
 }
+void FeatherEngine::UpdateGameChoice() {
+  if(!panel_)return;
+  std::wstring label=L"GameSense: ";label+=game_choice_ ? L"ON" : L"OFF";
+  if(game_choice_!=game_sense_.load())label+=NortText(L" · Save",L" · Guardar");
+  SetDlgItemTextW(panel_,281,label.c_str());
+}
 void FeatherEngine::Save() {
   auto options=CefDictionaryValue::Create();
   const auto mode=SendDlgItemMessageW(panel_,273,LB_GETCURSEL,0,0);
   options->SetInt("mode",static_cast<int>(mode));
-  options->SetBool("game_sense",IsDlgButtonChecked(panel_,281)==BST_CHECKED);
+  options->SetBool("game_sense",game_choice_);
   wchar_t input[2049]{};GetDlgItemTextW(panel_,275,input,2049);
   std::wistringstream stream(input);std::wstring host;auto hosts=CefListValue::Create();
   while(stream>>host)hosts->SetString(hosts->GetSize(),Lower(host));
@@ -207,8 +213,7 @@ INT_PTR CALLBACK FeatherEngine::Dialog(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     self=reinterpret_cast<FeatherEngine*>(lp);SetWindowLongPtrW(w,DWLP_USER,lp);self->panel_=w;self->theme_.Init(w,271);
     SetWindowTextW(w,L"NORT · Feather Engine 2");
     SetDlgItemTextW(w,282,NortText(L"Tab lifecycle…",L"Ciclo de pestañas…"));
-    SetDlgItemTextW(w,281,NortText(L"GameSense (manual)",L"GameSense (manual)"));
-    CheckDlgButton(w,281,self->game_sense_ ? BST_CHECKED : BST_UNCHECKED);
+    self->game_choice_=self->game_sense_;self->UpdateGameChoice();
     SetDlgItemTextW(w,279,NortText(L"Own process counters: PID / private / working set / CPU",L"Procesos propios: PID / privados / working set / CPU"));
     SendDlgItemMessageW(w,280,LB_SETITEMHEIGHT,0,slate::Px(w,26));
     SetDlgItemTextW(w,274,NortText(L"Observation / restore profile",L"Perfil de observación y restauración"));
@@ -230,6 +235,7 @@ INT_PTR CALLBACK FeatherEngine::Dialog(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     return TRUE;
   }
   if(msg==WM_TIMER){self->Refresh();return TRUE;}
+  if(msg==WM_COMMAND && LOWORD(wp)==281){self->game_choice_=!self->game_choice_;self->UpdateGameChoice();return TRUE;}
   if(msg==WM_COMMAND && LOWORD(wp)==282) {
     if(!self->tabs_panel_)self->tabs_panel_=CreateDialogParamW(GetModuleHandleW(L"NORT.dll"),MAKEINTRESOURCEW(290),self->owner_,TabsDialog,reinterpret_cast<LPARAM>(self));
     if(self->tabs_panel_){self->RefreshTabs();ShowWindow(self->tabs_panel_,SW_SHOWNORMAL);SetForegroundWindow(self->tabs_panel_);SetTimer(self->tabs_panel_,1,5000,nullptr);}
