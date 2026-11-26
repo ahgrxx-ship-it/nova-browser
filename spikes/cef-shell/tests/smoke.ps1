@@ -13,6 +13,7 @@ using System;
 using System.Runtime.InteropServices;
 using System.Text;
 public static class NortTabSmoke {
+    [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr hwnd);
     [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access,bool inherit,int id);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
     [DllImport("advapi32.dll")] static extern bool OpenProcessToken(IntPtr process,uint access,out IntPtr token);
@@ -80,7 +81,15 @@ function Wait-WindowTitle([System.Diagnostics.Process] $Process, [string] $Title
         if ($Process.MainWindowTitle -eq "NORT Browser | $Title") { return }
         Start-Sleep -Milliseconds 150
     } while ([DateTime]::UtcNow -lt $deadline)
-    throw "Expected '$Title', saw '$($Process.MainWindowTitle)'"
+    $observed = switch -Exact ($Process.MainWindowTitle) {
+        'NORT Browser | NORT Home' { 'Home' }
+        'NORT Browser | Fixture fresh' { 'fixture fresh' }
+        'NORT Browser | Fixture retained' { 'fixture retained' }
+        'NORT Browser | Checking profile' { 'fixture loading' }
+        'NORT Browser | Example Domain' { 'example' }
+        default { 'other' }
+    }
+    throw "Expected '$Title', observed $observed."
 }
 
 $Package = (Resolve-Path -LiteralPath $Package).Path
@@ -95,6 +104,9 @@ $FixtureRoot = (Resolve-Path -LiteralPath $FixtureRoot).Path
 $env:TEMP = $env:TMP = $FixtureRoot
 $env:NORT_TEST_STORAGE_ROOT = Join-Path $FixtureRoot 'persistent'
 $database = Join-Path $env:NORT_TEST_STORAGE_ROOT 'NORT Browser/browser.sqlite3'
+$profileRoot = Split-Path -Parent $database
+New-Item -ItemType Directory -Path $profileRoot -Force | Out-Null
+Set-Content -LiteralPath (Join-Path $profileRoot 'profiles.ini') -Encoding Unicode -Value "[Language]`r`ndefault=en"
 $probe=$null
 try {
     if ($Persistent) {
@@ -120,13 +132,25 @@ try {
             }
             $initialTabs = if ($attempt -eq 1) { 1 } else { 3 }
             Wait-TabCount $strip $initialTabs
+            $readyDeadline = [datetime]::UtcNow.AddSeconds(15)
+            $settings = [NortTabSmoke]::GetDlgItem($window,110)
+            while ($settings -ne [IntPtr]::Zero -and -not [NortTabSmoke]::IsWindowEnabled($settings)) {
+                if ([datetime]::UtcNow -gt $readyDeadline) { throw 'Startup session did not become ready.' }
+                Start-Sleep -Milliseconds 75
+            }
             $address = [NortTabSmoke]::GetDlgItem($window, 103)
             $go = [NortTabSmoke]::GetDlgItem($window, 104)
             $result = [UIntPtr]::Zero
             if ($Persistent) {
                 $target="http://127.0.0.1:$port/"
-                $null=[NortTabSmoke]::SendMessageTimeoutW($address,0x000C,[IntPtr]::Zero,$target,2,1000,[ref]$result)
-                $null=[NortTabSmoke]::PostMessageW($window,0x0111,[IntPtr]104,$go)
+                if ($go -eq [IntPtr]::Zero -or $address -eq [IntPtr]::Zero) { throw 'Missing navigation controls for loopback fixture.' }
+                Wait-WindowTitle $process 'NORT Home'
+                $sent = [NortTabSmoke]::SendMessageTimeoutW($address,0x000C,[IntPtr]::Zero,$target,2,1000,[ref]$result)
+                if ($sent -eq [IntPtr]::Zero -or $result -eq [UIntPtr]::Zero) { throw "Loopback URL edit failed in cycle $attempt." }
+                $readback = [Text.StringBuilder]::new(256)
+                $sent = [NortTabSmoke]::SendMessageTimeoutW($address,0x000D,[IntPtr]256,$readback,2,1000,[ref]$result)
+                if ($sent -eq [IntPtr]::Zero -or $readback.ToString() -cne $target) { throw "Loopback URL did not remain in the address bar in cycle $attempt." }
+                if (-not [NortTabSmoke]::PostMessageW($window,0x0111,[IntPtr]104,$go)) { throw "Loopback navigation was not submitted in cycle $attempt." }
                 $expected=if ($attempt -eq 1) { 'Fixture fresh' } else { 'Fixture retained' }
                 Wait-WindowTitle $process $expected
             }

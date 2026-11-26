@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include <cstddef>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -20,10 +21,13 @@ class BrowserCommands {
   virtual void Back() = 0;
   virtual void Forward() = 0;
   virtual void Reload() = 0;
+  virtual void FocusContent() = 0;
   virtual void Resize(const RECT& bounds) = 0;
   virtual void CloseWindow() = 0;
   virtual void ToggleFavorite() = 0;
   virtual void OpenLibrary() = 0;
+  virtual void OpenDownloads() = 0;
+  virtual void OpenSettings() = 0;
   virtual void StorageReply() = 0;
 };
 
@@ -33,10 +37,17 @@ class NativeShell {
   bool Create(HINSTANCE instance);
   HWND Window() const { return window_; }
   RECT ContentBounds() const;
-  void SetTabs(const std::vector<std::wstring>& titles);
+  enum class Transport { Unknown, Http, Https };
+  void SetTransport(Transport state);
+  void SetDownloadActivity(bool active);
+  void EnableSettings() { EnableWindow(settings_, TRUE); }
+  bool SettingsEnabled() const { return IsWindowEnabled(settings_) != FALSE; }
+  void SetTabs(const std::vector<std::wstring>& titles, const std::vector<int>& ids);
+  // Takes ownership of an HICON created for this tab. Null clears it.
+  void SetTabIcon(int id, HICON icon);
   void SetTabTitle(int index, const std::wstring& title);
   void SetSelectedTab(int index);
-  void SetAddress(const std::wstring& address);
+  void SetAddress(const std::wstring& address, bool force = false);
   void FocusAddress();
   void SetHistory(bool can_go_back, bool can_go_forward);
   void SetLoading(bool loading);
@@ -66,6 +77,10 @@ class NativeShell {
   void DrawButton(const DRAWITEMSTRUCT& item);
   void SubmitAddress();
   void Layout();
+  RECT AddressBounds() const;
+  void ShowTabList();
+  bool AdvanceToolbarFocus(HWND current, bool backwards);
+  void PaintTransport(HDC dc, const RECT& field);
 
   BrowserCommands& browser_;
   HWND window_ = nullptr;
@@ -78,6 +93,14 @@ class NativeShell {
   HWND go_ = nullptr;
   HWND favorite_ = nullptr;
   HWND library_ = nullptr;
+  HWND downloads_ = nullptr;
+  HWND settings_ = nullptr;
+  HWND overflow_ = nullptr;
+  HWND tips_ = nullptr;
+  std::map<int, HICON> site_icons_;
+  bool address_edited_ = false;
+  Transport transport_ = Transport::Unknown;
+  bool downloads_active_ = false;
   UINT dpi_ = 96;
   bool high_contrast_ = false;
   bool loading_ = false;

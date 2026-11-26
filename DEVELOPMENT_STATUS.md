@@ -1,6 +1,18 @@
 # Estado de desarrollo de NORT Browser
 
-Actualizado el 24 de noviembre de 2026.
+Actualizado el 26 de noviembre de 2026.
+
+## Misión 010 · implementación de experiencia
+
+La [PR privada #12](https://github.com/ahgrxx-ship-it/nova-browser/pull/12) incorpora barra Slate con favicons y desbordamiento, Home local con accesos editables, bienvenida de cuatro pasos, paneles oscuros de ajustes y perfiles, biblioteca paginada con búsqueda y edición de favoritos, y descargas CEF con historial SQLite. Los avisos de navegación, sesiones e importación comparten la selección de español e inglés.
+
+Las descargas conservan la marca de Internet, evitan reemplazar archivos y esperan confirmación de cancelación antes de cerrar. Se corrigieron la pérdida de finalizaciones al llenarse la cola y un terminador UTF-16 ausente en el renombrado Windows. La última corrección está en el commit 590e3e7.
+
+Ese commit pasó compilación Windows, pruebas Rust MSVC, limpieza temporal, bienvenida y descargas en CI. La prueba del perfil persistente sigue fallando de forma intermitente esperando la página local, con Home como resultado. La ejecución anterior 10833b8 pasó la actualización desde 0.9.0. La descarga local del candidato anterior reveló el error de nombre que motivó 590e3e7. La descarga desde el ejecutable corregido sigue pendiente de comprobación local.
+
+Por indicación del propietario se posponen las pruebas adicionales y las correcciones pendientes. La PR permanece en borrador. Quedan pendientes la revisión visual completa de la última compilación, DPI 125/150 %, restauración progresiva, exportación HTML y localización restante de mensajes técnicos. El error SQLite GNU 0xc0000005 sigue sin causa confirmada.
+
+Los ejecutables ya extraídos en NORT-Builds son candidatos de prueba. El directorio 0.10.0-eaa6bb7 contiene una versión anterior al arreglo del nombre de descarga.
 
 ## Misión 009 · ecosistema y distribución
 
