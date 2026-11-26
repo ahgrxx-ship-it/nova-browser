@@ -223,9 +223,9 @@ class CefHost final : public BrowserCommands,
         continue;
       }
       if (reply->HasKey("added")) {
-        const auto result = std::to_wstring(reply->GetInt("added")) + L" imported, " +
-          std::to_wstring(reply->GetInt("skipped")) + L" skipped.";
-        MessageBoxW(shell_.Window(),result.c_str(),L"NORT favorites",MB_OK);
+        const auto result = std::to_wstring(reply->GetInt("added")) + NortText(L" imported, ", L" importados, ") +
+          std::to_wstring(reply->GetInt("skipped")) + NortText(L" skipped.", L" omitidos.");
+        MessageBoxW(shell_.Window(),result.c_str(),NortText(L"NORT favorites",L"Favoritos de NORT"),MB_OK);
         CheckFavorite();
         continue;
       }
@@ -257,7 +257,7 @@ class CefHost final : public BrowserCommands,
     if (CreateTab(kStartPage)) {
       shell_.FocusAddress();
     } else {
-      shell_.SetStatus(L"Could not open a tab");
+      shell_.SetStatus(NortText(L"Could not open a tab", L"No se pudo abrir una pesta\u00f1a"));
     }
   }
 
@@ -300,7 +300,7 @@ class CefHost final : public BrowserCommands,
     const auto input = CefString(address).ToString();
     if (!nort_navigation_input_valid(
             reinterpret_cast<const std::uint8_t*>(input.data()), input.size())) {
-      shell_.SetStatus(L"Enter a valid web address");
+      shell_.SetStatus(NortText(L"Enter a valid web address", L"Introduce una direcci\u00f3n web v\u00e1lida"));
       return;
     }
     const auto first = address.find_first_not_of(L" ");
@@ -310,7 +310,7 @@ class CefHost final : public BrowserCommands,
     if (url.find(L"://") == std::wstring::npos) url.insert(0, L"https://");
     CefURLParts parts;
     if (!CefParseURL(url, parts) || (!IsWebUrl(parts) && !IsDiagnosticUrl(parts))) {
-      shell_.SetStatus(L"Use an HTTP or HTTPS address");
+      shell_.SetStatus(NortText(L"Use an HTTP or HTTPS address", L"Usa una direcci\u00f3n HTTP o HTTPS"));
       return;
     }
     if (const auto frame = browser->GetMainFrame()) {
@@ -419,7 +419,8 @@ class CefHost final : public BrowserCommands,
   bool OnBeforeUnloadDialog(CefRefPtr<CefBrowser>, const CefString&, bool is_reload,
                             CefRefPtr<CefJSDialogCallback> callback) override {
     const bool allow = MessageBoxW(shell_.Window(),
-        L"This page asks for confirmation before leaving. Continue?",
+        NortText(L"This page asks for confirmation before leaving. Continue?",
+                 L"Esta p\u00e1gina solicita confirmaci\u00f3n antes de salir. \u00bfContinuar?"),
         L"NORT Browser", MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2) == IDOK;
     if (!allow && !is_reload) { shutting_down_ = false; CancelNortRestart(); }
     callback->Continue(allow, CefString());
@@ -507,7 +508,7 @@ class CefHost final : public BrowserCommands,
   void OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString& title) override {
     auto* tab = tabs_.Find(browser->GetIdentifier());
     if (!tab) return;
-    const auto name = title.empty() || title == "about:blank" ? L"New tab" : title.ToWString();
+    const auto name = title.empty() || title == "about:blank" ? NortText(L"New tab", L"Nueva pesta\u00f1a") : title.ToWString();
     tab->visit_title = title.ToString();
     if (tab->title == name) return;
     tab->title = name;
@@ -549,7 +550,7 @@ class CefHost final : public BrowserCommands,
   void OnLoadError(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, ErrorCode error,
                    const CefString& error_text, const CefString&) override {
     if (frame->IsMain() && error != ERR_ABORTED && browser->GetIdentifier() == tabs_.ActiveId()) {
-      shell_.SetStatus(L"Navigation failed: " + error_text.ToWString());
+      shell_.SetStatus(std::wstring(NortText(L"Navigation failed: ", L"Error de navegaci\u00f3n: ")) + error_text.ToWString());
     }
   }
 
@@ -557,7 +558,7 @@ class CefHost final : public BrowserCommands,
   void SaveSession() {
     if (!session_ready_ || shutting_down_ || tabs_.Tabs().empty()) return;
     if (tabs_.Tabs().size() > 64) {
-      shell_.SetStatus(L"Session exceeds the 64-tab restore limit");
+      shell_.SetStatus(NortText(L"Session exceeds the 64-tab restore limit", L"La sesi\u00f3n supera el l\u00edmite de 64 pesta\u00f1as"));
       return;
     }
     const auto urls = CefListValue::Create();
@@ -586,7 +587,8 @@ class CefHost final : public BrowserCommands,
     // A user who has already started navigating keeps that work.
     if (startup && (external_launch_ || !replace_home)) return;
     if (!replace_home && !startup) {
-      shell_.SetStatus(L"Open NORT Home alone to restore the previous session");
+      shell_.SetStatus(NortText(L"Open NORT Home alone to restore the previous session",
+                               L"Deja solo NORT Home abierto para restaurar la sesi\u00f3n anterior"));
       return;
     }
     session_ready_ = false;
@@ -606,7 +608,7 @@ class CefHost final : public BrowserCommands,
         if (auto* tab = tabs_.Find(tabs_.ActiveId())) tab->address = CefString(safe).ToWString();
         restored.push_back(tabs_.ActiveId());
       } else {
-        shell_.SetStatus(L"Some session tabs could not be opened");
+        shell_.SetStatus(NortText(L"Some session tabs could not be opened", L"No se pudieron abrir algunas pesta\u00f1as de la sesi\u00f3n"));
         break;
       }
     }
@@ -622,7 +624,7 @@ class CefHost final : public BrowserCommands,
   }
 
   void StorageError() {
-    if (shell_.Window()) shell_.SetStatus(L"Local storage unavailable");
+    if (shell_.Window()) shell_.SetStatus(NortText(L"Local storage unavailable", L"El almacenamiento local no est\u00e1 disponible"));
   }
 
   void CheckFavorite() {
