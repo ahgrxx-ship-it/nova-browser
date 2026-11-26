@@ -364,7 +364,7 @@ class CefHost final : public BrowserCommands,
       external_launch_ = true;
       // CEF may still have its initial local Home navigation in flight. A
       // submitted address must not race that initialization or get overwritten.
-      if(browser->GetIdentifier()==initial_browser_id_ && !initial_home_ready_ && !restored_previous_) {
+      if(browser->GetIdentifier()==initial_browser_id_ && !initial_home_ready_) {
         initial_navigation_=CefString(&parts.spec).ToWString();
         return;
       }
@@ -725,7 +725,18 @@ class CefHost final : public BrowserCommands,
     tabs_ = std::move(restored);
     restored_previous_ = true;
     RefreshTabs();
-    browser->GetMainFrame()->LoadURL(active_target);
+    if(active_target==kStartPage) {
+      // Reuse the local Home already created at startup. Reloading it here
+      // races address submissions after session readiness and wastes a load.
+      if(auto* active_tab=tabs_.Find(tabs_.ActiveId()))active_tab->restoring=false;
+      if(initial_home_ready_) {
+        if(const auto* active_tab=tabs_.Find(tabs_.ActiveId()))shell_.SetStatus(active_tab->title);
+        restore_warmed_=true;shell_.PostRestoreWarm();
+      }
+    } else {
+      initial_home_ready_=true;
+      browser->GetMainFrame()->LoadURL(active_target);
+    }
   }
 
   void StorageError() {
