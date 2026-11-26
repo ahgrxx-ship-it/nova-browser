@@ -35,6 +35,13 @@ No se oculta esta limitaciÃ³n como si fuese una navegaciÃ³n interactiva comproba
 | baseline-011-20 | 20 | 1483 | 676.1 | 1371.5 | 20 |
 | baseline-chrome-5 | 5 | 902 | 396.1 | 717.5 | 5 |
 
+| baseline-chrome-10 | 10 | 924 | 453.6 | 965.4 | 9 |
+| baseline-chrome-20 | 20 | 1210 | 664.3 | 1465.6 | 18 |
+
+Chrome cargó parcialmente sus pestañas de fondo durante esta ventana de muestra
+(medianas 9/10 y 18/20). No son cargas completamente equivalentes ni una
+comparación válida de memoria con todas las páginas disponibles.
+
 Los [datos originales](docs/benchmarks/012/) conservan las tres muestras y sus
 contadores por proceso. No incluyen pÃ¡ginas, perfiles o credenciales personales.
 No se afirma ahorro respecto a Chrome ni mejora de 0.12 antes de medirla.
