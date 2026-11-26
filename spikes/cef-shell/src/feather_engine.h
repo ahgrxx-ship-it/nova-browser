@@ -15,7 +15,10 @@ class FeatherEngine {
   ~FeatherEngine();
   void Start(HWND owner);
   bool Reply(std::uint32_t serial, CefRefPtr<CefDictionaryValue> reply);
-  void Show(std::function<std::wstring()> tab_stats);
+  struct TabRow { int id; std::wstring label; };
+  void Show(std::function<std::wstring()> tab_stats,
+            std::function<std::vector<TabRow>()> rows, std::function<std::wstring(int)> optimize);
+  bool GameSense() const { return game_sense_.load(); }
   bool Excluded(const std::wstring& host) const;
   bool WarmNeighbor() const;
  private:
@@ -27,7 +30,8 @@ class FeatherEngine {
   };
   struct Sample {
     std::uint64_t private_bytes=0, working_set=0, total=0, available=0, commit=0;
-    unsigned processes=0, missing=0, interval=0;
+    unsigned processes=0, missing=0, interval=0, pressure=3;
+    DWORD eco_error=0; bool eco=false;
     double cpu=0;
     bool valid=false, cpu_valid=false, commit_valid=false;
     ULONGLONG sampled_at=0;
@@ -38,9 +42,11 @@ class FeatherEngine {
   void Save();
   void Wake();
   static INT_PTR CALLBACK Dialog(HWND,UINT,WPARAM,LPARAM);
+  static INT_PTR CALLBACK TabsDialog(HWND,UINT,WPARAM,LPARAM);
+  void RefreshTabs();
   BrowserData& data_;
-  HWND owner_=nullptr, panel_=nullptr;
-  slate::Theme theme_;
+  HWND owner_=nullptr, panel_=nullptr, tabs_panel_=nullptr;
+  slate::Theme theme_, tabs_theme_;
   std::thread thread_;
   mutable std::mutex mutex_;
   std::condition_variable wake_;
@@ -48,7 +54,10 @@ class FeatherEngine {
   bool stopping_=false;
   unsigned generation_=0;
   std::atomic_uint mode_{0};
-  std::atomic_bool showing_{false};
+  std::atomic_bool showing_{false}, game_sense_{false};
+  std::function<std::vector<TabRow>()> tab_rows_;
+  std::function<std::wstring(int)> optimize_;
+  std::vector<TabRow> shown_tabs_;
   std::uint32_t request_=0;
   bool ready_=false;
   std::vector<std::wstring> excluded_;

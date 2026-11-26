@@ -29,6 +29,7 @@
 #include "include/cef_scheme.h"
 #include "include/wrapper/cef_stream_resource_handler.h"
 
+extern "C" std::uint32_t nort_feather_manual_block(std::uint32_t,std::uint64_t);
 extern "C" bool nort_persistent_url_valid(const std::uint8_t*, std::size_t);
 extern "C" bool nort_feather_restore_deferred(std::size_t, std::size_t, std::size_t);
 
@@ -205,8 +206,10 @@ class CefHost final : public BrowserCommands,
       }
       return std::wstring(NortText(L"Tabs: ",L"Pestañas: "))+std::to_wstring(tabs_.Tabs().size())+
         NortText(L" · Pending: ",L" · Pendientes: ")+std::to_wstring(tabs_.PendingCount())+
+        NortText(L" · Optimized: ",L" · Optimizadas: ")+std::to_wstring(std::count_if(tabs_.Tabs().begin(),tabs_.Tabs().end(),[](const auto& t){return t.pending && t.optimized;}))+
+        NortText(L" · Protected loaded: ",L" · Cargadas protegidas: ")+std::to_wstring(tabs_.Tabs().size()-tabs_.PendingCount())+
         NortText(L" · CEF renderer tasks: ",L" · Tareas renderer CEF: ")+(tasks_available ? std::to_wstring(render_tasks) : L"—");
-    });
+    }, [this]{return TabLifecycleRows();}, [this](int id){return OptimizeTab(id);});
     if (NortRestartRequested()) CloseWindow();
   }
 
@@ -321,10 +324,10 @@ class CefHost final : public BrowserCommands,
   }
 
   void RestoreIdle() override {
-    if(shutting_down_)return;
+    if(shutting_down_ || feather_.GameSense())return;
     std::vector<int> load;
     int warm_slot=0;
-    for(const auto& tab:tabs_.Tabs())if(tab.pending) {
+    for(const auto& tab:tabs_.Tabs())if(tab.pending && !tab.optimized) {
       CefURLParts parts;
       const bool excluded=CefParseURL(tab.address,parts) && feather_.Excluded(CefString(&parts.host).ToWString());
       if(excluded)load.push_back(tab.id);
@@ -407,6 +410,7 @@ class CefHost final : public BrowserCommands,
   }
 
   void CloseBrowserTab(int id) {
+    if(optimizing_id_==id)optimizing_id_=0; // Explicit close supersedes manual optimization.
     if (const auto* tab = tabs_.Find(id); tab && tab->pending) {
       tabs_.Remove(id);
       RefreshTabs();
@@ -439,7 +443,7 @@ class CefHost final : public BrowserCommands,
     if (!creating_parent_) return;
     const int id = browser->GetIdentifier();
     const bool registered = creating_slot_ ? tabs_.BindPending(creating_slot_, id) : tabs_.Add(id);
-    if (registered) browsers_.emplace(id, BrowserEntry{browser, creating_parent_});
+    if (registered) {browsers_.emplace(id, BrowserEntry{browser, creating_parent_});tabs_.Find(id)->last_interaction=GetTickCount64();}
   }
 
   bool DoClose(CefRefPtr<CefBrowser> browser) override {
@@ -457,7 +461,9 @@ class CefHost final : public BrowserCommands,
     site_icons_.Reset(id);
     downloads_.CloseBrowser(id);
     browsers_.erase(entry);
-    tabs_.Remove(id);
+    const bool optimize=optimizing_id_==id && !shutting_down_;
+    if(optimizing_id_==id)optimizing_id_=0;
+    if(!optimize || !tabs_.Park(id,next_pending_id_++))tabs_.Remove(id);
     if (container) DestroyWindow(container);
     if (tabs_.Tabs().empty() || (shutting_down_ && browsers_.empty())) {
       shell_.Destroy();
@@ -469,8 +475,13 @@ class CefHost final : public BrowserCommands,
     else if (was_active) shell_.PostAddressFocus();
   }
 
-  bool OnBeforeUnloadDialog(CefRefPtr<CefBrowser>, const CefString&, bool is_reload,
+  bool OnBeforeUnloadDialog(CefRefPtr<CefBrowser> browser, const CefString&, bool is_reload,
                             CefRefPtr<CefJSDialogCallback> callback) override {
+    if(optimizing_id_==browser->GetIdentifier()) {
+      if(auto* tab=tabs_.Find(optimizing_id_))tab->beforeunload_protected=true;
+      optimizing_id_=0;shutting_down_=false;CancelNortRestart();callback->Continue(false,CefString());
+      shell_.SetStatus(NortText(L"Page protected: beforeunload requested confirmation",L"Página protegida: beforeunload solicitó confirmación"));return true;
+    }
     const bool allow = MessageBoxW(shell_.Window(),
         NortText(L"This page asks for confirmation before leaving. Continue?",
                  L"Esta p\u00e1gina solicita confirmaci\u00f3n antes de salir. \u00bfContinuar?"),
@@ -482,6 +493,7 @@ class CefHost final : public BrowserCommands,
 
   bool OnPreKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event,
                      CefEventHandle, bool*) override {
+    if(browser->GetIdentifier()==tabs_.ActiveId())if(auto* tab=tabs_.Find(browser->GetIdentifier()))tab->last_interaction=GetTickCount64();
     if (browser->GetIdentifier() != tabs_.ActiveId() || (event.type != KEYEVENT_RAWKEYDOWN && event.type != KEYEVENT_KEYDOWN)) {
       return false;
     }
@@ -829,7 +841,7 @@ class CefHost final : public BrowserCommands,
     std::vector<int> ids;
     ids.reserve(tabs_.Tabs().size());
     for (const auto& tab : tabs_.Tabs()) {
-      titles.push_back(tab.pending ? L"○ " + tab.title : tab.title);
+      titles.push_back(tab.pending ? (tab.optimized ? L"◇ " : L"○ ")+tab.title : tab.title);
       ids.push_back(tab.id);
     }
     shell_.SetTabs(titles, ids);
@@ -837,6 +849,12 @@ class CefHost final : public BrowserCommands,
   }
 
   void RefreshActive(bool focus_content) {
+    const int selected=tabs_.ActiveId();
+    if(selected!=displayed_tab_id_ || focus_content) {
+      const auto now=GetTickCount64();
+      if(auto* old=tabs_.Find(displayed_tab_id_))old->last_interaction=now;
+      if(auto* current=tabs_.Find(selected))current->last_interaction=now;
+    }
     if (!shutting_down_) {
       if (const auto* tab = tabs_.Find(tabs_.ActiveId()); tab && tab->pending) {
         const int slot = tab->id;
@@ -867,6 +885,66 @@ class CefHost final : public BrowserCommands,
     }
   }
 
+  unsigned ManualBlock(int id, bool consent) {
+    const auto* tab=tabs_.Find(id);
+    if(!tab)return 2;
+    unsigned flags=consent ? 1024 : 0;
+    if(id==tabs_.ActiveId())flags|=1;
+    if(tab->pending)flags|=2;
+    if(tab->loading || tab->restoring)flags|=4;
+    if(downloads_.HasTransfers(id))flags|=8;
+    CefURLParts parts;
+    if(tab->pinned)flags|=128;
+    if(SavedUrl(CefString(tab->address)).empty() ||
+       (CefParseURL(tab->address,parts) && feather_.Excluded(CefString(&parts.host).ToWString())))flags|=16;
+    if(shutting_down_ || optimizing_id_ || downloads_.ClosePending(id))flags|=32;
+    if(tab->beforeunload_protected)flags|=64;
+    const auto now=GetTickCount64();
+    return nort_feather_manual_block(flags,now>=tab->last_interaction ? now-tab->last_interaction : 0);
+  }
+  static const wchar_t* BlockLabel(unsigned reason) {
+    switch(reason) {
+      case 1:return NortText(L"Active",L"Activa");
+      case 2:return NortText(L"Pending / optimized",L"Pendiente / optimizada");
+      case 3:return NortText(L"Navigation / restoring",L"Navegación / restaurando");
+      case 4:return NortText(L"Download",L"Descarga");
+      case 5:return NortText(L"Excluded / internal / unsafe URL",L"Excluida / interna / URL no guardable");
+      case 6:return NortText(L"Close in progress",L"Cierre en curso");
+      case 7:return NortText(L"Page warned about unsaved work",L"La página avisó de trabajo sin guardar");
+      case 8:return NortText(L"Pinned",L"Fijada");
+      case 9:return NortText(L"Recent interaction (30 s)",L"Interacción reciente (30 s)");
+      default:return NortText(L"Unknown activity: explicit review required",L"Actividad desconocida: requiere revisión explícita");
+    }
+  }
+  std::vector<FeatherEngine::TabRow> TabLifecycleRows() {
+    std::vector<FeatherEngine::TabRow> rows;
+    for(const auto& tab:tabs_.Tabs()) {
+      std::wstring state;
+      if(tab.pending)state=tab.optimized ? NortText(L"Unloaded",L"Descargada") : NortText(L"Pending",L"Pendiente");
+      else if(tab.restoring)state=NortText(L"Restoring",L"Restaurando");
+      else if(tab.id==optimizing_id_)state=NortText(L"Closing view",L"Cerrando vista");
+      else if(tab.id==tabs_.ActiveId())state=NortText(L"Active · protected",L"Activa · protegida");
+      else state=ManualBlock(tab.id,true)==0 ? NortText(L"Manual candidate · protected",L"Candidata manual · protegida") : NortText(L"Background · protected",L"Fondo · protegida");
+      rows.push_back({tab.id,tab.title.substr(0,100)+L"\n"+state+L" · "+BlockLabel(ManualBlock(tab.id,false))});
+    }
+    return rows;
+  }
+  std::wstring OptimizeTab(int id) {
+    const auto blocked=ManualBlock(id,true);
+    if(blocked)return BlockLabel(blocked);
+    const auto answer=MessageBoxW(shell_.Window(),NortText(
+      L"Unload only this background tab? Continue ONLY if it has no audio/video, call, unsaved form or document. NORT cannot reliably detect all activity. Only URL/title/order are retained; page state and back/forward history may be lost. A beforeunload warning will cancel this action.",
+      L"¿Descargar solo esta pestaña de fondo? Continúa SOLO si no tiene audio/vídeo, llamadas, formularios o documentos sin guardar. NORT no puede detectar toda la actividad. Solo se conservan URL/título/orden; pueden perderse estado e historial Atrás/Adelante. Un aviso beforeunload cancelará la acción."),
+      NortText(L"NORT · Confirm manual unload",L"NORT · Confirmar descarga manual"),MB_OKCANCEL|MB_ICONWARNING|MB_DEFBUTTON2);
+    if(answer!=IDOK)return NortText(L"Canceled; page preserved",L"Cancelado; página conservada");
+    if(const auto changed=ManualBlock(id,true))return BlockLabel(changed);
+    const auto entry=browsers_.find(id);
+    if(entry==browsers_.end() || !entry->second.container)return BlockLabel(2);
+    optimizing_id_=id;
+    entry->second.browser->GetHost()->CloseBrowser(false);
+    return NortText(L"Close requested; only completed after CEF confirms",L"Cierre solicitado; solo se completa cuando CEF confirma");
+  }
+
   NativeShell shell_;
   SiteIcons site_icons_{shell_};
   BrowserData data_;
@@ -878,6 +956,7 @@ class CefHost final : public BrowserCommands,
   HWND creating_parent_ = nullptr;
   int creating_slot_ = 0;
   int next_pending_id_ = 0x40000000;
+  int optimizing_id_=0;
   bool shutting_down_ = false;
   std::uint32_t favorite_request_ = 0;
   std::uint32_t library_request_ = 0;
