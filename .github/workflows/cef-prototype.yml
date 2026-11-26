@@ -27,7 +27,7 @@ jobs:
         uses: actions/github-script@v7
         with:
           script: |
-            const source = '8a4912f89f6b69646216fc7685f7b668cb724d55';
+            const source = 'ffe8927e758b22cbb10707fc049bd53c3fb43d1e';
             try {
               require('node:child_process').execFileSync('git', [
                 'diff', '--exit-code', source, 'HEAD', '--',
@@ -37,7 +37,7 @@ jobs:
                 'spikes/cef-shell/distribution'
               ]);
               const result = await github.rest.actions.listWorkflowRunArtifacts({
-                ...context.repo, run_id: 45842099110
+                ...context.repo, run_id: 45858316720
               });
               const artifact = result.data.artifacts.find(a => !a.expired &&
                 a.workflow_run?.head_sha === source &&
@@ -51,7 +51,7 @@ jobs:
         if: steps.reuse.outputs.result == 'true'
         uses: actions/download-artifact@v4
         with:
-          run-id: 45842099110
+          run-id: 45858316720
           github-token: ${{ github.token }}
           name: ${{ steps.reuse.outputs.artifact }}
           path: ${{ runner.temp }}/distribution
