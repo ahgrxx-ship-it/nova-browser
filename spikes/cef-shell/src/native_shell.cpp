@@ -249,6 +249,9 @@ void NativeShell::SetDownloadActivity(bool active) {
 
 void NativeShell::PaintTransport(HDC dc, const RECT& field) {
   if (address_edited_ || transport_ == Transport::Unknown || field.right-field.left < Px(280)) return;
+  std::array<wchar_t,kMaxAddressLength+1> visible{};
+  GetWindowTextW(address_,visible.data(),static_cast<int>(visible.size()));
+  if (committed_address_ != visible.data()) return;
   RECT badge{field.right-Px(86), field.top+Px(6), field.right-Px(38), field.bottom-Px(6)};
   PaintRounded(dc, badge, Px(8), kSurface, kBorder);
   SetTextColor(dc, kMuted);
@@ -571,6 +574,7 @@ void NativeShell::FocusAddress() {
 }
 
 void NativeShell::SetAddress(const std::wstring& address, bool force) {
+  committed_address_=address.substr(0,kMaxAddressLength+1);
   if (address_edited_ && !force) return;
   SetWindowTextW(address_, address.c_str());
   address_edited_ = false;

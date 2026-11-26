@@ -101,6 +101,7 @@ class NativeShell {
   std::map<int, HICON> site_icons_;
   std::map<int, bool> loading_tabs_;
   bool address_edited_ = false;
+  std::wstring committed_address_;
   Transport transport_ = Transport::Unknown;
   bool downloads_active_ = false;
   UINT dpi_ = 96;
