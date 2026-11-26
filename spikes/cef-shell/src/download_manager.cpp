@@ -216,7 +216,9 @@ void DownloadManager::Reply(CefRefPtr<CefDictionaryValue> reply) {
   const auto action=result->GetString("action");
   if(action=="list") {
     if(static_cast<std::uint32_t>(reply->GetInt("serial"))!=query_)return;
-    history_=result->GetList("rows");
+    // Own the page: a borrowed child becomes invalid when the reply is destroyed.
+    const auto rows=result->GetList("rows");
+    history_=rows ? rows->Copy() : nullptr;
     folder_=result->GetString("folder").ToWString();
     if(folder_.empty())folder_=DefaultFolder();
     options_ready_=true;

@@ -91,7 +91,7 @@ jobs:
         run: ./spikes/cef-shell/distribution/package.ps1 -Package "${{ runner.temp }}/nort-cef/build/package" -Output "${{ runner.temp }}/distribution"
       - name: Locate validated 0.9 upgrade fixture
         id: previous
-        if: ${{ !cancelled() && (steps.package.outcome == 'success' || steps.prebuilt.outcome == 'success') && startsWith(github.head_ref, 'mission-011/') }}
+        if: ${{ !cancelled() && (steps.package.outcome == 'success' || steps.prebuilt.outcome == 'success') && (startsWith(github.head_ref, 'mission-011/') || startsWith(github.head_ref, 'mission-012/')) }}
         uses: actions/github-script@v7
         with:
           script: |

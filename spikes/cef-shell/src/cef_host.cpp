@@ -430,7 +430,7 @@ class CefHost final : public BrowserCommands,
 
   bool OnPreKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event,
                      CefEventHandle, bool*) override {
-    if (browser->GetIdentifier() != tabs_.ActiveId() || event.type != KEYEVENT_RAWKEYDOWN) {
+    if (browser->GetIdentifier() != tabs_.ActiveId() || (event.type != KEYEVENT_RAWKEYDOWN && event.type != KEYEVENT_KEYDOWN)) {
       return false;
     }
     return shell_.PostShortcut(event.windows_key_code,
