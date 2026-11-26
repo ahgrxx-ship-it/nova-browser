@@ -70,6 +70,8 @@ use serde::{Deserialize, Serialize};
 pub struct Options {
     pub mode: u32,
     pub excluded: Vec<String>,
+    #[serde(default)]
+    pub game_sense: bool,
 }
 impl Options {
     fn valid(&self) -> bool {
@@ -160,5 +162,123 @@ mod option_tests {
         assert!(nort_feather_can_warm(2, 8 << 30, 4 << 30));
         assert!(nort_feather_can_warm(0, 16 << 30, 12 << 30));
         assert!(!nort_feather_can_warm(1, 16 << 30, 12 << 30));
+    }
+}
+
+/// 0 normal, 1 constrained, 2 critical, 3 unknown. Separate exit thresholds
+/// prevent oscillation; bad counters never authorize speculative work.
+#[no_mangle]
+pub extern "C" fn nort_feather_pressure(previous: u32, total: u64, available: u64) -> u32 {
+    if total == 0 || available > total {
+        return 3;
+    }
+    let percent = (available as u128 * 100 / total as u128) as u32;
+    if percent < 8 || available < 256 * 1024 * 1024 {
+        return 2;
+    }
+    if previous == 2 && (percent < 12 || available < 512 * 1024 * 1024) {
+        return 2;
+    }
+    if percent < 15 || ((previous == 1 || previous == 2) && percent < 22) {
+        return 1;
+    }
+    0
+}
+
+/// Veto flags: active, pending, navigating, transfer, exclusion, closing,
+/// beforeunload protection, pinned, restoring. Bit 10 is one-shot consent.
+/// No caller receives automatic permission for activity of unknown safety.
+#[no_mangle]
+pub extern "C" fn nort_feather_manual_block(flags: u32, idle_ms: u64) -> u32 {
+    if flags & !0x5ff != 0 {
+        return 10;
+    }
+    for (mask, reason) in [
+        (1, 1),
+        (2, 2),
+        (4 | 256, 3),
+        (8, 4),
+        (16, 5),
+        (32, 6),
+        (64, 7),
+        (128, 8),
+    ] {
+        if flags & mask != 0 {
+            return reason;
+        }
+    }
+    if idle_ms < 30_000 {
+        return 9;
+    }
+    if flags & 1024 == 0 {
+        return 10;
+    }
+    0
+}
+
+#[no_mangle]
+pub extern "C" fn nort_feather_observation_seconds(
+    mode: u32,
+    total: u64,
+    available: u64,
+    panel: bool,
+    game: bool,
+    pressure: u32,
+) -> u32 {
+    if panel || pressure == 2 {
+        return 5;
+    }
+    if pressure == 1 {
+        return 10;
+    }
+    if game {
+        return 60;
+    }
+    nort_feather_sample_seconds(mode, total, available, false)
+}
+
+#[cfg(test)]
+mod lifecycle_tests {
+    use super::*;
+    #[test]
+    fn hysteresis_has_distinct_entry_and_exit_thresholds() {
+        let total = 1000 << 20;
+        assert_eq!(nort_feather_pressure(0, total, 70 << 20), 2);
+        assert_eq!(nort_feather_pressure(2, total, 110 << 20), 2);
+        assert_eq!(nort_feather_pressure(2, total, 600 << 20), 0);
+        let total = 8u64 << 30;
+        assert_eq!(nort_feather_pressure(0, total, total * 14 / 100), 1);
+        assert_eq!(nort_feather_pressure(1, total, total * 18 / 100), 1);
+        assert_eq!(nort_feather_pressure(1, total, total * 23 / 100), 0);
+        assert_eq!(nort_feather_pressure(0, 0, 0), 3);
+    }
+    #[test]
+    fn consent_never_overrides_known_work_or_recent_interaction() {
+        assert_eq!(nort_feather_manual_block(0, 300_000), 10);
+        assert_eq!(nort_feather_manual_block(1024, 30_000), 0);
+        assert_eq!(nort_feather_manual_block(1024, 29_999), 9);
+        for bit in 0..9 {
+            assert_ne!(nort_feather_manual_block(1024 | (1 << bit), 300_000), 0);
+        }
+        assert_ne!(nort_feather_manual_block(1 << 31, 300_000), 0);
+    }
+    #[test]
+    fn game_mode_reduces_observer_work_but_respects_pressure_and_panel() {
+        assert_eq!(
+            nort_feather_observation_seconds(0, 8 << 30, 4 << 30, false, true, 0),
+            60
+        );
+        assert_eq!(
+            nort_feather_observation_seconds(0, 8 << 30, 4 << 30, true, true, 0),
+            5
+        );
+        assert_eq!(
+            nort_feather_observation_seconds(0, 8 << 30, 100 << 20, false, true, 2),
+            5
+        );
+        assert_eq!(
+            nort_feather_observation_seconds(0, 8 << 30, 1 << 30, false, true, 1),
+            10
+        );
     }
 }

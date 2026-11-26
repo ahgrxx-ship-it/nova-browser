@@ -30,6 +30,15 @@ int main() {
     if (!Check(restored.Remove(1001) && restored.Tabs().size()==count-1 &&
                restored.ActiveId()==7, "close pending without disturbing loaded tab")) return 1;
   }
+  TabManager parked;
+  parked.Add(41);parked.Find(41)->title=L"keep";parked.Find(41)->address=L"https://example.com/?q=x#part";
+  parked.Add(42);
+  if(!Check(parked.Park(41,1000) && parked.IdAt(0)==1000 && parked.ActiveId()==42 &&
+      parked.Find(1000)->pending && parked.Find(1000)->optimized &&
+      parked.Find(1000)->title==L"keep" && !parked.Park(1000,1001) &&
+      !parked.Park(42,1000) && parked.BindPending(1000,43) &&
+      parked.Find(43)->address==L"https://example.com/?q=x#part" && parked.Find(43)->restoring,
+      "park only closed view; retain metadata and materialize without reorder"))return 1;
   TabManager tabs;
   if (!Check(tabs.ActiveId() == 0 && !tabs.Cycle(false) && !tabs.Remove(1),
              "empty manager")) return 1;

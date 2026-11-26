@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -9,6 +10,10 @@ struct TabState {
   std::wstring title = L"New tab";
   std::wstring address;
   bool pending = false;
+  bool optimized = false;
+  bool beforeunload_protected = false;
+  bool pinned = false;
+  std::uint64_t last_interaction = 0;
   bool restoring = false;
   bool loading = false;
   bool can_go_back = false;
@@ -25,6 +30,7 @@ class TabManager {
   bool Add(int id);
   bool Remove(int id);
   bool BindPending(int placeholder, int browser_id);
+  bool Park(int browser_id, int placeholder);
   std::size_t PendingCount() const;
   bool Select(int id);
   bool Cycle(bool backwards);
