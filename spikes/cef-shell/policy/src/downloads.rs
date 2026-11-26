@@ -19,7 +19,7 @@ pub fn migrate(tx: &Transaction<'_>) -> rusqlite::Result<()> {
         PRAGMA user_version=4;")
 }
 
-fn unsafe_name(name: &str) -> bool {
+pub(crate) fn unsafe_name(name: &str) -> bool {
     let stem = name
         .split('.')
         .next()
@@ -59,7 +59,7 @@ fn unsafe_name(name: &str) -> bool {
 fn io_error() -> rusqlite::Error {
     rusqlite::Error::InvalidQuery
 }
-fn safe_dir(path: &Path, profile: &Path) -> bool {
+pub(crate) fn safe_dir(path: &Path, profile: &Path) -> bool {
     if !path.is_absolute()
         || path.parent().is_none()
         || path
@@ -151,7 +151,7 @@ fn hold_directory(dir: &Path) -> io::Result<fs::File> {
     fs::File::open(dir)
 }
 
-fn pin_chain(dir: &Path) -> io::Result<Vec<fs::File>> {
+pub(crate) fn pin_chain(dir: &Path) -> io::Result<Vec<fs::File>> {
     let mut parents: Vec<_> = dir.ancestors().collect();
     parents.reverse();
     parents.into_iter().map(hold_directory).collect()

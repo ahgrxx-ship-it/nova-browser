@@ -29,6 +29,7 @@
 #include "include/cef_scheme.h"
 #include "include/wrapper/cef_stream_resource_handler.h"
 
+extern "C" bool nort_persistent_url_valid(const std::uint8_t*, std::size_t);
 extern "C" bool nort_feather_restore_deferred(std::size_t, std::size_t, std::size_t);
 
 extern "C" bool nort_navigation_input_valid(const std::uint8_t* data, std::size_t length);
@@ -101,10 +102,8 @@ std::string SavedUrl(const CefString& url) {
   if (!CefParseURL(url, parts) || !IsWebUrl(parts) ||
       CefString(&parts.host) == "nort.invalid") return {};
   auto result = url.ToString();
-  if (const auto cutoff = result.find_first_of("?#"); cutoff != std::string::npos) {
-    result.resize(cutoff);
-  }
-  return result.size() <= 8192 ? result : std::string();
+  return nort_persistent_url_valid(reinterpret_cast<const std::uint8_t*>(result.data()),result.size())
+      ? result : std::string();
 }
 
 std::int64_t RowId(const CefString& id) {

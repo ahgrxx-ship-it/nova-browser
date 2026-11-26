@@ -3,6 +3,8 @@
 #include "profiles.h"
 #include "include/cef_parser.h"
 #include <commctrl.h>
+#include <shlobj.h>
+#include <wrl/client.h>
 #include <algorithm>
 #include <charconv>
 #include <utility>
@@ -20,6 +22,21 @@ std::wstring Read(HWND dialog, int id, size_t limit) {
 }
 void Label(HWND w, int id, const wchar_t* en, const wchar_t* es) {
   SetDlgItemTextW(w, id, NortText(en,es));
+}
+std::wstring ExportPath(HWND owner) {
+  Microsoft::WRL::ComPtr<IFileSaveDialog> picker;
+  if(FAILED(CoCreateInstance(CLSID_FileSaveDialog,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&picker))))return {};
+  DWORD flags=0;
+  const COMDLG_FILTERSPEC filter{L"HTML",L"*.html"};
+  if(FAILED(picker->GetOptions(&flags)) ||
+      FAILED(picker->SetOptions(flags|FOS_FORCEFILESYSTEM|FOS_PATHMUSTEXIST|FOS_NOREADONLYRETURN|FOS_DONTADDTORECENT|FOS_NOCHANGEDIR)) ||
+      FAILED(picker->SetFileTypes(1,&filter)) || FAILED(picker->SetDefaultExtension(L"html")) ||
+      FAILED(picker->SetFileName(L"NORT-favorites.html")))return {};
+  picker->SetTitle(NortText(L"Export favorites to a NEW HTML file",L"Exportar favoritos a un archivo HTML NUEVO"));
+  if(FAILED(picker->Show(owner)))return {};
+  Microsoft::WRL::ComPtr<IShellItem> selected;PWSTR raw=nullptr;
+  if(FAILED(picker->GetResult(&selected)) || FAILED(selected->GetDisplayName(SIGDN_FILESYSPATH,&raw)))return {};
+  std::wstring result(raw);CoTaskMemFree(raw);return result;
 }
 struct Edit { std::wstring title, folder; slate::Theme theme; };
 INT_PTR CALLBACK EditProc(HWND w,UINT m,WPARAM wp,LPARAM lp) {
@@ -75,6 +92,7 @@ void LibraryPanel::UpdateButtons() {
   bool valid = selected >= 0 && static_cast<size_t>(selected)<entries_.size();
   for (int id : {LIB_OPEN, LIB_EDIT, LIB_REMOVE}) EnableWindow(GetDlgItem(window_,id), ready&&valid);
   EnableWindow(GetDlgItem(window_,LIB_CLEAR),ready);
+  EnableWindow(GetDlgItem(window_,LIB_EXPORT),ready&&!history_);
   EnableWindow(GetDlgItem(window_,LIB_NEWER),ready&&cursors_.size()>1);
   EnableWindow(GetDlgItem(window_,LIB_OLDER),ready&&more_);
   EnableWindow(GetDlgItem(window_,LIB_FIND),!mutation_);
@@ -92,9 +110,18 @@ void LibraryPanel::Query() {
 
 bool LibraryPanel::Reply(std::uint32_t serial,CefRefPtr<CefDictionaryValue> reply) {
   if (!serial || (serial != mutation_ && (!window_ || serial != request_))) return false;
+  const bool export_reply = serial == mutation_ && exporting_;
   if (serial == mutation_) {
-    mutation_=0;
+    mutation_=0; exporting_=false;
     if (reply->GetBool("ok")) {
+      if(reply->HasKey("exported")) {
+        if(window_) {
+          const auto status=std::to_wstring(reply->GetInt("exported"))+NortText(L" exported, ",L" exportados, ")+
+              std::to_wstring(reply->GetInt("skipped"))+NortText(L" omitted.",L" omitidos.");
+          SetDlgItemTextW(window_,LIB_STATUS,status.c_str());UpdateButtons();
+        }
+        return true;
+      }
       // A write can outlive its panel or complete after another library view opens.
       changed_();
       if (window_) Query();
@@ -108,7 +135,7 @@ bool LibraryPanel::Reply(std::uint32_t serial,CefRefPtr<CefDictionaryValue> repl
       if (rows) { Populate(rows); return true; }
     }
   }
-  SetDlgItemTextW(window_,LIB_STATUS,NortText(L"The operation failed. Try again.",L"La operaci\u00f3n fall\u00f3. Vuelve a intentarlo."));
+  SetDlgItemTextW(window_,LIB_STATUS,export_reply ? NortText(L"Operation failed. Export requires a NEW local HTML file; partial files may remain.",L"Falló la operación. Exporta a un HTML local NUEVO; puede quedar un archivo parcial.") : NortText(L"The operation failed. Try again.",L"La operación falló. Vuelve a intentarlo."));
   UpdateButtons(); return true;
 }
 
@@ -154,6 +181,14 @@ void LibraryPanel::SelectAction(int id) {
     search_=Read(window_,LIB_SEARCH,180); cursors_={BrowserData::kFirstPage}; Query(); return;
   }
   if(request_) return;
+  if(id==LIB_EXPORT && !history_) {
+    const auto path=ExportPath(window_);
+    if(path.empty())return;
+    mutation_=data_.Send(Op::ExportBookmarks,CefString(path).ToString());
+    exporting_=mutation_!=0;
+    SetDlgItemTextW(window_,LIB_STATUS,mutation_ ? NortText(L"Exporting…",L"Exportando…") : NortText(L"Storage unavailable",L"Almacenamiento no disponible"));
+    UpdateButtons();return;
+  }
   if(id==LIB_OLDER && more_ && !entries_.empty()) { cursors_.push_back(entries_.back().id); Query(); return; }
   if(id==LIB_NEWER && cursors_.size()>1) { cursors_.pop_back(); Query(); return; }
   if(id==LIB_CLEAR && history_) {
@@ -204,6 +239,7 @@ INT_PTR CALLBACK LibraryPanel::Dialog(HWND w,UINT m,WPARAM wp,LPARAM lp) {
     p->window_=w; library_window=w; p->theme_.emplace().Init(w,LIB_HEADING);
     const auto title=p->history_?NortText(L"History",L"Historial"):NortText(L"Favorites",L"Favoritos");
     SetWindowTextW(w,(std::wstring(L"NORT \u00b7 ")+title).c_str()); SetDlgItemTextW(w,LIB_HEADING,title);
+    Label(w,LIB_EXPORT,L"Export HTML",L"Exportar HTML");
     Label(w,LIB_OPEN,L"Open",L"Abrir"); Label(w,LIB_EDIT,L"Edit",L"Editar");
     Label(w,LIB_REMOVE,L"Remove",L"Eliminar"); Label(w,LIB_CLEAR,L"Clear history",L"Borrar historial");
     Label(w,LIB_FIND,L"Search",L"Buscar"); Label(w,LIB_NEWER,L"Previous",L"Anterior");
@@ -212,6 +248,7 @@ INT_PTR CALLBACK LibraryPanel::Dialog(HWND w,UINT m,WPARAM wp,LPARAM lp) {
         NortText(L"Search by title or URL",L"Buscar por t\u00edtulo o URL")));
     SendDlgItemMessageW(w,LIB_SEARCH,EM_SETLIMITTEXT,180,0);
     ShowWindow(GetDlgItem(w,p->history_?LIB_EDIT:LIB_CLEAR),SW_HIDE);
+    ShowWindow(GetDlgItem(w,LIB_EXPORT),p->history_?SW_HIDE:SW_SHOWNA);
     p->hook_=SetWindowsHookExW(WH_GETMESSAGE,Keyboard,nullptr,GetCurrentThreadId());
     return TRUE;
   }
