@@ -12,7 +12,15 @@ oferta y conservar el historial visible sin reabrir el panel.
 
 [Rust CI](https://github.com/ahgrxx-ship-it/nova-browser/actions/runs/45858316683)
 pasó. [Windows P0](https://github.com/ahgrxx-ship-it/nova-browser/actions/runs/45858316720)
-sigue compilando; todavía no se declara validado ese bloque ni entregada 0.12.
+pasó compilación MSVC, 17 pruebas Rust, CTest, HTTPS/AppContainer, limpieza,
+reapertura, bienvenida y la regresión de descargas. La preparación antigua con
+comandos de UI seguía fallando; usar su apertura oficial de URL permitió pasar la
+[actualización 0.9, desinstalación y portable](https://github.com/ahgrxx-ship-it/nova-browser/actions/runs/45860768720)
+sin recompilar el mismo binario ffe8927.
+
+En Windows se probaron Ctrl+T desde CEF, Ctrl+Tab, Ctrl+Shift+Tab y Ctrl+W,
+con cierre normal, cero procesos y sin perfil temporal residual. P0 queda
+guardado antes de iniciar la restauración progresiva. Todavía no se entrega 0.12.
 Hay mediciones iniciales de 0.11 y Chrome con perfiles aislados de 1/5/10/20
 pestañas: método, cifras y límites en [BENCHMARKS-012.md](BENCHMARKS-012.md).
 La carga parcial de fondo en Chrome impide tratarlos como cargas idénticas.
