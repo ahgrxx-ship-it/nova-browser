@@ -21,6 +21,15 @@ sin recompilar el mismo binario ffe8927.
 En Windows se probaron Ctrl+T desde CEF, Ctrl+Tab, Ctrl+Shift+Tab y Ctrl+W,
 con cierre normal, cero procesos y sin perfil temporal residual. P0 queda
 guardado antes de iniciar la restauración progresiva. Todavía no se entrega 0.12.
+El bloque 8383468 pasó [Windows completo](https://github.com/ahgrxx-ship-it/nova-browser/actions/runs/45862841730):
+22 pruebas MSVC Rust, dos CTest, 20 pendientes/materialización/persistencia,
+HTTPS/AppContainer, descargas, bienvenida y actualización real 0.9.
+En el PC del propietario pasaron tres repeticiones de 5/10/20: una página
+inicial y seis procesos, sin perder metadatos ni recargar la cargada al regresar.
+La UI Feather guardó modo 1 y la exclusión docs.google.com en SQLite.
+Paquetes firmados no disponibles; la compilación utilizable de este bloque está
+en `NORT-Builds/0.12.0-preview-8383468`, con hashes comprobados.
+
 Hay mediciones iniciales de 0.11 y Chrome con perfiles aislados de 1/5/10/20
 pestañas: método, cifras y límites en [BENCHMARKS-012.md](BENCHMARKS-012.md).
 La carga parcial de fondo en Chrome impide tratarlos como cargas idénticas.

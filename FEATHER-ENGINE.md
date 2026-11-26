@@ -4,7 +4,9 @@
 
 Misión 012 en curso. P0 pasó Windows y actualización real desde 0.9.
 El siguiente bloque implementa restauración progresiva, monitor asíncrono y
-Control Center nativo. Su compilación y revisión Windows están pendientes.
+Control Center nativo. Compilación Windows y CI pasaron en [45862841730](https://github.com/ahgrxx-ship-it/nova-browser/actions/runs/45862841730).
+También pasaron tres ciclos locales por sesión de 5/10/20 y guardado de
+perfil/exclusión desde la UI con lectura posterior de SQLite.
 No hay suspensión automática segura implementada.
 
 ## Límites del adaptador CEF
