@@ -2,6 +2,26 @@
 
 Actualizado el 26 de noviembre de 2026.
 
+## Misión 012 · Feather Ecosystem · en curso
+
+Rama `mission-012/feather-ecosystem` desde 0.11, con [PR privada #14](https://github.com/ahgrxx-ship-it/nova-browser/pull/14), sin fusiones.
+El bloque P0 copia la página de historial CEF para que sobreviva a la respuesta
+Rust, acepta las dos variantes de keydown y envía el comando nativo de navegación
+en la prueba de actualización antigua. Se añadió una regresión para rechazar una
+oferta y conservar el historial visible sin reabrir el panel.
+
+[Rust CI](https://github.com/ahgrxx-ship-it/nova-browser/actions/runs/45858316683)
+pasó. [Windows P0](https://github.com/ahgrxx-ship-it/nova-browser/actions/runs/45858316720)
+sigue compilando; todavía no se declara validado ese bloque ni entregada 0.12.
+Hay mediciones iniciales de 0.11 y Chrome con perfiles aislados de 1/5/10/20
+pestañas: método, cifras y límites en [BENCHMARKS-012.md](BENCHMARKS-012.md).
+La carga parcial de fondo en Chrome impide tratarlos como cargas idénticas.
+
+[FEATHER-ENGINE.md](FEATHER-ENGINE.md) fija el contrato conservador: restauración
+pendiente sin renderizadores y ninguna suspensión de trabajo desconocido.
+[GOOGLE-ECOSYSTEM.md](GOOGLE-ECOSYSTEM.md) registra restricciones oficiales de CEF,
+la validación manual todavía pendiente y un diseño futuro de Sync no implementado.
+
 ## Misión 011 · Core Experience · 0.11.0
 
 La [PR privada #13](https://github.com/ahgrxx-ship-it/nova-browser/pull/13)
