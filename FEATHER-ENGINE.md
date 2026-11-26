@@ -2,8 +2,9 @@
 
 ## Estado
 
-Misión 012 en curso. P0 contiene correcciones de descargas/entrada y mediciones
-iniciales. La restauración progresiva y el monitor todavía no están entregados.
+Misión 012 en curso. P0 pasó Windows y actualización real desde 0.9.
+El siguiente bloque implementa restauración progresiva, monitor asíncrono y
+Control Center nativo. Su compilación y revisión Windows están pendientes.
 No hay suspensión automática segura implementada.
 
 ## Límites del adaptador CEF
@@ -60,3 +61,27 @@ con carga diferida frente a carga completa indicando que el trabajo realizado
 no es el mismo; medir también la latencia al activar una pendiente. Probar cierre
 con pendientes, último navegador cargado, persistencia, errores y seguridad.
 Ver `BENCHMARKS-012.md`. GPU, vídeo y cuentas Google requieren evidencia adicional.
+
+## Efectos reales de los perfiles
+
+Equilibrado: solo seleccionada al restaurar y muestreo normal de 15 s.
+Ahorro: misma restauración conservadora y muestreo de 10 s en equipos de hasta
+8 GiB para observar presión. Fluidez: muestreo de 30 s y precarga de una pendiente
+tras terminar la seleccionada, solo con más de 512 MiB y un octavo de RAM libre.
+Bajo presión (<10 % disponible) o con el panel abierto se observa cada 5 s.
+No se promete que un perfil reduzca RAM de páginas ya cargadas.
+
+Hasta 32 exclusiones de dominio exacto, sin subdominios implícitos, se conservan
+en SQLite mediante el trabajador Rust. Esas pestañas pendientes se abren después
+de cargar la seleccionada. Los perfiles y exclusiones se aplican a la próxima
+restauración; ninguna preferencia provoca descarte de una página cargada.
+
+El monitor consulta únicamente descendientes del proceso con la misma ruta de
+NORT.exe. Procesos externos abiertos desde el shell no forman parte del navegador.
+CPU normalizada por procesadores lógicos, aproximada por deltas entre muestras;
+la CPU de procesos terminados entre muestras puede faltar. La UI indica contadores
+incompletos, fecha relativa y valores no disponibles. Las tareas renderer de CEF
+no equivalen al número de procesos y no se suman sus memorias.
+
+El título de ventana permanece en Restaurando hasta recibir el fin de carga real;
+no se usa el título guardado para aparentar una primera navegación disponible.

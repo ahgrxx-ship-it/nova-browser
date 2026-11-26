@@ -8,6 +8,8 @@ struct TabState {
   int id;
   std::wstring title = L"New tab";
   std::wstring address;
+  bool pending = false;
+  bool restoring = false;
   bool loading = false;
   bool can_go_back = false;
   bool can_go_forward = false;
@@ -22,6 +24,8 @@ class TabManager {
  public:
   bool Add(int id);
   bool Remove(int id);
+  bool BindPending(int placeholder, int browser_id);
+  std::size_t PendingCount() const;
   bool Select(int id);
   bool Cycle(bool backwards);
   TabState* Find(int id);

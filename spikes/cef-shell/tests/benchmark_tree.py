@@ -41,6 +41,7 @@ u.GetDlgItem.argtypes=[w.HWND,c.c_int];u.GetDlgItem.restype=w.HWND
 u.GetWindowTextW.argtypes=[w.HWND,w.LPWSTR,c.c_int]
 u.IsWindowVisible.argtypes=u.IsWindowEnabled.argtypes=[w.HWND]
 u.PostMessageW.argtypes=[w.HWND,w.UINT,w.WPARAM,w.LPARAM]
+u.SendMessageTimeoutW.argtypes=[w.HWND,w.UINT,w.WPARAM,w.LPARAM,w.UINT,w.UINT,c.POINTER(c.c_size_t)]
 def ticks(t): return (t.dwHighDateTime<<32)|t.dwLowDateTime
 
 def tree(root):
@@ -99,9 +100,11 @@ def close(proc):
 
 class Page(BaseHTTPRequestHandler):
     hits=set()
+    counts={}
     def do_GET(self):
         name=self.path.split("?")[0].strip("/") or "0"
-        if name.isdigit():self.hits.add(name)
+        if name.isdigit():
+            self.hits.add(name);self.counts[name]=self.counts.get(name,0)+1
         body=("<!doctype html><meta charset=utf-8><title>Feather fixture "+name+
               "</title><style>body{font:18px system-ui;background:#101118;color:#f5f6fa}</style>"
               "<h1>Feather fixture "+name+"</h1><input aria-label='Test form'><p>"+
@@ -141,7 +144,7 @@ def run(args):
                 argv=[str(exe)]
             else:
                 argv=[str(exe),f"--user-data-dir={root/'chrome'}","--no-first-run","--no-default-browser-check","--new-window",*urls]
-            Page.hits.clear();started=time.perf_counter();proc=subprocess.Popen(argv,cwd=exe.parent,env=env)
+            Page.hits.clear();Page.counts.clear();started=time.perf_counter();proc=subprocess.Popen(argv,cwd=exe.parent,env=env)
             first_window=ui_ready=usable=None
             deadline=time.monotonic()+45
             while time.monotonic()<deadline:
@@ -161,7 +164,31 @@ def run(args):
             delta=sum(max(0,p['cpu_seconds']-previous[(p['pid'],p['created'])]) for p in b['processes'] if (p['pid'],p['created']) in previous)
             b.update(repeat=repeat,window_ms=first_window,ui_ready_ms=ui_ready,first_fixture_ms=usable,
                      cpu_one_core_percent=100*delta/(b['time']-a['time']),loaded_pages=len(Page.hits))
+            if args.verify_lazy:
+                if args.kind != "nort" or args.tabs < 5:raise RuntimeError("Lazy check requires NORT 5/10/20")
+                if len(Page.hits)!=1:raise RuntimeError("Restoration eagerly loaded background pages")
+                hwnd=windows(proc.pid)[0];strip=u.GetDlgItem(hwnd,105);count=c.c_size_t()
+                if not u.SendMessageTimeoutW(strip,0x1304,0,0,2,1000,c.byref(count)) or count.value!=args.tabs:
+                    raise RuntimeError("Pending tab metadata missing from strip")
+                active=args.tabs//2;selected=(active+1)%args.tabs
+                switch_start=time.perf_counter()
+                if not u.PostMessageW(hwnd,0x8001,2,0):raise RuntimeError("Cycle command failed")
+                until=time.monotonic()+15
+                while time.monotonic()<until and (title(hwnd)!=f"NORT Browser | Feather fixture {selected}" or str(selected) not in Page.hits):time.sleep(.025)
+                if title(hwnd)!=f"NORT Browser | Feather fixture {selected}" or str(selected) not in Page.hits:raise RuntimeError("Pending activation failed")
+                b["pending_activation_title_ms"]=(time.perf_counter()-switch_start)*1000
+                if not u.PostMessageW(hwnd,0x8001,3,0):raise RuntimeError("Reverse cycle failed")
+                until=time.monotonic()+10
+                while time.monotonic()<until and title(hwnd)!=f"NORT Browser | Feather fixture {active}":time.sleep(.025)
+                if title(hwnd)!=f"NORT Browser | Feather fixture {active}":raise RuntimeError("Loaded tab selection failed")
+                if Page.counts.get(str(active))!=1:raise RuntimeError("Loaded tab was reloaded")
+                b["pending_activation_verified"]=True
             output.append(b);close(proc)
+            if args.verify_lazy:
+                with sqlite3.connect(profile/"browser.sqlite3") as db:
+                    saved=json.loads(db.execute("SELECT payload FROM session_snapshots WHERE slot='current'").fetchone()[0])
+                if saved["urls"]!=urls or saved["active"]!=args.tabs//2 or len(saved.get("titles",[]))!=args.tabs:
+                    raise RuntimeError("Closing with pending tabs lost order, URLs, titles or selection")
             (root/"results.json").write_text(json.dumps({"kind":args.kind,"tabs":args.tabs,"runs":output,
                 "limitations":["Working sets sum shared pages; not unique RAM","Private commit is PrivateUsage, not an additional memory category","Chrome UI-ready is only a visible window proxy","GPU, video and input latency not measured","OS cache not cleared"]},indent=2))
         print(json.dumps({"kind":args.kind,"tabs":args.tabs,"runs":len(output),"results":str(root/"results.json")}))
@@ -172,4 +199,5 @@ if __name__=="__main__":
     p.add_argument("--exe",type=Path,required=True);p.add_argument("--kind",choices=("nort","chrome"),required=True)
     p.add_argument("--root",type=Path,required=True);p.add_argument("--tabs",type=int,choices=(1,5,10,20),default=5)
     p.add_argument("--repeats",type=int,choices=range(1,6),default=3)
+    p.add_argument("--verify-lazy",action="store_true",help="Assert deferred rendering, materialization and persistence")
     run(p.parse_args())

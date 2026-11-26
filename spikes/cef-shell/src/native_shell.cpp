@@ -608,6 +608,8 @@ void NativeShell::PostWindowCloseContinuation() {
   PostMessageW(window_, kContinueWindowCloseMessage, 0, 0);
 }
 
+void NativeShell::PostRestoreWarm() { PostMessageW(window_,WM_APP+6,0,0); }
+
 void NativeShell::PostAddressFocus() {
   PostMessageW(window_, kAddressFocusMessage, 0, 0);
 }
@@ -825,6 +827,9 @@ LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
         return 0;
       }
       break;
+    case WM_APP+6:
+      browser_.RestoreIdle();
+      return 0;
     case kShortcutMessage:
       switch (wparam) {
         case kOpen: browser_.NewTab(); return 0;

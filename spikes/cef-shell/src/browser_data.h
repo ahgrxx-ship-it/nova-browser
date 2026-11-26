@@ -14,7 +14,7 @@ class BrowserData {
  public:
   enum class Op : std::uint32_t {
     Check = 1, Toggle, Visit, Bookmarks, History, RemoveBookmark, RemoveVisit, ClearHistory,
-    SaveSession, StartupSession, PreviousSession, SetRestore, PreviewImport, ApplyImport, CancelImport, Download, EditBookmark
+    SaveSession, StartupSession, PreviousSession, SetRestore, PreviewImport, ApplyImport, CancelImport, Download, EditBookmark, Feather
   };
   static constexpr UINT kReplyMessage = WM_APP + 5;
   static constexpr std::int64_t kFirstPage = std::numeric_limits<std::int64_t>::max();

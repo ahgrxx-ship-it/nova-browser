@@ -76,6 +76,10 @@ jobs:
         if: steps.reuse.outputs.result != 'true'
         shell: pwsh
         run: ./spikes/cef-shell/tests/smoke.ps1 -Persistent -Package "${{ runner.temp }}/nort-cef/build/package" -FixtureRoot "${{ runner.temp }}/nort-permanent"
+      - name: Check progressive restore without eager renderers
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: python ./spikes/cef-shell/tests/benchmark_tree.py --exe "${{ runner.temp }}/nort-cef/build/package/NORT.exe" --kind nort --root "${{ runner.temp }}/nort-lazy-restore" --tabs 20 --repeats 1 --verify-lazy
       - name: Check onboarding and persisted preferences
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: pwsh
@@ -122,7 +126,7 @@ jobs:
         if: failure() && steps.build.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: NORT-0.11.0-diagnostic-candidate
+          name: NORT-0.12.0-diagnostic-candidate
           path: "${{ runner.temp }}/nort-cef/build/package"
           if-no-files-found: error
           retention-days: 1
@@ -130,7 +134,7 @@ jobs:
         if: ${{ !cancelled() && (steps.package.outcome == 'success' || steps.prebuilt.outcome == 'success') }}
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ job.status == 'success' && 'NORT-0.11.0-windows-x64' || 'NORT-0.11.0-windows-x64-candidate' }}
+          name: ${{ job.status == 'success' && 'NORT-0.12.0-windows-x64' || 'NORT-0.12.0-windows-x64-candidate' }}
           path: "${{ runner.temp }}/distribution"
           if-no-files-found: error
           retention-days: 3

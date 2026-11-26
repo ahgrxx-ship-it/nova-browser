@@ -31,6 +31,7 @@ enum Operation {
     CancelImport,
     Download,
     EditBookmark,
+    Feather,
 }
 
 impl Operation {
@@ -53,6 +54,7 @@ impl Operation {
             15 => Self::CancelImport,
             16 => Self::Download,
             17 => Self::EditBookmark,
+            18 => Self::Feather,
             _ => return None,
         })
     }
@@ -93,6 +95,8 @@ impl Worker {
                     if let Ok(store) = &mut database {
                         use Operation::*;
                         let outcome = match request.operation {
+                            Feather => crate::feather::request(&store.0, &request.url)
+                                .map(|options| reply["feather"] = options),
                             Download => transfers
                                 .request(&store.0, &directory, request.key, &request.url)
                                 .map(|d| reply["download"] = d),

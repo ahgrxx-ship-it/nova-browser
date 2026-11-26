@@ -7,6 +7,8 @@ use crate::storage::web_address;
 pub struct Session {
     pub urls: Vec<String>,
     pub active: usize,
+    #[serde(default)]
+    pub titles: Vec<String>,
 }
 
 impl Session {
@@ -14,6 +16,11 @@ impl Session {
         !self.urls.is_empty()
             && self.urls.len() <= 64
             && self.active < self.urls.len()
+            && (self.titles.is_empty() || self.titles.len() == self.urls.len())
+            && self
+                .titles
+                .iter()
+                .all(|title| title.chars().count() <= 240 && !title.chars().any(char::is_control))
             && self
                 .urls
                 .iter()
@@ -109,12 +116,14 @@ mod tests {
         let first = Session {
             urls: vec!["https://example.com/".into(), "".into()],
             active: 1,
+            titles: vec![],
         };
         save(&mut db, &first).unwrap();
         assert_eq!(load(&mut db, true).unwrap(), (Some(first.clone()), true));
         let next = Session {
             urls: vec!["https://www.wikipedia.org/".into()],
             active: 0,
+            titles: vec![],
         };
         save(&mut db, &next).unwrap();
         assert_eq!(load(&mut db, false).unwrap().0, Some(first));
@@ -127,6 +136,7 @@ mod tests {
         let valid = Session {
             urls: vec!["https://example.com/".into()],
             active: 0,
+            titles: vec![],
         };
         save(&mut db, &valid).unwrap();
         for urls in [
@@ -136,17 +146,42 @@ mod tests {
             vec!["https://a:b@example.com/".into()],
             vec!["".into(); 65],
         ] {
-            assert!(save(&mut db, &Session { urls, active: 0 }).is_err());
+            assert!(save(
+                &mut db,
+                &Session {
+                    urls,
+                    active: 0,
+                    titles: vec![]
+                }
+            )
+            .is_err());
         }
         assert!(save(
             &mut db,
             &Session {
                 urls: vec!["".into()],
-                active: 1
+                active: 1,
+                titles: vec![]
             }
         )
         .is_err());
         assert_eq!(load(&mut db, true).unwrap().0, Some(valid));
+    }
+
+    #[test]
+    fn accepts_legacy_payload_and_retains_titles() {
+        let old: Session =
+            serde_json::from_str(r#"{"urls":["https://example.com/"],"active":0}"#).unwrap();
+        assert!(old.validate() && old.titles.is_empty());
+        let mut titled = old;
+        titled.titles = vec!["Retained title".into()];
+        let mut db = database();
+        save(&mut db, &titled).unwrap();
+        assert_eq!(load(&mut db, true).unwrap().0, Some(titled.clone()));
+        titled.titles.push("extra".into());
+        assert!(!titled.validate());
+        titled.titles = vec!["unsafe\n".into()];
+        assert!(!titled.validate());
     }
 
     #[test]
@@ -155,6 +190,7 @@ mod tests {
         let session = Session {
             urls: vec!["https://example.com/".into()],
             active: 0,
+            titles: vec![],
         };
         save(&mut db, &session).unwrap();
         set_restore(&db, false).unwrap();

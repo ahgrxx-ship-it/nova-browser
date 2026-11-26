@@ -1,6 +1,7 @@
 use nort_browser::browser::navigation::NavigationTarget;
 
 mod downloads;
+mod feather;
 mod migration;
 mod sessions;
 mod storage;
