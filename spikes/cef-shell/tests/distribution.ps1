@@ -18,7 +18,8 @@ if ($PreviousSetup) {
 } else {
     Run-Installer $setup $flags
 }
-& "$PSScriptRoot/smoke.ps1" -Persistent -Package $installed -FixtureRoot "$Root/session"
+$seedCycles=if ($PreviousSetup) { 1 } else { 2 }
+& "$PSScriptRoot/smoke.ps1" -Persistent -Cycles $seedCycles -LegacyStartup:([bool]$PreviousSetup) -Package $installed -FixtureRoot "$Root/session"
 $database="$Root/session/persistent/NORT Browser/browser.sqlite3"
 $profileData=Split-Path -Parent $database
 $preferences=Join-Path $profileData 'profiles.ini'

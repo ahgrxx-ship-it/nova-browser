@@ -3,7 +3,9 @@ param(
     [string] $Package,
     [Parameter(Mandatory)]
     [string] $FixtureRoot,
-    [switch] $Persistent
+    [switch] $Persistent,
+    [ValidateRange(1,2)][int] $Cycles = 2,
+    [switch] $LegacyStartup
 )
 
 $ErrorActionPreference = 'Stop'
@@ -116,7 +118,7 @@ try {
         do { Start-Sleep -Milliseconds 100; $port=Get-Content -LiteralPath $portFile -ErrorAction SilentlyContinue } until ($port -or [datetime]::UtcNow -gt $until)
         if (!$port) { throw 'Loopback fixture did not start.' }
     }
-    foreach ($attempt in 1..2) {
+    foreach ($attempt in 1..$Cycles) {
         $process = Start-Process -FilePath $exe -WorkingDirectory $Package -PassThru
         try {
             Wait-WindowTitle $process 'NORT Home'
@@ -132,6 +134,8 @@ try {
             }
             $initialTabs = if ($attempt -eq 1) { 1 } else { 3 }
             Wait-TabCount $strip $initialTabs
+            # The immutable 0.9 release has no loading-state accessibility label.
+            if ($LegacyStartup) { Start-Sleep -Milliseconds 500 }
             $readyDeadline = [datetime]::UtcNow.AddSeconds(15)
             $settings = [NortTabSmoke]::GetDlgItem($window,110)
             while ($settings -ne [IntPtr]::Zero -and -not [NortTabSmoke]::IsWindowEnabled($settings)) {
