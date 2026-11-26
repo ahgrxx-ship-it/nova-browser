@@ -143,3 +143,35 @@ muestra. El total de NORT aumentó respecto al arranque. Se mantiene incluido en
 el árbol observado: no se generaliza el valor inicial a uso prolongado ni se
 deshabilitan servicios de seguridad o accesibilidad para mejorar una cifra.
 Su activación concreta sigue por investigar.
+
+## Muestra multimedia exploratoria · no benchmark comparativo
+
+Vídeo público de Blender `aqz-KE-bpKQ`, perfil vacío sin cuenta. Cookies
+opcionales rechazadas. Ventana 986×713, viewport de vídeo 761×428; se decodifica
+la resolución indicada, pero no se presenta en una pantalla 4K nativa.
+Tres intervalos consecutivos de dos segundos por condición; no tres ensayos
+independientes. La mediana de CPU usa todo el árbol del proceso raíz.
+
+| Resolución recibida | Códec observado | CPU equivalente de un núcleo | CPU / seis procesadores lógicos |
+|---|---|---:|---:|
+| 1920x1080@60 | av01.0.09M.08 | 146.1% | 24.3% |
+| 3840x2160@60 | vp09.00.51.08.01.01.01.01.00 | 84.0% | 14.0% |
+
+Capturas del reproductor: 1080p60 AV1, 0 perdidos de 1953; 2160p60 VP9, 0 de 1921
+en las muestras guardadas. Los contadores se reiniciaron al cambiar calidad.
+En 4K, un contador Windows del proceso GPU propio registró VideoDecode 76 % y
+3D 5 % en una instantánea. No se suma como utilización GPU total ni se convierte
+en una mediana. No se obtuvo una medida útil de NVDEC durante AV1.
+
+La [tabla oficial NVIDIA](https://developer.nvidia.com/video-encode-decode-support-matrix)
+indica VP9 y H.264 mediante NVDEC en GTX 1650, sin AV1 por hardware. La selección
+AV1 en 1080p es compatible con una ruta por software; no se afirma confirmada sin
+inspeccionar el decoder. La muestra VP9 sí mostró actividad de VideoDecode del
+proceso GPU de NORT. No se cambió ninguna protección ni se forzó otro códec.
+
+No hay ensayos equivalentes de 0.11 y Chrome para estos vídeos. No se atribuye
+esta diferencia a una optimización de código 0.12 ni se declara resuelto el
+consumo multimedia general. H.264 de la distribución sigue pendiente de prueba:
+la [documentación de Google sobre CEF](https://support.google.com/webdesigner/answer/10043691)
+distingue la compilación con códecs propietarios; no se descarga otra versión ni
+se habilita una función sujeta a licencias sin verificarla.
