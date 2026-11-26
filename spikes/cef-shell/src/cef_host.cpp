@@ -21,6 +21,7 @@
 #include <string>
 #include <utility>
 
+#include <utility>
 #include "include/cef_app.h"
 #include "include/cef_client.h"
 #include "include/cef_task_manager.h"
@@ -361,6 +362,12 @@ class CefHost final : public BrowserCommands,
     }
     if (const auto frame = browser->GetMainFrame()) {
       external_launch_ = true;
+      // CEF may still have its initial local Home navigation in flight. A
+      // submitted address must not race that initialization or get overwritten.
+      if(browser->GetIdentifier()==initial_browser_id_ && !initial_home_ready_ && !restored_previous_) {
+        initial_navigation_=CefString(&parts.spec).ToWString();
+        return;
+      }
       frame->LoadURL(CefString(&parts.spec));
     }
   }
@@ -443,7 +450,7 @@ class CefHost final : public BrowserCommands,
     if (!creating_parent_) return;
     const int id = browser->GetIdentifier();
     const bool registered = creating_slot_ ? tabs_.BindPending(creating_slot_, id) : tabs_.Add(id);
-    if (registered) {browsers_.emplace(id, BrowserEntry{browser, creating_parent_});tabs_.Find(id)->last_interaction=GetTickCount64();}
+    if (registered) {if(!initial_browser_id_)initial_browser_id_=id;browsers_.emplace(id, BrowserEntry{browser, creating_parent_});tabs_.Find(id)->last_interaction=GetTickCount64();}
   }
 
   bool DoClose(CefRefPtr<CefBrowser> browser) override {
@@ -613,7 +620,9 @@ class CefHost final : public BrowserCommands,
   }
 
   void OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int status) override {
-    if (!frame->IsMain() || status < 200 || status >= 400) return;
+    if (!frame->IsMain()) return;
+    if(CompleteInitialNavigation(browser))return;
+    if (status < 200 || status >= 400) return;
     if (auto* tab=tabs_.Find(browser->GetIdentifier())) {
       if(tab->restoring && !tab->address.empty() && frame->GetURL()==kStartPage)return;
       tab->restoring=false;
@@ -630,6 +639,7 @@ class CefHost final : public BrowserCommands,
 
   void OnLoadError(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, ErrorCode error,
                    const CefString& error_text, const CefString&) override {
+    if(frame->IsMain() && CompleteInitialNavigation(browser))return;
     if(frame->IsMain() && error!=ERR_ABORTED) {
       if(auto* tab=tabs_.Find(browser->GetIdentifier()))tab->restoring=false;
     }
@@ -639,6 +649,14 @@ class CefHost final : public BrowserCommands,
   }
 
  private:
+  bool CompleteInitialNavigation(CefRefPtr<CefBrowser> browser) {
+    if(browser->GetIdentifier()!=initial_browser_id_ || initial_home_ready_)return false;
+    initial_home_ready_=true;
+    if(initial_navigation_.empty())return false;
+    const auto target=std::move(initial_navigation_);initial_navigation_.clear();
+    if(const auto frame=browser->GetMainFrame())frame->LoadURL(target);
+    return true;
+  }
   void SaveSession() {
     if (!session_ready_ || shutting_down_ || tabs_.Tabs().empty()) return;
     if (tabs_.Tabs().size() > 64) {
@@ -957,6 +975,9 @@ class CefHost final : public BrowserCommands,
   int creating_slot_ = 0;
   int next_pending_id_ = 0x40000000;
   int optimizing_id_=0;
+  int initial_browser_id_=0;
+  bool initial_home_ready_=false;
+  std::wstring initial_navigation_;
   bool shutting_down_ = false;
   std::uint32_t favorite_request_ = 0;
   std::uint32_t library_request_ = 0;
