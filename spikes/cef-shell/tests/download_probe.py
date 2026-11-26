@@ -140,6 +140,18 @@ def run(package, root):
                 command(panel, 245)
                 wait(lambda: ("slow.txt", "canceled", 0) in records(), "cancellation history")
                 assert not (files / "slow.txt").exists(), "canceled transfer published"
+        # Regression: the list page must outlive its worker reply. Rejecting an
+        # unaccepted offer must not erase the two already persisted rows.
+        navigate(main, "file")
+        panel = wait(lambda: window(247), "rejected offer panel")
+        wait(lambda: user.IsWindowEnabled(user.GetDlgItem(panel, 247)), "offer ready")
+        command(panel, 245)
+        def retained_rows():
+            count = ct.c_size_t()
+            box = user.GetDlgItem(panel, 242)
+            return (user.SendMessageTimeoutW(box, 0x018B, 0, None, 2, 1000,
+                                            ct.byref(count)) and count.value == 2)
+        wait(retained_rows, "history after rejecting an offer without reopening")
         assert user.PostMessageW(main, 0x10, 0, 0)
         assert proc.wait(timeout=15) == 0
         assert len(records()) == 2, "persistent transfer history"
