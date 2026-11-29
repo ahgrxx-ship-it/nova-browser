@@ -182,7 +182,7 @@ class CefHost final : public BrowserCommands,
     const auto title = url == address.ToString() ? CefString(tab->title).ToString() : url;
     favorite_request_ = data_.Send(BrowserData::Op::Toggle, url, title);
     shell_.SetFavorite(false, false);
-    if (!favorite_request_) StorageError();
+    if (!favorite_request_) { favorite_lookup_current_ = false; StorageError(); }
   }
 
   void OpenDownloads() override { downloads_.Show(); }
@@ -224,7 +224,7 @@ class CefHost final : public BrowserCommands,
       if (NortRestartRequested()) CloseWindow();
     }
     if (selected == 1 || selected == 2) library_.Show(shell_.Window(), selected == 2,
-        [this](std::wstring url) { Navigate(url); }, [this] { CheckFavorite(); });
+        [this](std::wstring url) { Navigate(url); }, [this] { CheckFavorite(true); });
     if (selected == 3 && !restored_previous_) {
       previous_session_request_ = data_.Send(BrowserData::Op::PreviousSession);
       if (!previous_session_request_) StorageError();
@@ -242,6 +242,7 @@ class CefHost final : public BrowserCommands,
       if (library_.Reply(serial, reply)) continue;
       if (reply->HasKey("download_key")) { downloads_.Reply(reply); continue; }
       if (!reply->GetBool("ok")) {
+        if (serial == favorite_request_) favorite_lookup_current_ = false;
         StorageError();
         continue;
       }
@@ -253,7 +254,7 @@ class CefHost final : public BrowserCommands,
         const auto result = std::to_wstring(reply->GetInt("added")) + NortText(L" imported, ", L" importados, ") +
           std::to_wstring(reply->GetInt("skipped")) + NortText(L" skipped.", L" omitidos.");
         MessageBoxW(shell_.Window(),result.c_str(),NortText(L"NORT favorites",L"Favoritos de NORT"),MB_OK);
-        CheckFavorite();
+        CheckFavorite(true);
         continue;
       }
       if (serial == startup_session_request_ || serial == previous_session_request_) {
@@ -762,10 +763,16 @@ class CefHost final : public BrowserCommands,
     if (shell_.Window()) shell_.SetStatus(NortText(L"Local storage unavailable", L"El almacenamiento local no est\u00e1 disponible"));
   }
 
-  void CheckFavorite() {
+  void CheckFavorite(bool force = false) {
     const auto* tab = tabs_.Find(tabs_.ActiveId());
     const auto url = tab ? SavedUrl(CefString(tab->address)) : std::string();
+    // Background tab creation refreshes the native strip, not the active URL.
+    // Keep the accepted lookup (including one in flight) instead of re-querying
+    // SQLite and disabling/repainting the same star for every background view.
+    if (!force && favorite_lookup_current_ && url == favorite_url_) return;
+    favorite_url_ = url;
     favorite_request_ = url.empty() ? 0 : data_.Send(BrowserData::Op::Check, url);
+    favorite_lookup_current_ = url.empty() || favorite_request_ != 0;
     shell_.SetFavorite(false, false);
     if (!url.empty() && !favorite_request_) StorageError();
   }
@@ -822,7 +829,7 @@ class CefHost final : public BrowserCommands,
       const auto row = rows->GetDictionary(selected - kRemove);
       if (row && !data_.Send(history ? Op::RemoveVisit : Op::RemoveBookmark, {}, {},
                             RowId(row->GetString("id")))) StorageError();
-      if (!history) CheckFavorite();
+      if (!history) CheckFavorite(true);
     } else if (selected == kFirst) {
       RequestPage(history, BrowserData::kFirstPage);
     } else if (selected == kOlder) {
@@ -1011,6 +1018,8 @@ class CefHost final : public BrowserCommands,
   std::wstring initial_navigation_;
   bool shutting_down_ = false;
   std::uint32_t favorite_request_ = 0;
+  std::string favorite_url_;
+  bool favorite_lookup_current_ = false;
   std::uint32_t library_request_ = 0;
   bool show_history_ = false;
   bool external_launch_ = false;

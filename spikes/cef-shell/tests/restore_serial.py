@@ -1,6 +1,7 @@
 """Check bounded background restoration with five owned, delayed HTTP pages."""
 import argparse
 import ctypes as c
+from ctypes import wintypes as w
 import json
 import os
 from pathlib import Path
@@ -12,6 +13,21 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from benchmark_tree import close, k, SystemMemory, title, u, windows
 from restore_http_error import wait
+
+u.GetPropW.argtypes = [w.HWND, w.LPCWSTR]
+u.GetPropW.restype = c.c_void_p
+
+
+def check_count(hwnd, expected):
+    deadline = time.monotonic() + 3
+    while time.monotonic() < deadline:
+        encoded = u.GetPropW(hwnd, "NORT.TestBookmarkChecks")
+        if encoded and encoded - 1 == expected:
+            return
+        if encoded and encoded - 1 > expected:
+            break
+        time.sleep(.025)
+    raise RuntimeError(f"Expected {expected} accepted bookmark lookup(s), observed {None if not encoded else encoded - 1}")
 
 
 class Page(BaseHTTPRequestHandler):
@@ -87,6 +103,16 @@ def run(exe, root):
                 time.sleep(.05)
             if not done or Page.peak != 1 or title(hwnd) != "NORT Browser | Serial fixture 2":
                 raise RuntimeError(f"Serial restore failed: completed={len(Page.completed)}, peak={Page.peak}, active_selection_preserved={title(hwnd) == 'NORT Browser | Serial fixture 2'}")
+            # Restoring four background views must not re-query the active URL.
+            check_count(hwnd, 1)
+            if not u.PostMessageW(hwnd, 0x8001, 2, 0):
+                raise RuntimeError("Could not select a loaded fixture")
+            wait(proc, "Serial fixture 3")
+            check_count(hwnd, 2)
+            if not u.PostMessageW(hwnd, 0x8001, 3, 0):
+                raise RuntimeError("Could not return to the active fixture")
+            wait(proc, "Serial fixture 2")
+            check_count(hwnd, 3)
         finally:
             if proc.poll() is None:
                 close(proc)
@@ -95,7 +121,7 @@ def run(exe, root):
             saved = json.loads(db.execute("SELECT payload FROM session_snapshots WHERE slot='current'").fetchone()[0])
             if saved["urls"] != urls or saved["active"] != 2:
                 raise RuntimeError("Background restore lost URL order or active selection")
-        print("Five excluded fixtures restored with one HTTP request in flight; active selection and session retained")
+        print("Five excluded fixtures: one HTTP request in flight, one active bookmark lookup; switching URLs queries again; selection/session retained")
 
 
 if __name__ == "__main__":

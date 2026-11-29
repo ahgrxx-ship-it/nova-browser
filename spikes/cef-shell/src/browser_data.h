@@ -32,4 +32,6 @@ class BrowserData {
  private:
   StorageWorker* worker_ = nullptr;
   std::uint32_t serial_ = 0;
+  HWND test_window_ = nullptr;
+  UINT_PTR check_requests_ = 0;
 };

@@ -1,3 +1,5 @@
+> Actualización recibida: [PERFORMANCE & GOOGLE ECOSYSTEM](MISSION-014-PERFORMANCE-GOOGLE.md), conservada íntegra. Prioridades actuales P0 compilación local/seguridad, P1 rendimiento, P2 Google, P3 diseño y P4 extensiones/contraseñas. Las proporciones orientativas son 50/30/10/10. Las 34 secciones originales y sus puertas siguen conservadas; las funciones secundarias quedan aplazadas. El propietario autorizó instalar MSVC, Windows SDK, CMake e Inno Setup. La compilación local y el parche CEF 156.0.32 / Chromium .109 están en preparación; no se declara Beta.
+
 > Checkpoint 29-11-2026: fuente 2e47510 publicada en PR #16. Rust y todas las pruebas funcionales Windows 46293811553 aprobadas: reapertura persistente/portable, actualización 0.12, cola serial de cinco páginas y HTTP 404/503. El job falló solo al subir artefactos por cuota; no hay binario nuevo descargable ni Beta validada. Continúan pendientes la revisión de parches CEF y las demás fases/puertas de aceptación.
 
 | Fase | Alcance | Estado | Puerta de salida |

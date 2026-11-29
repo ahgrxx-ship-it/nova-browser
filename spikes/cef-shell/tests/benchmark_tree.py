@@ -34,6 +34,7 @@ k.CloseHandle.argtypes=[w.HANDLE]
 k.GetProcessTimes.argtypes=[w.HANDLE]+[c.POINTER(w.FILETIME)]*4
 ps.GetProcessMemoryInfo.argtypes=[w.HANDLE,c.POINTER(Memory),w.DWORD]
 k.GlobalMemoryStatusEx.argtypes=[c.POINTER(SystemMemory)]
+k.GetActiveProcessorCount.argtypes=[w.WORD];k.GetActiveProcessorCount.restype=w.DWORD
 ENUM=c.WINFUNCTYPE(w.BOOL,w.HWND,w.LPARAM)
 u.EnumWindows.argtypes=[ENUM,w.LPARAM]
 u.GetWindowThreadProcessId.argtypes=[w.HWND,c.POINTER(w.DWORD)]
@@ -188,6 +189,26 @@ def run(args):
             b.update(feather_mode=args.mode if args.kind=="nort" else None,repeat=repeat,window_ms=first_window,ui_ready_ms=ui_ready,first_fixture_ms=usable,
                      cpu_one_core_percent=100*delta/(b['time']-a['time']),loaded_pages=len(Page.hits),
                      prepared_profile=args.kind=="nort" or args.prepare_chrome,load_all_requested=args.load_all,all_requested_pages_loaded=len(Page.hits)==args.tabs)
+            if args.idle_seconds:
+                # Two samples around a settled interval; no polling loop or
+                # working-set manipulation. Keep this distinct from startup CPU.
+                time.sleep(5)
+                idle_start=sample(proc.pid)
+                time.sleep(args.idle_seconds)
+                idle_end=sample(proc.pid)
+                previous_idle={(p['pid'],p['created']):p['cpu_seconds'] for p in idle_start['processes']}
+                idle_delta=sum(max(0,p['cpu_seconds']-previous_idle[(p['pid'],p['created'])]) for p in idle_end['processes'] if (p['pid'],p['created']) in previous_idle)
+                cores=k.GetActiveProcessorCount(0xffff)
+                elapsed=idle_end['time']-idle_start['time']
+                after_ids={(p['pid'],p['created']) for p in idle_end['processes']}
+                before_ids=set(previous_idle)
+                b['idle']={'duration_seconds':elapsed,'logical_processors':cores,
+                    'stable_endpoint_cohort':before_ids==after_ids and not idle_start['missing_processes'] and not idle_end['missing_processes'],
+                    'new_processes_at_endpoint':len(after_ids-before_ids),'exited_processes_at_endpoint':len(before_ids-after_ids),
+                    'limitations':['Endpoint sampling can miss short-lived processes; do not treat a changed cohort as a complete CPU rate'],
+                    'cpu_one_core_percent':100*idle_delta/elapsed,
+                    'cpu_machine_percent':100*idle_delta/elapsed/cores,
+                    'before':idle_start,'after':idle_end}
             if args.verify_lazy:
                 if args.kind != "nort" or args.tabs < 5:raise RuntimeError("Lazy check requires NORT 5/10/20")
                 if len(Page.hits)!=1:raise RuntimeError(f"Expected one loaded page, observed {len(Page.hits)} in {args.mode} mode")
@@ -220,14 +241,30 @@ def run(args):
             (root/"results.json").write_text(json.dumps({"kind":args.kind,"tabs":args.tabs,"runs":output,
                 "limitations":["Working sets sum shared pages; not unique RAM","Private commit is PrivateUsage, not an additional memory category","Chrome UI-ready is only a visible window proxy","GPU, video and input latency not measured","OS cache not cleared"]},indent=2))
         print(json.dumps({"kind":args.kind,"tabs":args.tabs,"runs":len(output),"results":str(root/"results.json")}))
-    finally:server.shutdown();server.server_close()
+    except Exception as error:
+        # Keep unfavorable/incomplete numeric evidence without exception paths,
+        # private URLs or page titles. The profile remains local for inspection.
+        partial={"kind":args.kind,"tabs":args.tabs,"completed_runs":output,
+            "error_type":type(error).__name__,"fixture_pages_seen":len(Page.hits),
+            "fixture_request_counts":dict(Page.counts),"incomplete_sample":locals().get('b')}
+        with (root/"partial-results.json").open('x',encoding='utf-8') as stream:
+            json.dump(partial,stream,indent=2)
+        raise
+    finally:
+        try:
+            # A failed assertion must still close only the processes launched by
+            # this isolated run. Never kill a renderer or touch another profile.
+            for owned in (locals().get('proc'),locals().get('bootstrap')):
+                if owned is not None and owned.poll() is None:close(owned)
+        finally:server.shutdown();server.server_close()
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--exe",type=Path,required=True);p.add_argument("--kind",choices=("nort","chrome"),required=True)
-    p.add_argument("--root",type=Path,required=True);p.add_argument("--tabs",type=int,choices=(1,5,10,20),default=5)
+    p.add_argument("--root",type=Path,required=True);p.add_argument("--tabs",type=int,choices=(1,5,10,20,50),default=5)
     p.add_argument("--repeats",type=int,choices=range(1,6),default=3)
     p.add_argument("--mode",choices=("balanced","memory","fluent"),default="balanced")
+    p.add_argument("--idle-seconds",type=int,choices=range(2,121),default=0,help="Optional settled whole-tree CPU interval, separate from startup")
     p.add_argument("--prepare-chrome",action="store_true",help="Untimed initialization of a fresh, isolated Chrome profile, matching NORT preparation")
     p.add_argument("--load-all",action="store_true",help="Select every NORT fixture and wait for all requested HTTP pages; never call deferred work fully loaded")
     p.add_argument("--verify-unload",action="store_true",help="Confirm manual unload ONLY for this owned, blank synthetic fixture")

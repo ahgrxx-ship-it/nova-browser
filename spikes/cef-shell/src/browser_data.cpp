@@ -34,6 +34,10 @@ void ReadReply(void* context, const char* data, std::size_t length) {
 BrowserData::~BrowserData() { Stop(); }
 
 void BrowserData::Start(HWND window) {
+  if (GetEnvironmentVariableW(L"NORT_TEST_STORAGE_ROOT",nullptr,0)) {
+    test_window_ = window;
+    SetPropW(test_window_,L"NORT.TestBookmarkChecks",reinterpret_cast<HANDLE>(1));
+  }
   const auto path = CurrentProfile().wstring();
   if (path.empty()) return;
   const std::u16string utf16(path.begin(), path.end());
@@ -44,14 +48,22 @@ void BrowserData::Start(HWND window) {
 void BrowserData::Stop() {
   nort_storage_stop(worker_);
   worker_ = nullptr;
+  test_window_ = nullptr;
 }
 
 std::uint32_t BrowserData::Send(Op op, const std::string& url, const std::string& title,
                                 std::int64_t key) {
   if (serial_ == static_cast<std::uint32_t>(std::numeric_limits<int>::max())) serial_ = 0;
   ++serial_;
-  return nort_storage_request(worker_, static_cast<std::uint32_t>(op), serial_, key,
-      url.data(), url.size(), title.data(), title.size()) ? serial_ : 0;
+  const bool accepted = nort_storage_request(worker_, static_cast<std::uint32_t>(op), serial_, key,
+      url.data(), url.size(), title.data(), title.size());
+  // Scalar count only in isolated test profiles. No URL or browsing data is
+  // exposed, and the application never reads this property to make decisions.
+  if (accepted && test_window_ && op == Op::Check) {
+    if (check_requests_ < std::numeric_limits<UINT_PTR>::max()-1) ++check_requests_;
+    SetPropW(test_window_,L"NORT.TestBookmarkChecks",reinterpret_cast<HANDLE>(check_requests_+1));
+  }
+  return accepted ? serial_ : 0;
 }
 
 CefRefPtr<CefDictionaryValue> BrowserData::Poll() {
