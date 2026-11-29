@@ -136,6 +136,15 @@ def run(args):
                 time.sleep(.05)
             else:raise RuntimeError("Bootstrap timeout")
             close(bootstrap)
+        if args.kind=="chrome" and args.prepare_chrome:
+            # Match NORT's untimed creation of a fresh profile before seeding a session.
+            bootstrap=subprocess.Popen([str(exe),f"--user-data-dir={root/'chrome'}","--no-first-run","--no-default-browser-check","--new-window","about:blank"],cwd=exe.parent,env=env)
+            deadline=time.monotonic()+30
+            while time.monotonic()<deadline and not windows(bootstrap.pid):
+                if bootstrap.poll() is not None:raise RuntimeError("Owned Chrome bootstrap exited")
+                time.sleep(.1)
+            if not windows(bootstrap.pid):raise RuntimeError("Owned Chrome bootstrap timeout")
+            time.sleep(1);close(bootstrap)
         for repeat in range(args.repeats):
             if args.kind=="nort":
                 with sqlite3.connect(profile/"browser.sqlite3") as db:
@@ -178,7 +187,7 @@ def run(args):
             delta=sum(max(0,p['cpu_seconds']-previous[(p['pid'],p['created'])]) for p in b['processes'] if (p['pid'],p['created']) in previous)
             b.update(feather_mode=args.mode if args.kind=="nort" else None,repeat=repeat,window_ms=first_window,ui_ready_ms=ui_ready,first_fixture_ms=usable,
                      cpu_one_core_percent=100*delta/(b['time']-a['time']),loaded_pages=len(Page.hits),
-                     load_all_requested=args.load_all,all_requested_pages_loaded=len(Page.hits)==args.tabs)
+                     prepared_profile=args.kind=="nort" or args.prepare_chrome,load_all_requested=args.load_all,all_requested_pages_loaded=len(Page.hits)==args.tabs)
             if args.verify_lazy:
                 if args.kind != "nort" or args.tabs < 5:raise RuntimeError("Lazy check requires NORT 5/10/20")
                 if len(Page.hits)!=1:raise RuntimeError(f"Expected one loaded page, observed {len(Page.hits)} in {args.mode} mode")
@@ -219,6 +228,7 @@ if __name__=="__main__":
     p.add_argument("--root",type=Path,required=True);p.add_argument("--tabs",type=int,choices=(1,5,10,20),default=5)
     p.add_argument("--repeats",type=int,choices=range(1,6),default=3)
     p.add_argument("--mode",choices=("balanced","memory","fluent"),default="balanced")
+    p.add_argument("--prepare-chrome",action="store_true",help="Untimed initialization of a fresh, isolated Chrome profile, matching NORT preparation")
     p.add_argument("--load-all",action="store_true",help="Select every NORT fixture and wait for all requested HTTP pages; never call deferred work fully loaded")
     p.add_argument("--verify-unload",action="store_true",help="Confirm manual unload ONLY for this owned, blank synthetic fixture")
     p.add_argument("--verify-lazy",action="store_true",help="Assert deferred rendering, materialization and persistence")

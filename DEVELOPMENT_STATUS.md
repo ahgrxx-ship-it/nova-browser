@@ -1,6 +1,48 @@
 # Estado de desarrollo de NORT Browser
 
-Actualizado el 26 de noviembre de 2026.
+Actualizado el 29 de noviembre de 2026.
+
+## Misión 014 · Project Beta · Foundation en curso
+
+Rama `mission-014/project-beta`, [PR privada #16](https://github.com/ahgrxx-ship-it/nova-browser/pull/16), base 6dbd555 de M013. Las 34 secciones completas están guardadas en BETA-MASTER-PLAN.md (671739b). No hay beta validada ni fusiones.
+
+El último CI M013 pasó Rust, 28 pruebas MSVC, dos CTest, HTTPS/AppContainer, limpieza, reapertura persistente, 20 pendientes, descarga manual, bienvenida y descargas. La actualización desde 0.12 y desinstalación pasaron, pero la segunda apertura portable volvió a mostrar Home al solicitar la página sintética. El fallo sigue abierto: no se atribuye todavía a pérdida de cookies ni se oculta repitiendo hasta obtener verde. 78942c9 añade clasificación de dirección y peticiones sintéticas booleanas, reutilizando el mismo binario cuando su código es idéntico.
+
+BENCHMARKS-013.md conserva medianas, rangos y datos crudos de las mediciones anteriores. Con todas las páginas cargadas no se demuestra una mejora relevante frente a 0.12. La reducción al cerrar vistas se presenta por separado y con sus limitaciones. Las pruebas preparadas de Chrome 10/20 quedaron interrumpidas; no tienen resultados finales. No se repiten benchmarks para este checkpoint.
+
+Contraseñas, autocompletado personal, extensiones y Sync siguen sin habilitarse. Actualizaciones remotas y distribución Beta permanecen bloqueadas hasta cumplir sus puertas de seguridad y aceptación. Próximo bloque: reproducir y corregir la navegación/restauración intermitente, comprobar el resultado, después avanzar a Feather 3.0.
+
+## Misión 013 · Feather 2.0 · en curso
+
+Rama `mission-013/feather-v2`, [PR privada #15](https://github.com/ahgrxx-ship-it/nova-browser/pull/15)
+hacia Misión 012, sin fusiones ni cambios en main. Histéresis Rust, veto de
+interacción reciente, una optimización en vuelo, estados de pestaña, descarga
+manual confirmada con recuperación de URL/título/orden, exclusiones y GameSense
+manual persistente. EcoQoS solo en el hilo observador propio; no modifica juegos,
+CEF media/red ni prioridades globales. No hay descarte automático de actividad
+desconocida ni congelación que conserve todo el estado.
+
+El bloque 6690d91 pasó Rust CI, 28 pruebas Rust MSVC, dos CTest y las comprobaciones
+Windows de navegación, limpieza, persistencia, 20 pendientes, bienvenida y
+transferencias. El instalador se generó, pero el test de actualización conservaba
+el hash permitido de 0.9 y rechazó correctamente el 0.12 fijado. El siguiente
+bloque admite exactamente el hash validado de 0.12 y veta ofertas nuevas de
+descarga mientras se cierra una vista para optimización. Nueva validación en curso.
+La revisión visual sustituyó el checkbox GameSense ilegible por un botón Slate
+ON/OFF con cambios pendientes explícitos; se compila y añade regresión de UI.
+
+Pruebas locales con el candidato 6690d91, perfiles nuevos: cinco vistas cargadas,
+cuatro cierres confirmados, metadatos conservados y recuperación real por red.
+Un formulario sintético con texto editado rechazó la descarga mediante
+beforeunload; al seleccionarlo de nuevo conservaba el texto y no se recargó.
+Después se cerró normalmente, sin procesos propios residuales. No son pruebas
+con documentos, cuentas ni datos personales.
+
+Mediciones repetidas de 5/10/20 y resultados exactos en BENCHMARKS-013.md (en curso).
+Autenticación Google requiere revisión del propietario en perfil de prueba;
+GOOGLE-ECOSYSTEM.md incluye procedimiento y límites oficiales. Sin contraseñas,
+extracción de cookies, UA falso ni promesas de Chrome Sync. Media H.264/AAC no se
+habilita copiando DLL ni distribuyendo códecs sin autorización.
 
 ## Misión 012 · Feather Ecosystem · en curso
 

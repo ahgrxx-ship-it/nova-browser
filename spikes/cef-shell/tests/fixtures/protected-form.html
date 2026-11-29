@@ -1,0 +1,8 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Feather protected form</title>
+<style>body{background:#101118;color:#f5f6fa;font:20px Segoe UI;padding:40px}input{padding:12px;width:400px}p{max-width:600px}</style>
+<h1>Prueba local de trabajo sin guardar</h1>
+<p>Solo datos sintéticos. Este formulario solicita beforeunload; Feather debe conservarlo aunque se confirme una descarga manual.</p>
+<label>Dato de prueba <input aria-label="Dato de prueba"></label>
+<script>addEventListener('beforeunload',e=>{e.preventDefault();e.returnValue='';});</script>

@@ -96,3 +96,54 @@ memoria a pestañas individuales ni ofrece una acción para matar procesos.
 La lista solo se repinta cuando cambia y se conserva su posición de scroll.
 
 El bloque 15cb039 pasó [Windows completo](https://github.com/ahgrxx-ship-it/nova-browser/actions/runs/45897818168), incluida restauración de veinte pendientes. La exportación y la lista por PID se comprobaron en el PC con datos aislados; el anillo de foco compacto de la primera fila necesita refinamiento visual.
+
+
+## Misión 013 · contrato 2.0 en validación
+
+La autorización manual no se guarda por dominio ni habilita descarte automático.
+Cada acción revisa otra vez, después de confirmar: pestaña de fondo, 30 segundos
+sin interacción/selección, URL HTTP(S) guardable, sin navegación/restauración,
+transferencias, exclusión, fijado, cierre ni aviso previo de trabajo sin guardar.
+La actividad multimedia/formularios/edición sigue desconocida en este adaptador:
+el usuario debe revisar la pestaña y aceptar que solo se conservarán URL/título/orden.
+No se presenta como restauración de formularios ni del historial Atrás/Adelante.
+
+CEF no ofrece en las cabeceras fijadas una API nativa windowed para congelar o
+descartar conservando toda la página. IsAudioMuted no significa ausencia de audio.
+CefAudioHandler redirigiría el audio a callbacks y no se añade solo para espiarlo.
+La operación usa CloseBrowser(false), nunca KillTask ni CloseBrowser(true).
+OnBeforeUnloadDialog cancela la optimización ante cualquier aviso; OnBeforeClose
+es el único punto que convierte la vista cerrada en metadatos optimizados.
+Se conserva el perfil compartido; los procesos pueden ser compartidos y no se
+promete que cada cierre termine un renderizador independiente.
+
+Solo existe un cierre de optimización en vuelo. Seleccionar una descargada crea
+su nueva vista CEF en el mismo puesto, con indicador de restauración y error
+recuperable. Las descargadas manualmente no se precargan al quedar inactivas.
+El panel de ciclo de vida muestra estados y motivos conocidos; lo desconocido
+permanece protegido por defecto. Los controles no están expuestos a JavaScript.
+
+Presión Rust: crítica con menos del 8 % libre o 256 MiB; sale de crítica al
+alcanzar 12 % y 512 MiB. Elevada por debajo del 15 %; después de presión no vuelve
+a normal hasta 22 %. Contadores inválidos se identifican como desconocidos.
+No dispara descartes automáticos. Muestreo de 5 s con panel/crítica, 10 s elevada;
+GameSense manual usa 60 s con presión normal y panel cerrado e impide precargas.
+Al desactivarlo vuelven los intervalos del perfil, sin modificar páginas cargadas.
+
+EcoQoS se aplica exclusivamente al hilo observador de NORT cuando GameSense está
+activo y su panel cerrado. Se restaura el control heurístico del sistema al salir.
+No cambia prioridades de procesos, renderizadores, audio, red, descargas, juegos
+ni anticheat. El resultado/error de SetThreadInformation se muestra, sin afirmar
+ahorro energético o FPS. [Contrato Microsoft](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-setthreadinformation).
+[GameBar.Visible](https://learn.microsoft.com/en-us/uwp/api/windows.gaming.ui.gamebar.visible?view=winrt-26100)
+solo indica visibilidad de la superposición: no es una prueba de que el usuario
+esté jugando. No se implementa detección automática ni escaneo de juegos.
+
+
+Prueba negativa reproducible: servir `tests/fixtures/protected-form.html` solo
+por loopback en un perfil de prueba. Hacer clic y escribir texto sintético (para
+activar la protección Chromium), abrir otra pestaña, esperar 30 s y revisar la
+descarga manual. El aviso de la página debe cancelar el cierre, el motivo cambiar
+a trabajo sin guardar y el input conservar su valor al volver. Verificado en
+6690d91; no significa que todas las páginas implementen beforeunload correctamente.
+El propietario debe revisar siempre audio, llamadas y trabajo antes de aceptar.
