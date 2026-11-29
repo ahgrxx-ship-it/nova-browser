@@ -9,6 +9,16 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 New-Item -ItemType Directory -Force -Path $BuildRoot | Out-Null
 $BuildRoot = (Resolve-Path -LiteralPath $BuildRoot).Path
+$cmakeCommand=Get-Command cmake.exe -CommandType Application -ErrorAction SilentlyContinue
+$cmakeExecutable=if ($cmakeCommand) { $cmakeCommand.Source } else { $null }
+if (!$cmakeExecutable) {
+    $vswhere=Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+    if (Test-Path -LiteralPath $vswhere) {
+        $cmakeExecutable=& $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.CMake.Project -find 'Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe' | Select-Object -First 1
+    }
+}
+if (!$cmakeExecutable) { throw 'CMake is required (PATH or the installed Visual Studio CMake component).' }
+$ctestExecutable=Join-Path (Split-Path -Parent $cmakeExecutable) 'ctest.exe'
 $cef = 'cef_binary_156.0.32+g3d1f4ab+chromium-156.0.8078.109_windows64_minimal'
 $archive = Join-Path $BuildRoot "$cef.tar.bz2"
 $cefRoot = Join-Path $BuildRoot $cef
@@ -25,6 +35,6 @@ if (-not (Test-Path -LiteralPath (Join-Path $cefRoot 'cmake/FindCEF.cmake'))) {
 }
 
 $build = Join-Path $BuildRoot 'build'
-cmake -S $PSScriptRoot -B $build -A x64 "-DCEF_ROOT=$cefRoot"
-cmake --build $build --config Release --parallel $Parallel
-ctest --test-dir $build -C Release --output-on-failure
+& $cmakeExecutable -S $PSScriptRoot -B $build -A x64 "-DCEF_ROOT=$cefRoot"
+& $cmakeExecutable --build $build --config Release --parallel $Parallel
+& $ctestExecutable --test-dir $build -C Release --output-on-failure
