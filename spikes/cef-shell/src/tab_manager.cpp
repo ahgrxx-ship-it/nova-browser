@@ -64,6 +64,19 @@ std::size_t TabManager::PendingCount() const {
   return count;
 }
 
+int TabManager::NextPendingRestore(const std::vector<int>& preferred, bool allow_neighbor) const {
+  for (const auto& tab : tabs_)
+    if (!tab.pending && (tab.loading || tab.restoring)) return 0;
+  for (const int id : preferred) {
+    const int index = IndexOf(id);
+    if (index >= 0 && tabs_[index].pending && !tabs_[index].optimized) return id;
+  }
+  if (allow_neighbor)
+    for (const auto& tab : tabs_)
+      if (tab.pending && !tab.optimized) return tab.id;
+  return 0;
+}
+
 
 // Called only after CEF confirms the independent browser has actually closed.
 bool TabManager::Park(int id, int placeholder) {

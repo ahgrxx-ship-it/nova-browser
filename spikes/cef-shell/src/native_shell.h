@@ -50,6 +50,7 @@ class NativeShell {
   void SetSelectedTab(int index);
   void SetAddress(const std::wstring& address, bool force = false);
   void FocusAddress();
+  bool AddressEditing() const { return address_edited_; }
   void SetHistory(bool can_go_back, bool can_go_forward);
   void SetLoading(bool loading);
   void SetTabLoading(int id, bool loading);

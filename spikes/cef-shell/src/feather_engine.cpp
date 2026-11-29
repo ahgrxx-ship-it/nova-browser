@@ -37,8 +37,19 @@ bool FeatherEngine::Excluded(const std::wstring& host) const {
   return std::find(excluded_.begin(),excluded_.end(),key)!=excluded_.end();
 }
 bool FeatherEngine::WarmNeighbor() const {
+  MEMORYSTATUSEX memory{sizeof(memory)};
+  if (!GlobalMemoryStatusEx(&memory)) return false;
   std::lock_guard lock(mutex_);
-  return !game_sense_ && sample_.pressure==0 && sample_.valid && nort_feather_can_warm(mode_,sample_.total,sample_.available);
+  return !game_sense_ && sample_.valid &&
+      nort_feather_pressure(sample_.pressure,memory.ullTotalPhys,memory.ullAvailPhys)==0 &&
+      nort_feather_can_warm(mode_,memory.ullTotalPhys,memory.ullAvailPhys);
+}
+bool FeatherEngine::BackgroundRestoreReady() const {
+  MEMORYSTATUSEX memory{sizeof(memory)};
+  if (!GlobalMemoryStatusEx(&memory)) return false;
+  std::lock_guard lock(mutex_);
+  return !game_sense_ && sample_.valid &&
+      nort_feather_pressure(sample_.pressure,memory.ullTotalPhys,memory.ullAvailPhys)==0;
 }
 bool FeatherEngine::Reply(std::uint32_t serial,CefRefPtr<CefDictionaryValue> reply) {
   if(serial!=request_)return false;

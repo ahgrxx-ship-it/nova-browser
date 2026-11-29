@@ -21,6 +21,7 @@ class FeatherEngine {
   bool GameSense() const { return game_sense_.load(); }
   bool Excluded(const std::wstring& host) const;
   bool WarmNeighbor() const;
+  bool BackgroundRestoreReady() const;
  private:
   struct ProcessSample {
     DWORD pid=0;

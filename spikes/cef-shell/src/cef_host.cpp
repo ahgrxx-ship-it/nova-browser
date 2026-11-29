@@ -325,20 +325,24 @@ class CefHost final : public BrowserCommands,
   }
 
   void RestoreIdle() override {
-    if(shutting_down_ || feather_.GameSense())return;
-    std::vector<int> load;
-    int warm_slot=0;
-    for(const auto& tab:tabs_.Tabs())if(tab.pending && !tab.optimized) {
+    // Never start speculative CEF work over typing, user navigation, a close,
+    // another creation or uncertain/constrained memory. Selection still loads
+    // a requested tab immediately through RefreshActive.
+    if (shutting_down_ || !restored_previous_ || !session_ready_ || !initial_home_ready_ ||
+        external_launch_ || creating_parent_ || shell_.AddressEditing() || !tabs_.PendingCount() ||
+        !feather_.BackgroundRestoreReady()) return;
+    std::vector<int> preferred;
+    for (const auto& tab : tabs_.Tabs()) if (tab.pending && !tab.optimized) {
       CefURLParts parts;
-      const bool excluded=CefParseURL(tab.address,parts) && feather_.Excluded(CefString(&parts.host).ToWString());
-      if(excluded)load.push_back(tab.id);
-      else if(!warm_slot && feather_.WarmNeighbor())warm_slot=tab.id;
+      if (CefParseURL(tab.address, parts) && feather_.Excluded(CefString(&parts.host).ToWString()))
+        preferred.push_back(tab.id);
     }
-    if(warm_slot)load.push_back(warm_slot);
-    for(const int id:load) {
-      const auto* tab=tabs_.Find(id);
-      if(tab && tab->pending)CreateTab(tab->address.empty() ? CefString(kStartPage) : CefString(tab->address),id);
-    }
+    const int id = tabs_.NextPendingRestore(preferred, !restore_neighbor_started_ && feather_.WarmNeighbor());
+    const auto* tab = tabs_.Find(id);
+    if (!tab) return;
+    const bool neighbor = std::find(preferred.begin(), preferred.end(), id) == preferred.end();
+    const CefString target(tab->address.empty() ? CefString(kStartPage) : CefString(tab->address));
+    if (CreateTab(target, id) && neighbor) restore_neighbor_started_ = true;
   }
 
   void Navigate(const std::wstring& address) override {
@@ -611,7 +615,10 @@ class CefHost final : public BrowserCommands,
         if (!data_.Send(BrowserData::Op::Visit, url, title)) StorageError();
       }
     }
-    if (!loading) SaveSession();
+    if (!loading) {
+      SaveSession();
+      if (restored_previous_ && session_ready_) shell_.PostRestoreWarm();
+    }
     if (tab->id == tabs_.ActiveId()) {
       shell_.SetTransport(loading ? NativeShell::Transport::Unknown : VisibleTransport(browser));
       shell_.SetHistory(can_go_back, can_go_forward);
@@ -621,27 +628,27 @@ class CefHost final : public BrowserCommands,
 
   void OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int status) override {
     if (!frame->IsMain()) return;
-    if(CompleteInitialNavigation(browser))return;
+    if(frame->GetURL() == kStartPage && CompleteInitialNavigation(browser))return;
+    if (status <= 0) return;  // about:blank is not the restored HTTP response.
     // An HTTP error page still completed its navigation. Keeping it in the
     // restoring state hides its title and permanently vetoes tab actions.
     const bool successful = status >= 200 && status < 400;
     if (auto* tab=tabs_.Find(browser->GetIdentifier())) {
-      if(tab->restoring && !tab->address.empty() && frame->GetURL()==kStartPage)return;
+      if(tab->restoring && !tab->address.empty() &&
+         (frame->GetURL()==kStartPage || frame->GetURL()=="about:blank"))return;
       tab->restoring=false;
       if(tab->id==tabs_.ActiveId())shell_.SetStatus(tab->title);
     }
-    if (successful && restored_previous_ && session_ready_ && !restore_warmed_ && browser->GetIdentifier()==tabs_.ActiveId()) {
-      restore_warmed_=true;
-      shell_.PostRestoreWarm();
-    }
+    if (restored_previous_ && session_ready_) shell_.PostRestoreWarm();
     if (auto* tab = tabs_.Find(browser->GetIdentifier()); successful && tab && tab->track_visit) {
       tab->completed_url = frame->GetURL().ToString();
     }
   }
 
   void OnLoadError(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, ErrorCode error,
-                   const CefString& error_text, const CefString&) override {
-    if(frame->IsMain() && CompleteInitialNavigation(browser))return;
+                   const CefString& error_text, const CefString& failed_url) override {
+    if(frame->IsMain() && error!=ERR_ABORTED && failed_url==kStartPage &&
+       CompleteInitialNavigation(browser))return;
     if(frame->IsMain() && error!=ERR_ABORTED) {
       if(auto* tab=tabs_.Find(browser->GetIdentifier()))tab->restoring=false;
     }
@@ -733,7 +740,7 @@ class CefHost final : public BrowserCommands,
       if(auto* active_tab=tabs_.Find(tabs_.ActiveId()))active_tab->restoring=false;
       if(initial_home_ready_) {
         if(const auto* active_tab=tabs_.Find(tabs_.ActiveId()))shell_.SetStatus(active_tab->title);
-        restore_warmed_=true;shell_.PostRestoreWarm();
+        shell_.PostRestoreWarm();
       }
     } else {
       initial_home_ready_=true;
@@ -824,6 +831,7 @@ class CefHost final : public BrowserCommands,
   };
 
   bool CreateTab(const CefString& url, int pending_slot = 0) {
+    if (creating_parent_) return false;  // CreateBrowserSync can pump native messages.
     const auto bounds = shell_.ContentBounds();
     const int height = bounds.bottom - bounds.top;
     creating_parent_ = CreateWindowExW(0, L"STATIC", nullptr,
@@ -1000,7 +1008,7 @@ class CefHost final : public BrowserCommands,
   int displayed_tab_id_ = 0;
   bool restore_on_start_ = true;
   bool restored_previous_ = false;
-  bool restore_warmed_ = false;
+  bool restore_neighbor_started_ = false;
   std::uint32_t startup_session_request_ = 0;
   std::uint32_t previous_session_request_ = 0;
   std::string saved_session_;

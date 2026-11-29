@@ -147,3 +147,27 @@ descarga manual. El aviso de la página debe cancelar el cierre, el motivo cambi
 a trabajo sin guardar y el input conservar su valor al volver. Verificado en
 6690d91; no significa que todas las páginas implementen beforeunload correctamente.
 El propietario debe revisar siempre audio, llamadas y trabajo antes de aceptar.
+
+
+## M014 · restauración de fondo acotada (pendiente de Windows)
+
+El siguiente bloque sustituye el bucle que creaba todas las exclusiones por una
+selección de una sola candidata. TabManager impide otra restauración de fondo
+mientras una vista cargada navega o se restaura; conserva orden y selección. Las
+exclusiones tienen prioridad sobre un único vecino especulativo. Las pestañas
+manualmente descargadas no se despiertan automáticamente.
+
+La admisión comprueba memoria disponible actual mediante GlobalMemoryStatusEx y
+la política Rust con histéresis existente. Con presión desconocida/restringida,
+GameSense, texto en edición, navegación explícita o cierre no inicia trabajo de
+fondo. No cambia la carga bajo demanda al seleccionar una pestaña. Después de una
+navegación explícita, la precarga de esta restauración queda cancelada durante la
+ejecución; las pendientes siguen disponibles para selección manual. No introduce
+temporizadores ni procesos: continúa mediante eventos de fin de navegación.
+
+Se añaden casos de cola a CTest y restore_serial.py con cinco páginas loopback
+retardadas, exclusión explícita y verificación de concurrencia HTTP, selección y
+metadatos. La prueba requiere margen real de memoria; localmente se detuvo antes
+de crear un perfil por falta de margen. No es un fallo observado del navegador ni
+una prueba aprobada. Compilación y ejecución de este bloque siguen pendientes.
+No se anuncia ahorro de RAM ni mejora de latencia por esta modificación.
