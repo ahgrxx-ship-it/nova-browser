@@ -4,6 +4,19 @@ Actualizado el 30 de noviembre de 2026.
 
 ## Checkpoint local · Liquid/CPU · Preview 2
 
+CI nuevo: Rust 46325895580 y las 29 pruebas MSVC del job Windows aprobaron.
+Windows 46325895581 se detuvo antes de compilar CEF porque el descubrimiento de
+CMake devolvió dos ejecutables y trató ambas rutas como una. Se corrige tomando
+solo el primer resultado; nueva validación remota pendiente. La compilación
+local Preview 2 sí terminó. No se atribuye este fallo a CEF ni al código Rust.
+
+Diagnóstico adicional: sonda de CPU/hilos propia con lectura Windows y duración
+acotada, ejecutada durante 10,03 s en Home aislado: 0,1557 % del equipo, cohortes
+estables. Una sola observación no valida el objetivo sostenido. El intento de
+traza por flags de Chromium no generó archivo y se cerró normalmente, sin procesos
+NORT residuales; falta instrumentar las APIs CEF de tracing. No se capturó ETW
+global ni se modificaron procesos/configuración externos.
+
 La actualización completa de 16 secciones está conservada en MISSION-014-LIQUID-CPU.md y tiene prioridad sobre las instrucciones visuales anteriores. No hay Beta validada. Este checkpoint sustituye los bloqueos históricos de compilación/entrega que se conservan más abajo.
 
 - Recuperada la compilación Windows con las herramientas autorizadas; CEF binario oficial 156.0.32 / Chromium 156.0.8078.109, SHA256 fijado. No se recompiló Chromium. Preview 1 conservada y Preview 2 generada en `<Desktop>/NORT-Builds/0.20.0-preview.2`, con instalador, portable, README y hashes. Paquetes sin firma Authenticode.

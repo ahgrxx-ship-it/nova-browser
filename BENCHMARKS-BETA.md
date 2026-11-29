@@ -1,5 +1,27 @@
 # NORT Project Beta · estado de medición
 
+## Preview 2 · diagnóstico inicial de CPU
+
+`tests/cpu_tree_probe.py` observa solo el árbol del PID NORT seleccionado y
+sus hilos, mediante contadores Windows y durante un intervalo limitado. No
+recoge URLs, argumentos, nombres de procesos externos ni pilas. Conserva el
+identificador de creación de procesos/hilos y marca cohortes cambiantes. Los
+procesos de vida menor que el intervalo pueden quedar fuera, incluso con
+extremos estables. No identifica funciones calientes ni trabajo completado.
+
+Una observación Home aislada de 10,03 s en Preview 2 dio 0,1557 % de la capacidad
+total de seis procesadores lógicos, con cohortes estables: proceso raíz 0,1298 %,
+otro proceso propio 0,0260 %. Datos numéricos completos en
+`docs/benchmarks/beta/preview2-home-cpu.json`. No hay tres repeticiones ni
+comparación equivalente; no demuestra CPU sostenida de vídeo/MotionMark.
+
+Se intentó una traza de inicio de 20 s usando las opciones oficiales de
+[Chromium 156](https://github.com/chromium/chromium/blob/156.0.8078.109/components/tracing/common/tracing_switches.cc),
+sin flags inseguros y únicamente con perfil temporal de prueba. No apareció
+archivo de traza, tampoco después del cierre normal; no existe una traza Perfetto
+validada. Continuar con la API oficial CefBeginTracing/CefEndTracing en un
+modo de diagnóstico aislado, antes de atribuir causas a funciones concretas.
+
 ## Preview 1 · 50 pestañas pendientes · 30-11-2026
 
 Datos: `docs/benchmarks/beta/preview1-pending50-idle.json`, binario local basado

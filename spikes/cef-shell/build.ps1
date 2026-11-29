@@ -9,7 +9,7 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 New-Item -ItemType Directory -Force -Path $BuildRoot | Out-Null
 $BuildRoot = (Resolve-Path -LiteralPath $BuildRoot).Path
-$cmakeCommand=Get-Command cmake.exe -CommandType Application -ErrorAction SilentlyContinue
+$cmakeCommand=Get-Command cmake.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
 $cmakeExecutable=if ($cmakeCommand) { $cmakeCommand.Source } else { $null }
 if (!$cmakeExecutable) {
     $vswhere=Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
