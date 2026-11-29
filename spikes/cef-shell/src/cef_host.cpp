@@ -14,6 +14,7 @@
 
 #include <shellapi.h>
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
@@ -35,6 +36,7 @@ extern "C" bool nort_persistent_url_valid(const std::uint8_t*, std::size_t);
 extern "C" bool nort_feather_restore_deferred(std::size_t, std::size_t, std::size_t);
 
 extern "C" bool nort_navigation_input_valid(const std::uint8_t* data, std::size_t length);
+extern "C" std::size_t nort_omnibox_resolve(const std::uint8_t*, std::size_t, bool, std::uint8_t*, std::size_t);
 
 namespace {
 constexpr char kStartPage[] = "https://nort.invalid/";
@@ -73,7 +75,7 @@ bool IsDiagnosticUrl(const CefURLParts& parts) {
   const auto host = CefString(&parts.host);
   return scheme == "chrome" && CefString(&parts.path) == "/" &&
          CefString(&parts.query).empty() &&
-         (host == "sandbox" || host == "process-internals");
+         (host == "sandbox" || host == "process-internals" || host == "gpu");
 }
 
 bool IsWebUrl(const CefURLParts& parts) {
@@ -353,17 +355,16 @@ class CefHost final : public BrowserCommands,
     const bool frame_valid = frame && frame->IsValid();
     shell_.NavigationDiagnostic(2,initial_home_ready_,frame_valid);
     const auto input = CefString(address).ToString();
-    if (!nort_navigation_input_valid(
-            reinterpret_cast<const std::uint8_t*>(input.data()), input.size())) {
+    std::array<std::uint8_t, 3 * 16 * 1024 + 128> resolved{};
+    const auto resolved_size=nort_omnibox_resolve(
+        reinterpret_cast<const std::uint8_t*>(input.data()),input.size(),UseGoogleSearch(),
+        resolved.data(),resolved.size());
+    if (!resolved_size) {
       shell_.SetStatus(NortText(L"Enter a valid web address", L"Introduce una direcci\u00f3n web v\u00e1lida"));
       shell_.NavigationDiagnostic(3,initial_home_ready_,frame_valid);
       return;
     }
-    const auto first = address.find_first_not_of(L" ");
-    const auto last = address.find_last_not_of(L" ");
-    if (first == std::wstring::npos) return;
-    auto url = address.substr(first, last - first + 1);
-    if (url.find(L"://") == std::wstring::npos) url.insert(0, L"https://");
+    const CefString url(std::string(reinterpret_cast<const char*>(resolved.data()),resolved_size));
     CefURLParts parts;
     if (!CefParseURL(url, parts) || (!IsWebUrl(parts) && !IsDiagnosticUrl(parts))) {
       shell_.SetStatus(NortText(L"Use an HTTP or HTTPS address", L"Usa una direcci\u00f3n HTTP o HTTPS"));

@@ -8,6 +8,105 @@ mod storage;
 mod storage_ffi;
 mod urls;
 
+/// Resolve native address-bar input into an owned URL copied to the caller.
+/// No allocation crosses the ABI and insufficient output space writes nothing.
+///
+/// # Safety
+/// `data` owns `length` readable bytes and `output` owns `capacity` writable bytes
+/// for this call. The regions must not overlap.
+#[no_mangle]
+pub unsafe extern "C" fn nort_omnibox_resolve(
+    data: *const u8,
+    length: usize,
+    google: bool,
+    output: *mut u8,
+    capacity: usize,
+) -> usize {
+    if data.is_null()
+        || output.is_null()
+        || length == 0
+        || length > 16 * 1024
+        || capacity > 64 * 1024
+    {
+        return 0;
+    }
+    std::panic::catch_unwind(|| {
+        let bytes = unsafe { std::slice::from_raw_parts(data, length) };
+        let Ok(input) = std::str::from_utf8(bytes) else {
+            return 0;
+        };
+        let Ok(url) = nort_browser::browser::omnibox::resolve(input, google) else {
+            return 0;
+        };
+        if url.len() > capacity {
+            return 0;
+        }
+        unsafe {
+            std::ptr::copy_nonoverlapping(url.as_ptr(), output, url.len());
+        }
+        url.len()
+    })
+    .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod omnibox_ffi_tests {
+    use super::*;
+    #[test]
+    fn copies_a_complete_query_and_does_not_partially_write() {
+        let input = b"chrome extensions";
+        let mut output = [0xa5; 128];
+        let n = unsafe {
+            nort_omnibox_resolve(
+                input.as_ptr(),
+                input.len(),
+                true,
+                output.as_mut_ptr(),
+                output.len(),
+            )
+        };
+        assert_eq!(
+            &output[..n],
+            b"https://www.google.com/search?q=chrome%20extensions"
+        );
+        assert_eq!(output[n], 0xa5);
+        let mut small = [0xa5; 4];
+        assert_eq!(
+            unsafe {
+                nort_omnibox_resolve(
+                    input.as_ptr(),
+                    input.len(),
+                    true,
+                    small.as_mut_ptr(),
+                    small.len(),
+                )
+            },
+            0
+        );
+        assert_eq!(small, [0xa5; 4]);
+        for invalid in [b"\xff".as_slice(), b"javascript:alert(1)", b"a\n"] {
+            assert_eq!(
+                unsafe {
+                    nort_omnibox_resolve(
+                        invalid.as_ptr(),
+                        invalid.len(),
+                        true,
+                        output.as_mut_ptr(),
+                        output.len(),
+                    )
+                },
+                0
+            );
+        }
+        assert_eq!(
+            unsafe {
+                nort_omnibox_resolve(std::ptr::null(), 1, true, output.as_mut_ptr(), output.len())
+            },
+            0
+        );
+    }
+}
+
 /// Validates raw address-bar input before the CEF adapter interprets the URL.
 ///
 /// # Safety

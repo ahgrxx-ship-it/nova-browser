@@ -1,6 +1,20 @@
 # Estado de desarrollo de NORT Browser
 
-Actualizado el 29 de noviembre de 2026.
+Actualizado el 30 de noviembre de 2026.
+
+## Checkpoint local · Liquid/CPU · Preview 2
+
+La actualización completa de 16 secciones está conservada en MISSION-014-LIQUID-CPU.md y tiene prioridad sobre las instrucciones visuales anteriores. No hay Beta validada. Este checkpoint sustituye los bloqueos históricos de compilación/entrega que se conservan más abajo.
+
+- Recuperada la compilación Windows con las herramientas autorizadas; CEF binario oficial 156.0.32 / Chromium 156.0.8078.109, SHA256 fijado. No se recompiló Chromium. Preview 1 conservada y Preview 2 generada en `<Desktop>/NORT-Builds/0.20.0-preview.2`, con instalador, portable, README y hashes. Paquetes sin firma Authenticode.
+- Omnibox Rust: palabras/frases y caracteres especiales se convierten en búsquedas; dominios, IP y localhost se distinguen de consultas. Rechaza protocolos peligrosos, controles, autoridades con credenciales y rutas locales implícitas. La validación final CEF sigue activa. FFI sin asignaciones transferidas ni escrituras parciales. Google predeterminado solo para configuraciones/perfiles nuevos; los existentes conservan su preferencia o el fallback anterior DuckDuckGo.
+- Comprobación real Preview 2: Ctrl+L, búsqueda `chrome extensions` con resultados Google sin iniciar sesión, y `example.com` hacia HTTPS. Un perfil sintético nuevo guardó Search/default=1. No constituye validación de Google Accounts, MFA, Gmail, Docs ni Chrome Sync. Sugerencias locales de historial/favoritos y su navegación por teclado aún pendientes.
+- Preview 2: cargo fmt --check, cargo check --locked Release MSVC, 24 pruebas del núcleo + 29 del puente y dos CTest aprobados. Compilación Release e instalador generados. CI del nuevo código pendiente; no atribuirle el verde del checkpoint anterior.
+- Preview 1: dos reaperturas persistentes, HTTPS/AppContainer y cierre normal aprobados; instalación/actualización aislada con binarios 0.12 y Preview, conservación de datos, desinstalación y portable aprobados mediante instaladores de prueba sin accesos directos ni registro de navegador. No se instaló sobre el perfil del propietario. La prueba serial adicional se detuvo por falta de margen de RAM, sin cerrar programas ajenos.
+- Medición Preview 1: tres sesiones sintéticas de 50 pestañas, una cargada y 49 pendientes, conservaron orden/activación. Mediana privada 166,92 MiB y primera respuesta sintética 492,22 ms; no equivale a 50 páginas cargadas ni demuestra ventaja sobre Chrome. BENCHMARKS-BETA.md conserva los límites y las muestras incompletas.
+- Diagnóstico real Preview 2 chrome://gpu: GTX 1650 activa, ANGLE D3D11, Canvas/composición/raster/WebGL y Video Decode anunciados por hardware; proceso GPU sandboxed. No demuestra el decodificador empleado en un vídeo concreto ni explica todavía MotionMark/4K. WPR está disponible, WPA no se encontró; no se capturaron procesos personales ni se impuso límite artificial de CPU.
+
+Siguiente bloque: perfilado acotado al navegador con carga equivalente, corregir la presentación de CPU durante cambios de procesos, completar Omnibox y comprobar preferencias heredadas/reapertura. Liquid, autenticación Google, extensiones, contraseñas y puertas Beta permanecen pendientes. Capturas locales auténticas en `<work>/cef-m014/evidence-preview2/`; no contienen cuentas del propietario.
 
 ## Misión 014 · Project Beta · Foundation en curso
 

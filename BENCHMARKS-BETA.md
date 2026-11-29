@@ -1,5 +1,28 @@
 # NORT Project Beta · estado de medición
 
+## Preview 1 · 50 pestañas pendientes · 30-11-2026
+
+Datos: `docs/benchmarks/beta/preview1-pending50-idle.json`, binario local basado
+en 53ffebb, CEF 156.0.32. Tres repeticiones sintéticas loopback: una página
+cargada y 49 pendientes; selección bajo demanda y conservación del orden
+aprobadas. Mediana de memoria privada 166,92 MiB (166,02–168,30), working set
+310,86 MiB (309,27–316,45). Primera petición sintética mediana 492,22 ms;
+activación bajo demanda 76,28 ms. Arranque con cachés del sistema disponibles,
+no arranque frío ni disponibilidad completa de todas las páginas.
+
+CPU en reposo por capacidad de toda la máquina: 0,3645 %, 0,0694 % y 0,0174 %.
+La segunda muestra cambió de cohorte de procesos y **no representa CPU completa**;
+no se presenta una mediana de esas tres como resultado válido. Incluso las
+cohortes estables pueden omitir procesos de vida menor que el intervalo.
+Otros programas del propietario seguían abiertos; condiciones no controladas.
+No demuestra los objetivos generales de CPU, ni ahorro frente a Chrome.
+
+Preview 2 incorpora Omnibox; esta medición no se le atribuye automáticamente.
+Su diagnóstico chrome://gpu informa GTX 1650, ANGLE D3D11, composición y
+Video Decode acelerados, GPU sandboxed. Falta medir códec/decodificador real,
+fotogramas y CPU por trabajo en vídeo/MotionMark. No hay límites de CPU ni
+reducciones de calidad implementados.
+
 No existe todavía una compilación Beta medida. Los objetivos de M014 son metas,
 no resultados. La referencia conservada está en [BENCHMARKS-013.md](BENCHMARKS-013.md)
 y `docs/benchmarks/013/`, incluidos los resultados desfavorables e incompletos.

@@ -1,4 +1,4 @@
-﻿#include "profiles.h"
+#include "profiles.h"
 #include "slate_dialog.h"
 
 #include <shlobj.h>
@@ -55,7 +55,7 @@ constexpr Copy setting_body[] = {
     {L"Manage transfers from the downloads button on the navigation bar.",L"Gestiona las transferencias desde el botón de descargas de la barra de navegación."},
     {L"Inactive tabs retain their page state. Closing a tab releases its browser view.",L"Las pestañas inactivas conservan su estado. Al cerrar una pestaña se libera su vista del navegador."},
     {L"Choose the language used by NORT. Reopen any existing panels to apply it.",L"Elige el idioma de NORT. Vuelve a abrir los paneles que ya estaban abiertos para aplicar el cambio."},
-    {L"NORT Browser 0.20.0-preview.1\nCEF 156 · Chromium 156\n\nMore speed. Less waste.",L"NORT Browser 0.20.0-preview.1\nCEF 156 · Chromium 156\n\nMore speed. Less waste."}};
+    {L"NORT Browser 0.20.0-preview.2\nCEF 156 · Chromium 156\n\nMore speed. Less waste.",L"NORT Browser 0.20.0-preview.2\nCEF 156 · Chromium 156\n\nMore speed. Less waste."}};
 
 bool IsId(const std::wstring& id) {
   if (id == kDefault) return true;
@@ -241,7 +241,8 @@ INT_PTR CALLBACK ProfileDialog(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
     std::wstring new_id(buffer+1,36);
     for (auto& c:new_id) if (c>=L'A' && c<=L'F') c+=L'a'-L'A';
     std::error_code ec;
-    if (!fs::create_directories(Directory(new_id),ec) || !Write(L"Names",new_id.c_str(),name.c_str())) {
+    if (!fs::create_directories(Directory(new_id),ec) || !Write(L"Names",new_id.c_str(),name.c_str()) ||
+        !Write(L"Search",new_id.c_str(),L"1")) {
       Error(dlg,L"Could not create this profile.",L"No se pudo crear el perfil."); return TRUE;
     }
     AddProfile(dlg,*picker,new_id);
@@ -590,12 +591,16 @@ bool SelectStartupProfile() {
                                show_test_welcome[0]==L'1';
   const bool profile_exists=fs::exists(root / L"profiles.ini",ec);
   if (ec) return false;
+  // Only a genuinely new configuration gets the new default. A legacy profile
+  // without a search key retains its prior DuckDuckGo fallback.
+  if (!profile_exists && !Write(L"Search",active.c_str(),L"1")) return false;
   // An existing configuration without this marker belongs to an older release.
   // A pending marker identifies a first run interrupted before its final write.
   if ((!n || fixture_welcome) && (!profile_exists || Value(L"Welcome",L"State",L"")==L"pending")) {
     if (!Write(L"Welcome",L"State",L"pending")) return false;
     Welcome w;
     w.es=NortSpanish();
+    w.use_google=Value(L"Search",active.c_str(),L"0")==L"1";
     const auto result=DialogBoxParamW(GetModuleHandleW(L"NORT.dll"),MAKEINTRESOURCEW(140),nullptr,
                                       WelcomeDialog,reinterpret_cast<LPARAM>(&w));
     if (result==-1) return false;
