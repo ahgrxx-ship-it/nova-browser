@@ -6,8 +6,8 @@ propietario; nunca se solicitan contraseñas a través de NORT.
 
 | Capacidad | Evidencia disponible | Pendiente |
 |---|---|---|
-| HTTP/HTTPS, navegación, pestañas | Pruebas Windows previas de M013; fallo de reapertura todavía abierto | Cerrar la regresión en PR #16 |
-| Persistencia SQLite y perfiles | MSVC, favoritos/sesiones y actualización 0.12 comprobados en pasos previos de CI | Suite actual completa y actualización Beta |
+| HTTP/HTTPS, navegación, pestañas | Windows CI 46293811553 / 2e47510: temporal, persistente y portable aprobados | Comprobar el binario entregado cuando se desbloqueen artefactos |
+| Persistencia SQLite y perfiles | MSVC, favoritos/sesiones, actualización 0.12 y desinstalación aprobados en CI 46293811553 | Actualización desde 0.13 y hacia la futura Beta |
 | Sandbox de red | AppContainer comprobado en pruebas previas; flags de aislamiento conservados | Revalidar en cada binario de entrega; no sustituir la comprobación real por flags |
 | Google Accounts / Gmail | Procedimiento manual en GOOGLE-ECOSYSTEM.md | Autenticación, redirecciones y persistencia legítimas con cuenta de prueba |
 | Drive / Maps | Navegación pública observada en M012 | Cuenta, edición, permisos y persistencia |

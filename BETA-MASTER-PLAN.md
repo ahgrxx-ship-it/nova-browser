@@ -1,15 +1,13 @@
-> Continuación 29-11-2026: PR privada #16 abierta, sin fusionar. Plan íntegro respaldado en 671739b. Diagnóstico 78942c9 publicado; cambios posteriores locales conservados. Foundation aún no pasa: navegación de reapertura reproducida, corrección de restauración HTTP 404/503 pendiente de compilación, cuota de artefactos alcanzada. Ver DEVELOPMENT_STATUS.md para la secuencia exacta; no hay Beta validada.
+> Checkpoint 29-11-2026: fuente 2e47510 publicada en PR #16. Rust y todas las pruebas funcionales Windows 46293811553 aprobadas: reapertura persistente/portable, actualización 0.12, cola serial de cinco páginas y HTTP 404/503. El job falló solo al subir artefactos por cuota; no hay binario nuevo descargable ni Beta validada. Continúan pendientes la revisión de parches CEF y las demás fases/puertas de aceptación.
 
-> Checkpoint 29-11-2026: base real 6dbd555 (PR #15). Fase A en curso: Rust CI, 28 pruebas MSVC, CTest, restauración y descarga manual aprobados; la reapertura portable en distribución falló. No hay Beta validada. Datos de M013 conservados; ninguna fase se considera terminada por estar documentada. Contraseñas, autocompletado de datos personales, extensiones y Sync permanecen sin activar hasta superar sus puertas de seguridad.
-
-| Fase | Alcance | Estado inicial | Puerta de salida |
+| Fase | Alcance | Estado | Puerta de salida |
 |---|---|---|---|
-| A | M013, arquitectura, base de medición | En curso | Persistencia/actualización/CI reproducibles |
-| B | Feather, Instant, GameSense | Parcial heredado | Estados y costes medidos, trabajo protegido |
+| A | M013, arquitectura, base de medición | Regresiones comprobadas; entrega/auditoría pendientes | Persistencia/actualización/CI reproducibles |
+| B | Feather, Instant, GameSense | Parcial; cola serial comprobada | Estados y costes medidos, trabajo protegido |
 | C | Google, medios, permisos | Pendiente | Matriz reproducible, flujos oficiales |
 | D | Slate, navegación diaria, biblioteca | Parcial heredado | UI real, teclado y DPI comprobados |
 | E | Credenciales, datos, extensiones, Sync | Deshabilitado / diseño | Revisión de seguridad e integración real |
-| F | Distribución, confianza, resistencia | Pendiente | Sección 33; si no, solo Preview/Alpha |
+| F | Distribución, confianza, resistencia | Bloqueada por validación/cuota | Sección 33; si no, solo Preview/Alpha |
 
 # NORT BROWSER — MISIÓN 014
 ## PROJECT BETA: THE NEXT GENERATION
