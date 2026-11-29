@@ -91,6 +91,18 @@ function Wait-WindowTitle([System.Diagnostics.Process] $Process, [string] $Title
         'NORT Browser | Example Domain' { 'example' }
         default { 'other' }
     }
+    $read = [Text.StringBuilder]::new(256)
+    $outcome = [UIntPtr]::Zero
+    $control = [NortTabSmoke]::GetDlgItem($Process.MainWindowHandle,103)
+    if ($control -ne [IntPtr]::Zero) {
+        $null = [NortTabSmoke]::SendMessageTimeoutW($control,0x000D,[IntPtr]256,$read,2,1000,[ref]$outcome)
+        $kind=if (!$read.Length) {'empty'} elseif ($read.ToString() -eq $script:fixtureTarget) {'fixture'} elseif ($read.ToString() -eq 'https://example.com/') {'example'} else {'other'}
+        Write-Host "Diagnostic address class: $kind (no URL recorded)."
+    }
+    if ($script:probeJournal -and (Test-Path -LiteralPath $script:probeJournal)) {
+        Write-Host 'Synthetic request journal (booleans only):'
+        Get-Content -LiteralPath $script:probeJournal -Tail 6 | Write-Host
+    }
     throw "Expected '$Title', observed $observed."
 }
 
@@ -113,7 +125,9 @@ $probe=$null
 try {
     if ($Persistent) {
         $portFile=Join-Path $FixtureRoot 'probe.port'
-        $probe=Start-Process python -ArgumentList @('-u',("`"$PSScriptRoot/profile-probe.py`"")) -WindowStyle Hidden -RedirectStandardOutput $portFile -PassThru
+        $script:probeJournal=Join-Path $FixtureRoot 'probe-requests.jsonl'
+        $script:fixtureTarget=$null
+        $probe=Start-Process python -ArgumentList @('-u',("`"$PSScriptRoot/profile-probe.py`""),'--journal',("`"$script:probeJournal`"")) -WindowStyle Hidden -RedirectStandardOutput $portFile -PassThru
         $until=[datetime]::UtcNow.AddSeconds(8)
         do { Start-Sleep -Milliseconds 100; $port=Get-Content -LiteralPath $portFile -ErrorAction SilentlyContinue } until ($port -or [datetime]::UtcNow -gt $until)
         if (!$port) { throw 'Loopback fixture did not start.' }
@@ -152,6 +166,7 @@ try {
             $result = [UIntPtr]::Zero
             if ($Persistent) {
                 $target="http://127.0.0.1:$port/"
+                $script:fixtureTarget=$target
                 if ($go -eq [IntPtr]::Zero -or $address -eq [IntPtr]::Zero) { throw 'Missing navigation controls for loopback fixture.' }
                 if (!$LegacyStartup) { Wait-WindowTitle $process 'NORT Home' }
                 Wait-ButtonLabel ([NortTabSmoke]::GetDlgItem($window,102)) 'Reload'
