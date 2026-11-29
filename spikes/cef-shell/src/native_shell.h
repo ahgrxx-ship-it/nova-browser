@@ -51,6 +51,8 @@ class NativeShell {
   void SetAddress(const std::wstring& address, bool force = false);
   void FocusAddress();
   bool AddressEditing() const { return address_edited_; }
+  // Test-only, numeric diagnostics. Never consumed by navigation or security policy.
+  void NavigationDiagnostic(unsigned stage, bool home_ready, bool frame_valid);
   void SetHistory(bool can_go_back, bool can_go_forward);
   void SetLoading(bool loading);
   void SetTabLoading(int id, bool loading);

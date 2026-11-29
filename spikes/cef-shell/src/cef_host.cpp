@@ -347,11 +347,15 @@ class CefHost final : public BrowserCommands,
 
   void Navigate(const std::wstring& address) override {
     const auto browser = ActiveBrowser();
-    if (!browser) return;
+    if (!browser) { shell_.NavigationDiagnostic(1,initial_home_ready_,false); return; }
+    const auto frame = browser->GetMainFrame();
+    const bool frame_valid = frame && frame->IsValid();
+    shell_.NavigationDiagnostic(2,initial_home_ready_,frame_valid);
     const auto input = CefString(address).ToString();
     if (!nort_navigation_input_valid(
             reinterpret_cast<const std::uint8_t*>(input.data()), input.size())) {
       shell_.SetStatus(NortText(L"Enter a valid web address", L"Introduce una direcci\u00f3n web v\u00e1lida"));
+      shell_.NavigationDiagnostic(3,initial_home_ready_,frame_valid);
       return;
     }
     const auto first = address.find_first_not_of(L" ");
@@ -362,16 +366,19 @@ class CefHost final : public BrowserCommands,
     CefURLParts parts;
     if (!CefParseURL(url, parts) || (!IsWebUrl(parts) && !IsDiagnosticUrl(parts))) {
       shell_.SetStatus(NortText(L"Use an HTTP or HTTPS address", L"Usa una direcci\u00f3n HTTP o HTTPS"));
+      shell_.NavigationDiagnostic(4,initial_home_ready_,frame_valid);
       return;
     }
-    if (const auto frame = browser->GetMainFrame()) {
+    if (frame) {
       external_launch_ = true;
       // CEF may still have its initial local Home navigation in flight. A
       // submitted address must not race that initialization or get overwritten.
       if(browser->GetIdentifier()==initial_browser_id_ && !initial_home_ready_) {
         initial_navigation_=CefString(&parts.spec).ToWString();
+        shell_.NavigationDiagnostic(5,initial_home_ready_,frame_valid);
         return;
       }
+      shell_.NavigationDiagnostic(6,initial_home_ready_,frame_valid);
       frame->LoadURL(CefString(&parts.spec));
     }
   }
@@ -663,7 +670,10 @@ class CefHost final : public BrowserCommands,
     initial_home_ready_=true;
     if(initial_navigation_.empty())return false;
     const auto target=std::move(initial_navigation_);initial_navigation_.clear();
-    if(const auto frame=browser->GetMainFrame())frame->LoadURL(target);
+    if(const auto frame=browser->GetMainFrame()) {
+      shell_.NavigationDiagnostic(7,initial_home_ready_,frame->IsValid());
+      frame->LoadURL(target);
+    }
     return true;
   }
   void SaveSession() {

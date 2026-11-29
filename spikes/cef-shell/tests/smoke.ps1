@@ -15,6 +15,8 @@ using System;
 using System.Runtime.InteropServices;
 using System.Text;
 public static class NortTabSmoke {
+    [DllImport("user32.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]
+    public static extern IntPtr GetPropW(IntPtr hwnd, string name);
     [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr hwnd);
     [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access,bool inherit,int id);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
@@ -92,6 +94,15 @@ function Wait-WindowTitle([System.Diagnostics.Process] $Process, [string] $Title
         default { 'other' }
     }
     $read = [Text.StringBuilder]::new(256)
+    $diagnostic = [NortTabSmoke]::GetPropW($Process.MainWindowHandle,'NORT.TestNavigation').ToInt64()
+    if ($diagnostic -gt 0) {
+        $flags = $diagnostic - 1
+        $stage = switch ($flags -band 255) {
+            1 {'no browser'} 2 {'entered'} 3 {'invalid input'} 4 {'invalid scheme'}
+            5 {'queued for Home'} 6 {'LoadURL issued'} 7 {'Home queue drained'} default {'unknown'}
+        }
+        Write-Host "Navigation stage: $stage; Home ready: $(!!($flags -band 256)); frame valid: $(!!($flags -band 512))."
+    }
     $outcome = [UIntPtr]::Zero
     $control = [NortTabSmoke]::GetDlgItem($Process.MainWindowHandle,103)
     if ($control -ne [IntPtr]::Zero) {

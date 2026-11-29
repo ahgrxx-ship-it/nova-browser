@@ -602,6 +602,14 @@ void NativeShell::SubmitAddress() {
   browser_.Navigate(std::wstring(buffer.data(), length));
 }
 
+void NativeShell::NavigationDiagnostic(unsigned stage, bool home_ready, bool frame_valid) {
+  if (!GetEnvironmentVariableW(L"NORT_TEST_STORAGE_ROOT", nullptr, 0)) return;
+  // A scalar window property avoids diagnostic files, URL logging and IPC bridges.
+  // External changes to this property cannot affect the application: it is write-only here.
+  const auto flags = (stage & 255u) | (home_ready ? 256u : 0u) | (frame_valid ? 512u : 0u);
+  SetPropW(window_, L"NORT.TestNavigation", reinterpret_cast<HANDLE>(static_cast<UINT_PTR>(flags + 1)));
+}
+
 void NativeShell::PostTabClose(int browser_id) {
   PostMessageW(window_, kFinishTabCloseMessage, browser_id, 0);
 }
