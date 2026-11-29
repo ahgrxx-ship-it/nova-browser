@@ -5,6 +5,16 @@
 **Deciders:** NORT engineering, Mission 001 audit.
 **Related:** [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md), [ROADMAP.md](ROADMAP.md), [SECURITY.md](SECURITY.md), [BENCHMARKS.md](BENCHMARKS.md), [MARKET_RESEARCH.md](MARKET_RESEARCH.md).
 
+## Current implementation checkpoint · Mission 014 (29 November 2026)
+
+The initial scaffold description below is historical. The implemented browser now lives in `spikes/cef-shell`: Win32/Slate owns native controls; independent CEF browsers render tabs; the Rust static library owns SQLite persistence and deterministic navigation/resource policy. `BrowserData` copies request data into a bounded worker queue and posts completion notifications; disk work runs outside the UI thread. CEF objects, tab state and windows remain UI-thread-owned. `TabManager::Park` only follows CEF `OnBeforeClose`; unloading retains URL/title/order, not DOM, form values or back/forward history. There is no general privileged JavaScript bridge.
+
+Audit priorities: `CreateBrowserSync` still blocks the UI while creating a view; exclusion preloads can create several views in one `RestoreIdle` call. These need bounded scheduling before more eager restoration. The portable restart navigation failure is still open; no performance change may conceal it. SQLite migrations and persistent/temporary profile separation are retained. The standalone GNU SQLite 0xc0000005 probe is not established as fixed by passing MSVC integration tests.
+
+The current adapter explicitly selects **Alloy style**. Modern CEF shares Chrome bootstrap; saying “switch runtime” is therefore insufficient. [CEF architecture](https://github.com/chromiumembedded/cef/blob/master/docs/architecture.md) describes the chrome-layer functionality; [CEF issue 3859](https://github.com/chromiumembedded/cef/issues/3859) documents limitations for extension UI in Alloy. A separate Chrome-style evaluation must demonstrate native embedding, lifecycle, profile isolation, sandbox, resource cost and benign local extensions before any migration. It does not grant Google authentication approval, Chrome Sync access or codec licensing. Keep the current engine while Foundation is repaired. Passwords, personal autofill, extensions and Sync are not active product capabilities.
+
+The pinned engine is CEF 156.0.30 / Chromium 156.0.8078.96. Its continued security support requires checking the [official build index](https://cef-builds.spotifycdn.com/index.html) and upstream security releases at release time; this checkpoint does not certify that it is the latest patched version. No engine download or migration was performed for this audit.
+
 ## 1. Context
 
 NORT is a Windows-first browser project for modest computers (4 GB, 8 GB, and 16 GB RAM). The product promise is not a single low idle-memory number; it is a computer that **feels faster while browsing**: fast startup, immediate interface response, fluid tab switching, intelligent memory management, progressive session restoration, strong web compatibility, a premium interface, and credible security and privacy.

@@ -142,8 +142,10 @@ jobs:
           path: "${{ runner.temp }}/nort-cef/build/package"
           if-no-files-found: error
           retention-days: 1
+      # Test-only reuse already has an immutable artifact; do not upload the same
+      # 414 MB distribution again or consume storage for unchanged application bits.
       - name: Upload Windows test package
-        if: ${{ !cancelled() && (steps.package.outcome == 'success' || steps.prebuilt.outcome == 'success') }}
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: ${{ job.status == 'success' && 'NORT-0.13.0-windows-x64' || 'NORT-0.13.0-windows-x64-candidate' }}

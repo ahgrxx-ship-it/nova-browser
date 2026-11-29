@@ -176,10 +176,11 @@ try {
                 $readback = [Text.StringBuilder]::new(256)
                 $sent = [NortTabSmoke]::SendMessageTimeoutW($address,0x000D,[IntPtr]256,$readback,2,1000,[ref]$result)
                 if ($sent -eq [IntPtr]::Zero -or $readback.ToString() -cne $target) { throw "Loopback URL did not remain in the address bar in cycle $attempt." }
-                # Send the native navigation command directly. BM_CLICK is unreliable on
-                # an inactive legacy owner-drawn button in a headless CI desktop.
-                if ([NortTabSmoke]::SendMessageTimeoutW($window,0x0111,[IntPtr]104,$go,2,1000,[ref]$result) -eq [IntPtr]::Zero) {
-                    throw "Loopback navigation button did not respond in cycle $attempt."
+                # Use the same queued native command as the public HTTPS check.
+                # Keep CEF navigation on the application's normal message-loop turn,
+                # rather than inside a cross-process synchronous SendMessage call.
+                if (-not [NortTabSmoke]::PostMessageW($window,0x0111,[IntPtr]104,$go)) {
+                    throw "Loopback navigation command could not be queued in cycle $attempt."
                 }
                 }
                 $expected=if ($attempt -eq 1) { 'Fixture fresh' } else { 'Fixture retained' }
