@@ -10,6 +10,12 @@ El último CI M013 pasó Rust, 28 pruebas MSVC, dos CTest, HTTPS/AppContainer, l
 
 BENCHMARKS-013.md conserva medianas, rangos y datos crudos de las mediciones anteriores. Con todas las páginas cargadas no se demuestra una mejora relevante frente a 0.12. La reducción al cerrar vistas se presenta por separado y con sus limitaciones. Las pruebas preparadas de Chrome 10/20 quedaron interrumpidas; no tienen resultados finales. No se repiten benchmarks para este checkpoint.
 
+Checkpoint adicional: [CI dirigido 46291694269](https://github.com/ahgrxx-ship-it/nova-browser/actions/runs/46291694269) reprodujo el fallo con el binario 6dbd555: la dirección seguía siendo la sintética, pero el servidor no recibió una segunda petición. No demuestra pérdida de cookies. Rust CI pasó. El siguiente cambio usa PostMessage para esa navegación igual que HTTPS; su validación remota sigue pendiente. GitHub rechazó subir otro artefacto por cuota de almacenamiento; no se borraron artefactos ni se activó facturación. El flujo evita volver a subir distribuciones idénticas durante pruebas por reutilización.
+
+Se reprodujo además en el candidato 6690d91 un bloqueo de restauración ante HTTP 404, usando solo loopback y un perfil nuevo. La prueba falló en el estado esperado y el navegador se cerró sin procesos propios residuales. La corrección C++ libera el estado restaurando también ante páginas HTTP de error, conservando la regla de historial exitoso; el test comprueba 404/503, cambio de pestaña y conservación de metadatos. La compilación y el resultado posterior a la corrección están pendientes: no se declara resuelto.
+
+Hay commits locales posteriores a 78942c9 pendientes de subir. GitHub Desktop está minimizado y su automatización rechaza restaurarlo con «user input was detected». Se pidió restaurar su ventana; no se reinició autenticación ni se cambiaron ajustes. Continuación exacta: publicar primero 5c551cf y validar el cambio de prueba con el binario idéntico; después publicar el bloque HTTP y ejecutar su compilación/regresión Windows. No borrar el candidato original ni descartar cambios para lograr CI verde.
+
 Contraseñas, autocompletado personal, extensiones y Sync siguen sin habilitarse. Actualizaciones remotas y distribución Beta permanecen bloqueadas hasta cumplir sus puertas de seguridad y aceptación. Próximo bloque: reproducir y corregir la navegación/restauración intermitente, comprobar el resultado, después avanzar a Feather 3.0.
 
 ## Misión 013 · Feather 2.0 · en curso

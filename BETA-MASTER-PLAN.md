@@ -1,3 +1,5 @@
+> Continuación 29-11-2026: PR privada #16 abierta, sin fusionar. Plan íntegro respaldado en 671739b. Diagnóstico 78942c9 publicado; cambios posteriores locales conservados. Foundation aún no pasa: navegación de reapertura reproducida, corrección de restauración HTTP 404/503 pendiente de compilación, cuota de artefactos alcanzada. Ver DEVELOPMENT_STATUS.md para la secuencia exacta; no hay Beta validada.
+
 > Checkpoint 29-11-2026: base real 6dbd555 (PR #15). Fase A en curso: Rust CI, 28 pruebas MSVC, CTest, restauración y descarga manual aprobados; la reapertura portable en distribución falló. No hay Beta validada. Datos de M013 conservados; ninguna fase se considera terminada por estar documentada. Contraseñas, autocompletado de datos personales, extensiones y Sync permanecen sin activar hasta superar sus puertas de seguridad.
 
 | Fase | Alcance | Estado inicial | Puerta de salida |

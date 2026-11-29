@@ -88,6 +88,10 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: pwsh
         run: python ./spikes/cef-shell/tests/benchmark_tree.py --exe "${{ runner.temp }}/nort-cef/build/package/NORT.exe" --kind nort --root "${{ runner.temp }}/nort-lazy-restore" --tabs 20 --repeats 1 --mode memory --verify-lazy
+      - name: Check restored HTTP error pages complete and remain navigable
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: python ./spikes/cef-shell/tests/restore_http_error.py --exe "${{ runner.temp }}/nort-cef/build/package/NORT.exe" --root "${{ runner.temp }}/nort-restore-http-error"
       - name: Check confirmed unload and URL-only recovery of owned blank fixtures
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: pwsh

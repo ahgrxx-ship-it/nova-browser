@@ -622,17 +622,19 @@ class CefHost final : public BrowserCommands,
   void OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int status) override {
     if (!frame->IsMain()) return;
     if(CompleteInitialNavigation(browser))return;
-    if (status < 200 || status >= 400) return;
+    // An HTTP error page still completed its navigation. Keeping it in the
+    // restoring state hides its title and permanently vetoes tab actions.
+    const bool successful = status >= 200 && status < 400;
     if (auto* tab=tabs_.Find(browser->GetIdentifier())) {
       if(tab->restoring && !tab->address.empty() && frame->GetURL()==kStartPage)return;
       tab->restoring=false;
       if(tab->id==tabs_.ActiveId())shell_.SetStatus(tab->title);
     }
-    if (restored_previous_ && session_ready_ && !restore_warmed_ && browser->GetIdentifier()==tabs_.ActiveId()) {
+    if (successful && restored_previous_ && session_ready_ && !restore_warmed_ && browser->GetIdentifier()==tabs_.ActiveId()) {
       restore_warmed_=true;
       shell_.PostRestoreWarm();
     }
-    if (auto* tab = tabs_.Find(browser->GetIdentifier()); tab && tab->track_visit) {
+    if (auto* tab = tabs_.Find(browser->GetIdentifier()); successful && tab && tab->track_visit) {
       tab->completed_url = frame->GetURL().ToString();
     }
   }
