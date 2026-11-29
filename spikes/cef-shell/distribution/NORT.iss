@@ -1,9 +1,9 @@
 [Setup]
 AppId=NORT.Browser.Test
 AppName=NORT Browser
-AppVersion=0.13.0
+AppVersion=0.20.0-preview.1
 AppPublisher=NORT Browser
-VersionInfoVersion=0.13.0.0
+VersionInfoVersion=0.20.0.1
 VersionInfoProductName=NORT Browser
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
