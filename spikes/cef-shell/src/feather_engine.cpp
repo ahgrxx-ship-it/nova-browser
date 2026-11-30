@@ -116,6 +116,7 @@ void FeatherEngine::Observe() {
     }
     std::map<std::pair<DWORD,std::uint64_t>,std::uint64_t> current;
     std::uint64_t delta=0;
+    bool matching_counters=true;
     for(const DWORD pid:ids) {
       const HANDLE process=OpenProcess(PROCESS_QUERY_INFORMATION|PROCESS_VM_READ,FALSE,pid);
       if(!process){++next.missing;continue;}
@@ -131,6 +132,7 @@ void FeatherEngine::Observe() {
           current[key]=cpu;
           next.details.push_back(ProcessSample{pid,counters.PrivateUsage,counters.WorkingSetSize,Ticks(created),cpu});
           if(const auto old=previous.find(key);old!=previous.end() && cpu>=old->second)delta+=cpu-old->second;
+          else matching_counters=false;
         } else ++next.missing;
       }
       CloseHandle(process);
@@ -138,7 +140,11 @@ void FeatherEngine::Observe() {
     const auto now=Clock::now();
     const double seconds=std::chrono::duration<double>(now-last).count();
     const DWORD cores=std::max<DWORD>(1,GetActiveProcessorCount(ALL_PROCESSOR_GROUPS));
-    next.cpu_valid=!previous.empty() && seconds>0;
+    // A renderer born/exited between endpoints cannot be silently counted as
+    // zero CPU. Suppress the aggregate until a matching readable cohort exists.
+    // Processes that both start and exit between samples can still be missed.
+    next.cpu_valid=!previous.empty() && seconds>0 && matching_counters &&
+                   next.missing==0 && current.size()==previous.size();
     for(auto& detail:next.details) {
       const auto old=previous.find(std::make_pair(detail.pid,detail.created));
       if(old!=previous.end() && detail.ticks>=old->second && seconds>0) {
@@ -164,8 +170,10 @@ void FeatherEngine::Refresh() {
   else {
     text=NortText(L"NORT private commit: ",L"Compromiso privado NORT: ")+MiB(s.private_bytes)+L"\r\n"+
       NortText(L"Working set sum: ",L"Suma de working sets: ")+MiB(s.working_set)+L"\r\n";
-    if(s.cpu_valid)text+=L"CPU: "+std::to_wstring(static_cast<int>(s.cpu+0.5))+L"% ";
-    else text+=L"CPU: — ";
+    if(s.cpu_valid) {
+      std::wostringstream value;value<<std::fixed<<std::setprecision(2)<<s.cpu;
+      text+=L"CPU: "+value.str()+L"% ";
+    } else text+=NortText(L"CPU: awaiting stable counters ",L"CPU: esperando contadores estables ");
     text+=NortText(L"(whole machine capacity)   Processes: ",L"(capacidad total del equipo)   Procesos: ")+std::to_wstring(s.processes)+L"\r\n";
     text+=NortText(L"System available: ",L"Disponible del sistema: ")+MiB(s.available)+L" / "+MiB(s.total)+L"\r\n";
     text+=NortText(L"System commit: ",L"Compromiso del sistema: ")+(s.commit_valid ? MiB(s.commit) : L"—")+L"\r\n";

@@ -6,12 +6,12 @@
 
 | Fase | Alcance | Estado | Puerta de salida |
 |---|---|---|---|
-| A | M013, arquitectura, base de medición | Regresiones comprobadas; entrega/auditoría pendientes | Persistencia/actualización/CI reproducibles |
+| A | M013, arquitectura, base de medición | Compilación y paquetes Preview locales recuperados; CI actualizado en curso | Persistencia/actualización/CI reproducibles |
 | B | Feather, Instant, GameSense | Parcial; cola serial comprobada | Estados y costes medidos, trabajo protegido |
 | C | Google, medios, permisos | Pendiente | Matriz reproducible, flujos oficiales |
-| D | Slate, navegación diaria, biblioteca | Parcial heredado | UI real, teclado y DPI comprobados |
+| D | Liquid, navegación diaria, biblioteca | Slate heredado; Omnibox corregido; Liquid pendiente | UI real, teclado y DPI comprobados |
 | E | Credenciales, datos, extensiones, Sync | Deshabilitado / diseño | Revisión de seguridad e integración real |
-| F | Distribución, confianza, resistencia | Bloqueada por validación/cuota | Sección 33; si no, solo Preview/Alpha |
+| F | Distribución, confianza, resistencia | Preview 1/2 locales sin firma; puertas Beta y subida de artefactos pendientes | Sección 33; si no, solo Preview/Alpha |
 
 # NORT BROWSER — MISIÓN 014
 ## PROJECT BETA: THE NEXT GENERATION

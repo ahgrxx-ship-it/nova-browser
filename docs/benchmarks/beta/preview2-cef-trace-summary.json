@@ -1,0 +1,189 @@
+{
+  "trace_bytes": 11555336,
+  "events": 54970,
+  "categories": {
+    "__metadata": 209,
+    "base,toplevel": 4083,
+    "toplevel": 24960,
+    "toplevel,mojom": 1776,
+    "base": 21109,
+    "disabled-by-default-cpu_profiler": 513,
+    "renderer.scheduler": 170,
+    "cc": 532,
+    "viz": 210,
+    "gpu": 285,
+    "gpu,toplevel.flow": 391,
+    "viz,benchmark,graphics.pipeline": 237,
+    "viz,input.scrolling": 31,
+    "cc,benchmark": 183,
+    "cc,disabled-by-default-devtools.timeline": 2,
+    "viz,benchmark": 30,
+    "ui,toplevel": 7,
+    "cc,raf_investigation": 3,
+    "benchmark,viz,disabled-by-default-display.framedisplayed": 3,
+    "cc,benchmark,disabled-by-default-devtools.timeline.frame": 236
+  },
+  "top_inclusive_thread_spans": [
+    {
+      "process": "15248",
+      "thread": "ThreadPoolForegroundWorker",
+      "event": "WorkerThread active",
+      "count": 1019,
+      "inclusive_wall_us": 559619,
+      "inclusive_thread_us": 508659
+    },
+    {
+      "process": "15248",
+      "thread": "ThreadPoolForegroundWorker",
+      "event": "ThreadPool_RunTask",
+      "count": 1155,
+      "inclusive_wall_us": 547331,
+      "inclusive_thread_us": 501106
+    },
+    {
+      "process": "GPU Process",
+      "thread": "ThreadPoolForegroundWorker",
+      "event": "WorkerThread active",
+      "count": 823,
+      "inclusive_wall_us": 114507,
+      "inclusive_thread_us": 104960
+    },
+    {
+      "process": "GPU Process",
+      "thread": "ThreadPoolForegroundWorker",
+      "event": "ThreadPool_RunTask",
+      "count": 978,
+      "inclusive_wall_us": 100811,
+      "inclusive_thread_us": 95880
+    },
+    {
+      "process": "15248",
+      "thread": "StackSamplingProfiler",
+      "event": "ThreadController active",
+      "count": 1508,
+      "inclusive_wall_us": 128526,
+      "inclusive_thread_us": 92046
+    },
+    {
+      "process": "15248",
+      "thread": "StackSamplingProfiler",
+      "event": "ThreadControllerImpl::RunTask",
+      "count": 2418,
+      "inclusive_wall_us": 101111,
+      "inclusive_thread_us": 74730
+    },
+    {
+      "process": "GPU Process",
+      "thread": "StackSamplingProfiler",
+      "event": "ThreadController active",
+      "count": 1209,
+      "inclusive_wall_us": 102448,
+      "inclusive_thread_us": 73401
+    },
+    {
+      "process": "15248",
+      "thread": "CrBrowserMain",
+      "event": "ThreadController active",
+      "count": 471,
+      "inclusive_wall_us": 83580,
+      "inclusive_thread_us": 64125
+    },
+    {
+      "process": "GPU Process",
+      "thread": "ThreadPoolForegroundWorker",
+      "event": "ANGLEPlatformImpl::RunWorkerTask",
+      "count": 39,
+      "inclusive_wall_us": 66034,
+      "inclusive_thread_us": 64025
+    },
+    {
+      "process": "GPU Process",
+      "thread": "StackSamplingProfiler",
+      "event": "ThreadControllerImpl::RunTask",
+      "count": 2806,
+      "inclusive_wall_us": 84456,
+      "inclusive_thread_us": 62032
+    },
+    {
+      "process": "Renderer",
+      "thread": "StackSamplingProfiler",
+      "event": "ThreadController active",
+      "count": 1213,
+      "inclusive_wall_us": 111118,
+      "inclusive_thread_us": 56206
+    },
+    {
+      "process": "15248",
+      "thread": "ThreadPoolForegroundWorker",
+      "event": "ScopedBlockingCall",
+      "count": 274,
+      "inclusive_wall_us": 82536,
+      "inclusive_thread_us": 51656
+    },
+    {
+      "process": "15248",
+      "thread": "CrBrowserMain",
+      "event": "ThreadControllerImpl::RunTask",
+      "count": 943,
+      "inclusive_wall_us": 61377,
+      "inclusive_thread_us": 49930
+    },
+    {
+      "process": "GPU Process",
+      "thread": "ThreadPoolForegroundWorker",
+      "event": "WorkerThread active",
+      "count": 495,
+      "inclusive_wall_us": 54672,
+      "inclusive_thread_us": 49402
+    },
+    {
+      "process": "Service: network.mojom.NetworkService",
+      "thread": "StackSamplingProfiler",
+      "event": "ThreadController active",
+      "count": 1191,
+      "inclusive_wall_us": 77281,
+      "inclusive_thread_us": 45648
+    },
+    {
+      "process": "GPU Process",
+      "thread": "ThreadPoolForegroundWorker",
+      "event": "ThreadPool_RunTask",
+      "count": 423,
+      "inclusive_wall_us": 48632,
+      "inclusive_thread_us": 45486
+    },
+    {
+      "process": "Renderer",
+      "thread": "StackSamplingProfiler",
+      "event": "ThreadController active",
+      "count": 775,
+      "inclusive_wall_us": 79388,
+      "inclusive_thread_us": 45448
+    },
+    {
+      "process": "Renderer",
+      "thread": "StackSamplingProfiler",
+      "event": "ThreadControllerImpl::RunTask",
+      "count": 1602,
+      "inclusive_wall_us": 86436,
+      "inclusive_thread_us": 45100
+    },
+    {
+      "process": "Service: network.mojom.NetworkService",
+      "thread": "Chrome_ChildIOThread",
+      "event": "ThreadController active",
+      "count": 219,
+      "inclusive_wall_us": 52005,
+      "inclusive_thread_us": 42140
+    },
+    {
+      "process": "Renderer",
+      "thread": "CrRendererMain",
+      "event": "ThreadController active",
+      "count": 46,
+      "inclusive_wall_us": 58553,
+      "inclusive_thread_us": 41752
+    }
+  ],
+  "limitations": "Inclusive nested spans overlap; not additive process CPU, sampled functions, frame rate or throughput. Isolated Home after CEF initialization, not MotionMark/video or full startup. Capture overhead is present."
+}

@@ -4,6 +4,23 @@ Actualizado el 30 de noviembre de 2026.
 
 ## Checkpoint local · Liquid/CPU · Preview 2
 
+Bloque posterior de diagnóstico: CefBeginTracing/CefEndTracing integrado con
+activación explícita solo bajo almacenamiento de prueba y perfil temporal.
+Compiló y pasó dos CTest; produjo JSON válido, 54.970 eventos y marcador complete
+tras la captura de Home; cierre normal sin procesos propios de esa compilación.
+La traza íntegra no se sube, solo el resumen revisado. No hay captura en uso normal,
+ni puente web, ni políticas de CPU más agresivas. FEATHER-ENGINE.md detalla límites.
+Este binario interno está en `<work>/cef-m014/build-local/build/package`; los
+paquetes Preview 2 conservan exactamente el bloque anterior ya probado.
+
+El panel Feather ahora muestra dos decimales de CPU y espera contadores estables
+si aparecen/desaparecen procesos o faltan lecturas, en vez de sumar silenciosamente
+solo los supervivientes. Siguen siendo posibles procesos de vida menor que el
+intervalo. Comprobación visual real: CPU 0,47 % mostrada con precisión; no es una
+medición de reposo competitivo. Con NORT_TEST_TRACE=1 pero perfil CEF persistente
+la captura fue rechazada (sin carpeta de traza). Ambos cambios compilaron y los
+dos CTest aprobaron. Pendiente prueba específica de churn de procesos en el panel.
+
 CI nuevo: Rust 46325895580 y las 29 pruebas MSVC del job Windows aprobaron.
 Windows 46325895581 se detuvo antes de compilar CEF porque el descubrimiento de
 CMake devolvió dos ejecutables y trató ambas rutas como una. Se corrige tomando
@@ -14,7 +31,7 @@ Diagnóstico adicional: sonda de CPU/hilos propia con lectura Windows y duració
 acotada, ejecutada durante 10,03 s en Home aislado: 0,1557 % del equipo, cohortes
 estables. Una sola observación no valida el objetivo sostenido. El intento de
 traza por flags de Chromium no generó archivo y se cerró normalmente, sin procesos
-NORT residuales; falta instrumentar las APIs CEF de tracing. No se capturó ETW
+NORT residuales; ese intento motivó el bloque CEF descrito arriba. No se capturó ETW
 global ni se modificaron procesos/configuración externos.
 
 La actualización completa de 16 secciones está conservada en MISSION-014-LIQUID-CPU.md y tiene prioridad sobre las instrucciones visuales anteriores. No hay Beta validada. Este checkpoint sustituye los bloqueos históricos de compilación/entrega que se conservan más abajo.
@@ -27,7 +44,7 @@ La actualización completa de 16 secciones está conservada en MISSION-014-LIQUI
 - Medición Preview 1: tres sesiones sintéticas de 50 pestañas, una cargada y 49 pendientes, conservaron orden/activación. Mediana privada 166,92 MiB y primera respuesta sintética 492,22 ms; no equivale a 50 páginas cargadas ni demuestra ventaja sobre Chrome. BENCHMARKS-BETA.md conserva los límites y las muestras incompletas.
 - Diagnóstico real Preview 2 chrome://gpu: GTX 1650 activa, ANGLE D3D11, Canvas/composición/raster/WebGL y Video Decode anunciados por hardware; proceso GPU sandboxed. No demuestra el decodificador empleado en un vídeo concreto ni explica todavía MotionMark/4K. WPR está disponible, WPA no se encontró; no se capturaron procesos personales ni se impuso límite artificial de CPU.
 
-Siguiente bloque: perfilado acotado al navegador con carga equivalente, corregir la presentación de CPU durante cambios de procesos, completar Omnibox y comprobar preferencias heredadas/reapertura. Liquid, autenticación Google, extensiones, contraseñas y puertas Beta permanecen pendientes. Capturas locales auténticas en `<work>/cef-m014/evidence-preview2/`; no contienen cuentas del propietario.
+Siguiente bloque: perfilado acotado al navegador con carga equivalente, verificar cambios de procesos en el panel, completar Omnibox y comprobar preferencias heredadas/reapertura. Liquid, autenticación Google, extensiones, contraseñas y puertas Beta permanecen pendientes. Capturas locales auténticas en `<work>/cef-m014/evidence-preview2/`; no contienen cuentas del propietario.
 
 ## Misión 014 · Project Beta · Foundation en curso
 

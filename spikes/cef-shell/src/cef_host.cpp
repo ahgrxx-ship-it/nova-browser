@@ -11,6 +11,7 @@
 #include "tab_manager.h"
 #include "new_tab_html.h"
 #include "temporary_profile.h"
+#include "trace_probe.h"
 
 #include <shellapi.h>
 #include <algorithm>
@@ -1058,7 +1059,10 @@ class PrototypeApp final : public CefApp, public CefBrowserProcessHandler {
     started_ = CefRegisterSchemeHandlerFactory("https", "nort.invalid", new StartPageFactory()) &&
                host_->Start(instance_);
     if (!started_) CefQuitMessageLoop();
-    else if (!launch_url_.empty()) host_->OpenExternal(launch_url_,false);
+    else {
+      StartNortTraceProbe();
+      if (!launch_url_.empty()) host_->OpenExternal(launch_url_,false);
+    }
   }
 
   bool OnAlreadyRunningAppRelaunch(CefRefPtr<CefCommandLine> command,const CefString&) override {

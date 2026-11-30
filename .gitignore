@@ -53,3 +53,7 @@ __pycache__/
 
 # Standalone Rust bridge build products
 /spikes/cef-shell/policy/target/
+
+# Raw developer traces may contain sensitive metadata; keep only audited summaries.
+nort-trace-*/
+*.pftrace

@@ -1,5 +1,36 @@
 # Feather Engine 1.0 · Contrato de implementación
 
+## M014 · instrumentación CPU aislada · 30-11-2026
+
+`tests/cpu_tree_probe.py --pid <PID-NORT> --seconds 10 --output <archivo-nuevo>`
+recoge contadores de procesos e hilos propios sin URLs ni argumentos y sin tocar
+otros programas. Las cohortes cambiantes se identifican; las vidas cortas entre
+muestras pueden faltar incluso con extremos estables. No equivale a pilas CPU.
+
+`src/trace_probe.cpp` añade captura mediante las APIs oficiales
+CefBeginTracing/CefEndTracing, solo si coinciden `NORT_TEST_TRACE=1`, un
+`NORT_TEST_STORAGE_ROOT` absoluto y el perfil CEF temporal. No está expuesta a
+páginas web. Captura categorías fijas de tareas, GPU/composición y CPU profiler;
+solicita detenerse 20 s después de la confirmación de inicio mediante una sola
+tarea diferida. Si el hilo UI se bloquea, esa solicitud puede ejecutarse tarde.
+No hay temporizador ni captura en el uso normal. El destino es una carpeta GUID
+nueva creada exclusivamente bajo el perfil sintético; nunca acepta un nombre de
+archivo de salida externo ni sustituye una carpeta existente. Los marcadores
+`started`, `complete` y `failed-*` distinguen el resultado; cerrar antes puede
+dejar captura incompleta. La limpieza temporal de CEF no borra esta evidencia.
+
+Prueba real: compilación diagnóstica posterior a Preview 2, Home aislado, salida
+JSON válida de 11.555.336 bytes con 54.970 eventos y marcador complete; cierre
+normal sin procesos de esa compilación residuales. Resumen sin argumentos en
+`docs/benchmarks/beta/preview2-cef-trace-summary.json`. La captura completa queda
+fuera del repositorio; puede contener metadatos sensibles. No subirla sin revisión.
+
+El coste visible del propio StackSamplingProfiler confirma que la instrumentación
+altera el consumo. Los spans inclusivos de WorkerThread/RunTask se solapan y no
+se suman como CPU total. Esta captura de Home posterior a inicializar CEF no
+establece la causa de MotionMark/4K ni mide todo el arranque. Las distribuciones
+Preview 2 existentes no se sustituyeron por este binario de diagnóstico.
+
 ## Estado
 
 Misión 012 en curso. P0 pasó Windows y actualización real desde 0.9.

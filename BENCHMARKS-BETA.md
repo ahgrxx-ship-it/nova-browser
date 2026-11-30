@@ -18,9 +18,11 @@ comparación equivalente; no demuestra CPU sostenida de vídeo/MotionMark.
 Se intentó una traza de inicio de 20 s usando las opciones oficiales de
 [Chromium 156](https://github.com/chromium/chromium/blob/156.0.8078.109/components/tracing/common/tracing_switches.cc),
 sin flags inseguros y únicamente con perfil temporal de prueba. No apareció
-archivo de traza, tampoco después del cierre normal; no existe una traza Perfetto
-validada. Continuar con la API oficial CefBeginTracing/CefEndTracing en un
-modo de diagnóstico aislado, antes de atribuir causas a funciones concretas.
+archivo de traza, tampoco después del cierre normal. El bloque posterior sí
+produjo una traza JSON mediante CefBeginTracing/CefEndTracing: ver
+FEATHER-ENGINE.md y `docs/benchmarks/beta/preview2-cef-trace-summary.json`.
+Los spans inclusivos se solapan y el propio profiler consume CPU; no inferir
+sumas de consumo ni la causa de MotionMark a partir de esa captura de Home.
 
 ## Preview 1 · 50 pestañas pendientes · 30-11-2026
 
