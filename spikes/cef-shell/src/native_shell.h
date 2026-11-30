@@ -89,6 +89,7 @@ class NativeShell {
   void ScheduleSuggestions();
   bool AcceptSuggestion();
   void Layout();
+  void LayoutAddressEdit(const RECT& field);
   RECT AddressBounds() const;
   void ShowTabList();
   bool AdvanceToolbarFocus(HWND current, bool backwards);

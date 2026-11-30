@@ -20,21 +20,23 @@ constexpr int kToolbarHeight = kTabRowHeight + 44;
 constexpr WORD kBootstrapIcon = 32512;
 
 void PaintRect(HDC dc, const RECT& bounds, COLORREF color) {
-  const auto brush = CreateSolidBrush(color);
-  FillRect(dc, &bounds, brush);
-  DeleteObject(brush);
+  const auto previous = SetDCBrushColor(dc, color);
+  FillRect(dc, &bounds, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+  SetDCBrushColor(dc, previous);
 }
 
 void PaintRounded(HDC dc, const RECT& bounds, int roundness, COLORREF fill, COLORREF border) {
-  const auto brush = CreateSolidBrush(fill);
-  const auto pen = CreatePen(PS_SOLID, 1, border);
+  const auto brush = GetStockObject(DC_BRUSH);
+  const auto pen = GetStockObject(DC_PEN);
+  const auto old_fill = SetDCBrushColor(dc, fill);
+  const auto old_border = SetDCPenColor(dc, border);
   const auto old_brush = SelectObject(dc, brush);
   const auto old_pen = SelectObject(dc, pen);
   RoundRect(dc, bounds.left, bounds.top, bounds.right, bounds.bottom, roundness, roundness);
   SelectObject(dc, old_pen);
   SelectObject(dc, old_brush);
-  DeleteObject(pen);
-  DeleteObject(brush);
+  SetDCPenColor(dc, old_border);
+  SetDCBrushColor(dc, old_fill);
 }
 
 HPEN IconPen(int width, COLORREF ink) {
@@ -229,10 +231,7 @@ void NativeShell::Layout() {
   MoveWindow(forward_, Px(44), row + Px(6), Px(32), Px(32), TRUE);
   MoveWindow(reload_, Px(80), row + Px(6), Px(32), Px(32), TRUE);
   MoveWindow(go_, field.left + Px(6), row + Px(8), Px(28), Px(28), TRUE);
-  const int edit_left = field.left + Px(36);
-  const int badge = (transport_ != Transport::Unknown && field.right-field.left >= Px(280)) ? Px(48) : 0;
-  MoveWindow(address_, edit_left, row + Px(12), std::max(1, static_cast<int>(field.right) -
-             Px(40) - badge - edit_left), Px(22), TRUE);
+  LayoutAddressEdit(field);
   MoveWindow(favorite_, field.right - Px(34), row + Px(8), Px(28), Px(28), TRUE);
   MoveWindow(downloads_, field.right + Px(8), row + Px(6), Px(32), Px(32), TRUE);
   MoveWindow(settings_, field.right + Px(48), row + Px(6), Px(32), Px(32), TRUE);
@@ -241,10 +240,19 @@ void NativeShell::Layout() {
   browser_.Resize(bounds);
 }
 
+void NativeShell::LayoutAddressEdit(const RECT& field) {
+  const int left = field.left + Px(36);
+  const int badge = transport_ != Transport::Unknown && field.right - field.left >= Px(280) ? Px(48) : 0;
+  MoveWindow(address_, left, Px(kTabRowHeight) + Px(12),
+             std::max(1, static_cast<int>(field.right) - Px(40) - badge - left), Px(22), TRUE);
+}
+
 void NativeShell::SetTransport(Transport state) {
   if (transport_ == state) return;
   transport_ = state;
-  Layout();
+  const auto field = AddressBounds();
+  LayoutAddressEdit(field);
+  InvalidateRect(window_, &field, FALSE);
 }
 
 void NativeShell::SetDownloadActivity(bool active) {
