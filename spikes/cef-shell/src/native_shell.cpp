@@ -1,4 +1,5 @@
 #include "native_shell.h"
+#include "vector_icons.h"
 #include "browser_data.h"
 #include "slate_tokens.h"
 #include "profiles.h"
@@ -426,6 +427,27 @@ void NativeShell::DrawButton(const DRAWITEMSTRUCT& item) {
     if ((hover || active) && !disabled) {
       PaintRounded(dc, item.rcItem, Px(12), active || in_field ? kElevated : kSurface, kBorder);
     }
+  }
+  const auto glyph = [&] {
+    using nort::Glyph;
+    switch (item.CtlID) {
+      case kNewTab: return Glyph::Plus;
+      case kFavorite: return Glyph::Star;
+      case kLibrary: return Glyph::Menu;
+      case kGo: return Glyph::Search;
+      case kDownloads: return Glyph::Download;
+      case kSettings: return Glyph::Profile;
+      case kOverflow: return Glyph::Chevron;
+      case kReload: return Glyph::Reload;
+      case kBack: return Glyph::Back;
+      default: return Glyph::Forward;
+    }
+  }();
+  const bool marked = (item.CtlID == kFavorite && favorite_saved_) ||
+                      (item.CtlID == kDownloads && downloads_active_);
+  if (!high_contrast_ && nort::DrawGlyph(dc, item.rcItem, glyph, ink, marked)) {
+    if (item.itemState & ODS_FOCUS) DrawFocusRect(dc, &item.rcItem);
+    return;
   }
   const int x = (item.rcItem.left + item.rcItem.right) / 2;
   const int y = (item.rcItem.top + item.rcItem.bottom) / 2;

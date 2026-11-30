@@ -55,7 +55,7 @@ target_include_directories(nort-spike PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 add_dependencies(nort-spike nort_policy libcef_dll_wrapper)
 target_link_libraries(nort-spike PRIVATE
   libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS} "${policy_lib}"
-  psapi userenv ntdll dbghelp synchronization ole32 dwmapi shell32 uuid comdlg32 advapi32)
+  psapi userenv ntdll dbghelp synchronization ole32 dwmapi d2d1 shell32 uuid comdlg32 advapi32)
 
 find_program(POWERSHELL_EXECUTABLE pwsh REQUIRED)
 set(nort_executable "${CEF_TARGET_OUT_DIR}/NORT.exe")
