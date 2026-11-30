@@ -3,7 +3,6 @@
   const el = id => document.getElementById(id);
   const es = document.documentElement.lang === "es";
   const t = (english, spanish) => es ? spanish : english;
-  el("spaceLabel").textContent = t("Your space", "Tu espacio");
   const defaults = [
     ["Google", "https://www.google.com/", "google"],
     ["YouTube", "https://www.youtube.com/", "youtube"],

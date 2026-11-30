@@ -154,9 +154,9 @@ struct Theme {
     const bool hot = GetPropW(w,L"NortSlateHover") || (draw.itemState & ODS_SELECTED);
     const auto bg = contrast ? GetSysColor(COLOR_BTNFACE) : background;
     const auto fill = contrast ? GetSysColor(hot ? COLOR_HIGHLIGHT : COLOR_BTNFACE) :
-        (action && enabled ? (hot ? RGB(103,123,228) : nort::slate::kAccent) : (hot ? selected : surface));
+        (action && enabled ? (hot ? ink : nort::slate::kAccent) : (hot ? selected : surface));
     const auto fg = contrast ? GetSysColor(enabled ? (hot ? COLOR_HIGHLIGHTTEXT : COLOR_BTNTEXT) : COLOR_GRAYTEXT) :
-        (enabled ? ink : secondary);
+        (enabled ? (action ? background : ink) : secondary);
     auto dc = draw.hDC;
     const auto saved = SaveDC(dc);
     SetDCBrushColor(dc,bg);

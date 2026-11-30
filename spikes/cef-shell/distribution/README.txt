@@ -1,4 +1,4 @@
-NORT Browser 0.20.0-preview.4 — Windows x64 — edición privada de pruebas
+NORT Browser 0.20.0-preview.5 — Windows x64 — edición privada de pruebas
 
 Para instalar, abre NORT-Setup-x64.exe. Puedes elegir la carpeta y crear un
 acceso directo. La desinstalación desde Aplicaciones conserva los datos.
