@@ -60,6 +60,17 @@ class Started final : public CefCompletionCallback {
   const std::filesystem::path dir_;
   IMPLEMENT_REFCOUNTING(Started);
 };
+
+class BeginTask final : public CefTask {
+ public:
+  explicit BeginTask(std::filesystem::path dir) : dir_(std::move(dir)) {}
+  void Execute() override {
+    if(!CefBeginTracing(kCategories,new Started(dir_)))Marker(dir_,L"failed-start");
+  }
+ private:
+  const std::filesystem::path dir_;
+  IMPLEMENT_REFCOUNTING(BeginTask);
+};
 }
 
 void StartNortTraceProbe() {
@@ -73,5 +84,14 @@ void StartNortTraceProbe() {
   const auto dir=CurrentProfile()/(std::wstring(L"nort-trace-")+text);
   std::error_code error;
   if(!std::filesystem::create_directory(dir,error))return;
-  if(!CefBeginTracing(kCategories,new Started(dir)))Marker(dir,L"failed-start");
+  // Optional preparation delay only inside this explicitly isolated probe.
+  // Allows the operator to start a real workload before the bounded capture.
+  wchar_t delay_text[5]{};unsigned delay=0;
+  const DWORD count=GetEnvironmentVariableW(L"NORT_TEST_TRACE_DELAY_SECONDS",delay_text,5);
+  if(count>0 && count<5) {
+    wchar_t* end=nullptr;const auto value=wcstoul(delay_text,&end,10);
+    if(end && !*end && value<=120)delay=static_cast<unsigned>(value);
+  }
+  if(!CefPostDelayedTask(TID_UI,new BeginTask(dir),static_cast<std::int64_t>(delay)*1000))
+    Marker(dir,L"failed-schedule");
 }

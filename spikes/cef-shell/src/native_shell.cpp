@@ -345,7 +345,11 @@ void NativeShell::DrawTabs(HWND window) {
     InflateRect(&tab, -Px(2), 0);
     const bool active = index == selected;
     const bool hover = PtInRect(&tab, cursor) != FALSE;
-    if (active || hover) PaintRounded(dc, tab, Px(12), active ? kElevated : kSurface, kBorder);
+    if (active || hover) PaintRounded(dc, tab, Px(16), active ? kSelection : kSurface, active ? kBorder : kSurface);
+    if(active) {
+      const RECT accent{tab.left+Px(18),tab.bottom-Px(3),tab.right-Px(18),tab.bottom-Px(1)};
+      PaintRect(dc,accent,kAccent);
+    }
     wchar_t label[128]{};
     TCITEMW item{};
     item.mask = TCIF_TEXT | TCIF_PARAM;
@@ -871,10 +875,10 @@ LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
         const auto icon = reinterpret_cast<HICON>(GetClassLongPtrW(window_, GCLP_HICONSM));
         if (icon) DrawIconEx(dc, Px(10), Px(12), icon, Px(20), Px(20), 0, nullptr, DI_NORMAL);
         const RECT field = AddressBounds();
-        PaintRounded(dc, field, Px(24), kSurface, GetFocus() == address_ ? kMuted : kBorder);
+        PaintRounded(dc, field, Px(20), kSurface, GetFocus() == address_ ? kAccent : kBorder);
         PaintTransport(dc, field);
         const RECT line{0, toolbar.bottom - Px(2), toolbar.right, toolbar.bottom};
-        PaintRect(dc, line, loading_ ? kMuted : kBorder);
+        PaintRect(dc, line, loading_ ? kAccent : kBorder);
       }
       EndPaint(window_, &paint);
       return 0;

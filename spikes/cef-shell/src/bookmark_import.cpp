@@ -5,6 +5,27 @@
 #include <vector>
 
 namespace {
+INT_PTR CALLBACK MigrationDialog(HWND dlg,UINT message,WPARAM wp,LPARAM lp) {
+  auto* theme=reinterpret_cast<slate::Theme*>(GetWindowLongPtrW(dlg,DWLP_USER));
+  if(message==WM_INITDIALOG) {
+    theme=reinterpret_cast<slate::Theme*>(lp);SetWindowLongPtrW(dlg,DWLP_USER,lp);theme->Init(dlg,371);
+    SetWindowTextW(dlg,NortText(L"NORT · Bring your favorites",L"NORT · Trae tus favoritos"));
+    SetDlgItemTextW(dlg,371,NortText(L"From Chrome to NORT",L"De Chrome a NORT"));
+    SetDlgItemTextW(dlg,372,NortText(L"1   Export in Chrome",L"1   Exporta desde Chrome"));
+    SetDlgItemTextW(dlg,373,NortText(L"Open Chrome's bookmark manager, choose its menu and Export bookmarks. Save the HTML file.",L"Abre el administrador de favoritos de Chrome. En su menú elige Exportar favoritos y guarda el archivo HTML."));
+    SetDlgItemTextW(dlg,374,NortText(L"2   Choose and review",L"2   Elige y revisa"));
+    SetDlgItemTextW(dlg,375,NortText(L"Choose that file here. Review folders and select the favorites to import before confirming.",L"Elige aquí ese archivo. Revisa las carpetas y selecciona los favoritos antes de confirmar."));
+    SetDlgItemTextW(dlg,376,NortText(L"Your Chrome data stays unchanged. Passwords, cookies and protected credentials are not imported.",L"Los datos originales de Chrome no se modifican. No se importan contraseñas, cookies ni credenciales protegidas."));
+    SetDlgItemTextW(dlg,IDOK,NortText(L"Choose HTML file",L"Elegir archivo HTML"));
+    SetDlgItemTextW(dlg,IDCANCEL,NortText(L"Cancel",L"Cancelar"));return TRUE;
+  }
+  if(!theme)return FALSE;
+  if(const auto color=theme->Colors(message,wp,lp,371))return color;
+  if(message==WM_DRAWITEM){theme->Button(*reinterpret_cast<DRAWITEMSTRUCT*>(lp));return TRUE;}
+  if(message==WM_CLOSE){EndDialog(dlg,IDCANCEL);return TRUE;}
+  if(message==WM_COMMAND && (LOWORD(wp)==IDOK || LOWORD(wp)==IDCANCEL)){EndDialog(dlg,LOWORD(wp));return TRUE;}
+  return FALSE;
+}
 struct Review {
   CefRefPtr<CefListValue> items;
   int skipped;
@@ -72,6 +93,9 @@ INT_PTR CALLBACK PreviewDialog(HWND dlg, UINT message, WPARAM wp, LPARAM lp) {
 }
 }
 void ChooseBookmarkFile(HWND owner, BrowserData& data) {
+  slate::Theme theme;
+  if(DialogBoxParamW(GetModuleHandleW(L"NORT.dll"),MAKEINTRESOURCEW(370),owner,
+                    MigrationDialog,reinterpret_cast<LPARAM>(&theme))!=IDOK)return;
   wchar_t file[32768]{};
   OPENFILENAMEW picker{};
   picker.lStructSize=sizeof(picker); picker.hwndOwner=owner;

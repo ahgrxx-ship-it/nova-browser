@@ -40,6 +40,14 @@ extern "C" bool nort_navigation_input_valid(const std::uint8_t* data, std::size_
 extern "C" std::size_t nort_omnibox_resolve(const std::uint8_t*, std::size_t, bool, std::uint8_t*, std::size_t);
 
 namespace {
+bool ChromeStyleProbe() {
+  static const bool enabled=[] {
+    wchar_t mode[2]{};
+    return GetEnvironmentVariableW(L"NORT_EXPERIMENTAL_CHROME_STYLE",mode,2)==1 && mode[0]==L'1' &&
+           GetEnvironmentVariableW(L"NORT_TEST_STORAGE_ROOT",nullptr,0)>1;
+  }();
+  return enabled;
+}
 constexpr char kStartPage[] = "https://nort.invalid/";
 
 class StartPageFactory final : public CefSchemeHandlerFactory {
@@ -76,7 +84,14 @@ bool IsDiagnosticUrl(const CefURLParts& parts) {
   const auto host = CefString(&parts.host);
   return scheme == "chrome" && CefString(&parts.path) == "/" &&
          CefString(&parts.query).empty() &&
-         (host == "sandbox" || host == "process-internals" || host == "gpu");
+         (host == "sandbox" || host == "process-internals" || host == "gpu" ||
+          (ChromeStyleProbe() && host == "extensions"));
+}
+
+bool IsProbeExtensionUrl(const CefURLParts& parts) {
+  if(!ChromeStyleProbe() || CefString(&parts.scheme)!="chrome-extension")return false;
+  const auto id=CefString(&parts.host).ToString();
+  return id.size()==32 && std::all_of(id.begin(),id.end(),[](char c){return c>='a' && c<='p';});
 }
 
 bool IsWebUrl(const CefURLParts& parts) {
@@ -218,7 +233,8 @@ class CefHost final : public BrowserCommands,
   }
 
   void OpenLibrary() override {
-    const auto selected = ShowNortMenu(shell_.Window(), restored_previous_, restore_on_start_);
+    const auto selected = ShowNortMenu(shell_.Window(), restored_previous_, restore_on_start_,ChromeStyleProbe());
+    if(selected==9 && ChromeStyleProbe()){Navigate(L"chrome://extensions/");return;}
     if (selected == 7) OpenSettings();
     if (selected == 8) OpenDownloads();
     if (selected == 6) ChooseBookmarkFile(shell_.Window(), data_);
@@ -387,9 +403,14 @@ class CefHost final : public BrowserCommands,
     shell_.NavigationDiagnostic(2,initial_home_ready_,frame_valid);
     const auto input = CefString(address).ToString();
     std::array<std::uint8_t, 3 * 16 * 1024 + 128> resolved{};
-    const auto resolved_size=nort_omnibox_resolve(
+    auto resolved_size=nort_omnibox_resolve(
         reinterpret_cast<const std::uint8_t*>(input.data()),input.size(),UseGoogleSearch(),
         resolved.data(),resolved.size());
+    if(ChromeStyleProbe() && (address==L"chrome://extensions" || address==L"chrome://extensions/")) {
+      constexpr char manager[]="chrome://extensions/";
+      std::copy_n(reinterpret_cast<const std::uint8_t*>(manager),sizeof(manager)-1,resolved.data());
+      resolved_size=sizeof(manager)-1;
+    }
     if (!resolved_size) {
       shell_.SetStatus(NortText(L"Enter a valid web address", L"Introduce una direcci\u00f3n web v\u00e1lida"));
       shell_.NavigationDiagnostic(3,initial_home_ready_,frame_valid);
@@ -589,7 +610,7 @@ class CefHost final : public BrowserCommands,
     if (!frame->IsMain() || request->GetURL() == "about:blank") return false;
     CefURLParts parts;
     if (!CefParseURL(request->GetURL(), parts) ||
-        (!IsWebUrl(parts) && !IsDiagnosticUrl(parts))) return true;
+        (!IsWebUrl(parts) && !IsDiagnosticUrl(parts) && !IsProbeExtensionUrl(parts))) return true;
     if (auto* tab = tabs_.Find(browser->GetIdentifier()); tab && !redirect) {
       tab->track_visit = request->GetMethod() == "GET";
       tab->visit_written = false;
@@ -891,7 +912,7 @@ class CefHost final : public BrowserCommands,
 
     CefWindowInfo window;
     window.SetAsChild(creating_parent_, CefRect(0, 0, bounds.right, height));
-    window.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
+    window.runtime_style = ChromeStyleProbe() ? CEF_RUNTIME_STYLE_CHROME : CEF_RUNTIME_STYLE_ALLOY;
     creating_slot_ = pending_slot;
     const auto browser = CefBrowserHost::CreateBrowserSync(
         window, this, url, CefBrowserSettings(), nullptr, nullptr);
@@ -1085,6 +1106,14 @@ class PrototypeApp final : public CefApp, public CefBrowserProcessHandler {
       auto features = command_line->GetSwitchValue("enable-features").ToString();
       if (!features.empty()) features += ",";
       command_line->AppendSwitchWithValue("enable-features", features + "NetworkServiceSandbox");
+      // Explicit local-development installation only in the isolated Chrome lab.
+      // No Web Store bypass, production auto-install or credential/profile import.
+      if(ChromeStyleProbe()) {
+        wchar_t extension[32768]{};
+        const DWORD n=GetEnvironmentVariableW(L"NORT_TEST_EXTENSION_DIR",extension,32768);
+        if(n>0 && n<32768 && std::filesystem::path(extension).is_absolute())
+          command_line->AppendSwitchWithValue("load-extension",CefString(extension));
+      }
     }
   }
 
