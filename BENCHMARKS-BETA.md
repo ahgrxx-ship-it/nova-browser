@@ -1,5 +1,13 @@
 # NORT Project Beta · estado de medición
 
+Preparación gráfica adicional: MotionMark 1.3.2 se abrió y anunció objetivo de
+144 fps en este monitor, con ventana sin maximizar. No se pulsó Run Benchmark,
+no hay puntuación ni comparación válida. La captura de 20 s cubrió arranque/
+introducción, no la batería MotionMark; se conserva localmente. No se modificó
+la frecuencia de pantalla. Igualar objetivo de frames, viewport, carga y códec
+en una comparación futura; esta observación no explica por sí sola la diferencia
+de CPU entre navegadores.
+
 ## Preview 2 · diagnóstico inicial de CPU
 
 `tests/cpu_tree_probe.py` observa solo el árbol del PID NORT seleccionado y

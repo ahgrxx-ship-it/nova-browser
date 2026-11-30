@@ -33,6 +33,7 @@ enum Operation {
     EditBookmark,
     Feather,
     ExportBookmarks,
+    Suggest,
 }
 
 impl Operation {
@@ -57,6 +58,7 @@ impl Operation {
             17 => Self::EditBookmark,
             18 => Self::Feather,
             19 => Self::ExportBookmarks,
+            20 => Self::Suggest,
             _ => return None,
         })
     }
@@ -91,12 +93,18 @@ impl Worker {
                         database = Store::open(&directory);
                     }
                     let mut reply = serde_json::json!({"serial":request.serial, "ok":false});
+                    if matches!(request.operation, Operation::Suggest) {
+                        reply["suggestion"] = true.into();
+                    }
                     if matches!(request.operation, Operation::Download) {
                         reply["download_key"] = request.key.to_string().into();
                     }
                     if let Ok(store) = &mut database {
                         use Operation::*;
                         let outcome = match request.operation {
+                            Suggest => store
+                                .suggest(&request.url)
+                                .map(|rows| reply["rows"] = serde_json::json!(rows)),
                             ExportBookmarks => crate::migration::export(
                                 &mut store.0,
                                 &directory,
@@ -255,7 +263,9 @@ pub unsafe extern "C" fn nort_storage_request(
         else {
             return false;
         };
-        let url_limit = if matches!(
+        let url_limit = if matches!(operation, Operation::Suggest) {
+            512
+        } else if matches!(
             operation,
             Operation::SaveSession
                 | Operation::ApplyImport

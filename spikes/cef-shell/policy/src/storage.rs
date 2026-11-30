@@ -143,6 +143,52 @@ impl Store {
         rows.collect()
     }
 
+    /// Small offline suggestion window; never scan or return the whole history.
+    pub fn suggest(&self, query: &str) -> rusqlite::Result<Vec<Row>> {
+        if query.len() > 512 || query.chars().any(char::is_control) {
+            return Err(rusqlite::Error::InvalidQuery);
+        }
+        let query = query.trim();
+        if query.chars().count() < 2 {
+            return Ok(Vec::new());
+        }
+        // LIMIT inside each subquery bounds the candidate window before search.
+        // instr treats %, _ and quotes literally; parameters never become SQL.
+        let mut stmt = self.0.prepare_cached(
+            "WITH candidates AS (
+               SELECT id,url,title,0 AS kind FROM
+                 (SELECT id,url,title FROM bookmarks ORDER BY id DESC LIMIT 256)
+               UNION ALL
+               SELECT id,url,title,1 AS kind FROM
+                 (SELECT id,url,title FROM visits ORDER BY id DESC LIMIT 512)
+             ) SELECT id,url,title FROM candidates
+               WHERE instr(lower(url),lower(?1))>0 OR instr(lower(title),lower(?1))>0
+               ORDER BY kind,id DESC",
+        )?;
+        let rows = stmt.query_map([query], |row| {
+            Ok(Row {
+                id: row.get::<_, i64>(0)?.to_string(),
+                url: row.get(1)?,
+                title: row.get(2)?,
+                date: String::new(),
+                folder: String::new(),
+            })
+        })?;
+        let mut seen = std::collections::BTreeSet::new();
+        let mut output = Vec::new();
+        for row in rows {
+            let mut row = row?;
+            if web_address(&row.url) && seen.insert(row.url.clone()) {
+                row.title = safe_title(&row.title);
+                output.push(row);
+                if output.len() == 8 {
+                    break;
+                }
+            }
+        }
+        Ok(output)
+    }
+
     pub fn edit_bookmark(&self, id: i64, title: &str, folder: &str) -> rusqlite::Result<()> {
         let title = safe_title(title.trim());
         if title.is_empty() {
@@ -227,6 +273,65 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn suggestions_are_local_bounded_unique_and_use_literal_queries() {
+        let fixture = Fixture::new();
+        let store = Store::open(&fixture.0).unwrap();
+        for i in 0..12 {
+            store
+                .bookmark(&format!("https://example.com/{i}"), "Match title")
+                .unwrap();
+        }
+        store
+            .visit("https://example.com/11", "Match duplicate")
+            .unwrap();
+        let rows = store.suggest("MATCH").unwrap();
+        assert_eq!(rows.len(), 8);
+        assert_eq!(rows[0].url, "https://example.com/11");
+        assert_eq!(
+            rows.iter()
+                .map(|r| &r.url)
+                .collect::<std::collections::BTreeSet<_>>()
+                .len(),
+            8
+        );
+        store
+            .bookmark("https://example.com/literal", "100%_ literal")
+            .unwrap();
+        assert_eq!(store.suggest("%_").unwrap().len(), 1);
+        assert!(store.suggest("' OR 1=1 --").unwrap().is_empty());
+        store.visit("javascript:bad", "bad unsafe address").unwrap();
+        assert!(store.suggest("bad unsafe").unwrap().is_empty());
+        assert!(store.suggest("m").unwrap().is_empty());
+        assert!(store.suggest("bad\n").is_err());
+        assert!(store.suggest(&"x".repeat(513)).is_err());
+    }
+
+    #[test]
+    fn suggestions_search_only_the_bounded_recent_history_window() {
+        let fixture = Fixture::new();
+        let store = Store::open(&fixture.0).unwrap();
+        store.0.execute_batch("BEGIN").unwrap();
+        store
+            .visit("https://example.com/old", "older unique needle")
+            .unwrap();
+        for i in 0..512 {
+            store
+                .visit(&format!("https://example.com/recent/{i}"), "Recent visit")
+                .unwrap();
+        }
+        store.0.execute_batch("COMMIT").unwrap();
+        assert!(store.suggest("older unique needle").unwrap().is_empty());
+        assert_eq!(store.suggest("recent").unwrap().len(), 8);
+        assert_eq!(
+            store
+                .0
+                .query_row("SELECT count(*) FROM visits", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            513
+        );
     }
 
     #[test]

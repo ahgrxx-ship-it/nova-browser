@@ -1,12 +1,16 @@
 # Security Policy
 
-**Status:** Mission 001 baseline. NORT is not yet a usable browser and does not currently implement a browser security boundary.
-**Date:** 2026-11-17
+**Status:** Private experimental CEF Preview. Production security review and Beta gates remain open. Mission 001 requirements are preserved below.
+**Date:** 2026-11-30
 **Related:** [ARCHITECTURE.md](ARCHITECTURE.md), [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md), [ROADMAP.md](ROADMAP.md).
 
 ## 1. Current status
 
-NORT is an experimental scaffold. It has no engine, renderer, network stack, profile store, installer, or update channel. It must not be used for sensitive browsing, authentication, or confidential data.
+NORT now integrates CEF, a native shell, profile storage, downloads and private unsigned installers. It is not a security-audited production browser. Password management, general extension support, Sync and automatic remote updates are not enabled. The requirements below remain release gates; a working build does not prove their completion.
+
+M014 adds offline Rust address/search routing and local suggestions over a bounded recent database window. Input is length checked; credentials, unsafe protocols and implicit file paths are rejected by navigation routing, followed by CEF validation. The suggestion operation is native-only and exposes no web bridge. SQLite queries use bound parameters on the existing worker. Typed queries are not sent to an autocomplete service or stored by the suggestion operation.
+
+Developer tracing requires explicit opt-in, isolated test storage and a temporary engine profile. It writes to a new exclusive GUID directory and is off in normal use. Raw traces may contain sensitive metadata: use synthetic data, keep them local and review before sharing. Only audited summaries are tracked. Security configuration remains unchanged; recent Windows CI verified HTTPS/AppContainer but failed persistent startup, so it does not qualify as a fully passing release gate.
 
 The security requirements below are **release-blocking** for any future build that claims to be a browser. They are written now so that engine and UI decisions are evaluated against them rather than retrofitted later.
 

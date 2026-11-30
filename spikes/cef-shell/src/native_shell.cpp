@@ -49,10 +49,11 @@ void Line(HDC dc, int x, int y, int to_x, int to_y) {
 }
 constexpr int kMaxAddressLength = 4096;
 const wchar_t* AddressPrompt() {
-  return NortText(L"Enter a web address", L"Introduce una direcci\u00f3n web");
+  return NortText(L"Search or enter an address", L"Busca o introduce una direcci\u00f3n");
 }
 enum ControlId { kBack = 100, kForward, kReload, kAddress, kGo, kTabs, kNewTab,
-                 kFavorite, kLibrary, kDownloads, kSettings, kOverflow };
+                 kFavorite, kLibrary, kDownloads, kSettings, kOverflow, kSuggestions };
+constexpr UINT_PTR kSuggestionTimer=1;
 enum Shortcut { kOpen, kClose, kNext, kPrevious, kLocation, kShowDownloads };
 constexpr UINT kShortcutMessage = WM_APP + 1;
 constexpr UINT kFinishTabCloseMessage = WM_APP + 2;
@@ -119,11 +120,16 @@ bool NativeShell::CreateControls() {
   downloads_ = add(L"BUTTON", NortText(L"Downloads", L"Descargas"), BS_OWNERDRAW, kDownloads);
   settings_ = add(L"BUTTON", NortText(L"Profile and settings", L"Perfil y ajustes"), BS_OWNERDRAW, kSettings);
   overflow_ = add(L"BUTTON", NortText(L"List open tabs", L"Lista de pesta\u00f1as"), BS_OWNERDRAW, kOverflow);
+  suggestions_=CreateWindowExW(0,L"LISTBOX",NortText(L"Local suggestions",L"Sugerencias locales"),
+      WS_CHILD | WS_BORDER | LBS_NOTIFY | LBS_OWNERDRAWFIXED | LBS_HASSTRINGS | LBS_NOINTEGRALHEIGHT,
+      0,0,0,0,window_,reinterpret_cast<HMENU>(static_cast<INT_PTR>(kSuggestions)),
+      GetModuleHandleW(nullptr),nullptr);
   if (!tabs_ || !new_tab_ || !back_ || !forward_ || !reload_ || !address_ || !go_ ||
-      !favorite_ || !library_ || !downloads_ || !settings_ || !overflow_) {
+      !favorite_ || !library_ || !downloads_ || !settings_ || !overflow_ || !suggestions_) {
     return false;
   }
   EnableWindow(settings_, FALSE);
+  if(!SetWindowSubclass(suggestions_,SurfaceProc,1,reinterpret_cast<DWORD_PTR>(this)))return false;
   SetWindowLongPtrW(address_, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
   original_address_proc_ = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(
       address_, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(AddressProc)));
@@ -187,7 +193,7 @@ void NativeShell::UpdateFont() {
       CLEARTYPE_QUALITY, DEFAULT_PITCH, kTypeface);
   const auto font = font_ ? reinterpret_cast<HGDIOBJ>(font_) : GetStockObject(DEFAULT_GUI_FONT);
   for (const auto control : {tabs_, new_tab_, back_, forward_, reload_, address_, go_,
-                             favorite_, library_, downloads_, settings_, overflow_}) {
+                             favorite_, library_, downloads_, settings_, overflow_, suggestions_}) {
     SendMessageW(control, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
   }
   if (previous) DeleteObject(previous);
@@ -202,6 +208,7 @@ RECT NativeShell::AddressBounds() const {
 }
 
 void NativeShell::Layout() {
+  HideSuggestions();
   const RECT bounds = ContentBounds();
   const int row = Px(kTabRowHeight);
   const int count = std::max(1, TabCtrl_GetItemCount(tabs_));
@@ -472,6 +479,15 @@ void NativeShell::DrawButton(const DRAWITEMSTRUCT& item) {
 LRESULT CALLBACK NativeShell::SurfaceProc(HWND window, UINT message, WPARAM wparam,
     LPARAM lparam, UINT_PTR, DWORD_PTR data) {
   auto* shell = reinterpret_cast<NativeShell*>(data);
+  if(window==shell->suggestions_) {
+    if(message==WM_LBUTTONDOWN || message==WM_LBUTTONDBLCLK) {
+      const auto hit=SendMessageW(window,LB_ITEMFROMPOINT,0,lparam);
+      if(!HIWORD(hit)){SendMessageW(window,LB_SETCURSEL,LOWORD(hit),0);shell->AcceptSuggestion();}
+      return 0;
+    }
+    if(message==WM_KILLFOCUS && reinterpret_cast<HWND>(wparam)!=shell->address_)
+      shell->HideSuggestions();
+  }
   if (window == shell->tabs_ && !shell->high_contrast_) {
     if (message == WM_PAINT) {
       shell->DrawTabs(window);
@@ -571,6 +587,7 @@ void NativeShell::SetSelectedTab(int index) {
 }
 
 void NativeShell::FocusAddress() {
+  HideSuggestions();
   SetFocus(address_);
   SendMessageW(address_, EM_SETSEL, 0, -1);
 }
@@ -578,7 +595,10 @@ void NativeShell::FocusAddress() {
 void NativeShell::SetAddress(const std::wstring& address, bool force) {
   committed_address_=address.substr(0,kMaxAddressLength+1);
   if (address_edited_ && !force) return;
+  HideSuggestions();
+  setting_address_=true;
   SetWindowTextW(address_, address.c_str());
+  setting_address_=false;
   address_edited_ = false;
   const RECT field = AddressBounds();
   InvalidateRect(window_, &field, FALSE);
@@ -596,10 +616,64 @@ void NativeShell::SetStatus(const std::wstring& status) {
 }
 
 void NativeShell::SubmitAddress() {
+  if(AcceptSuggestion())return;
+  HideSuggestions();
   std::array<wchar_t, kMaxAddressLength + 1> buffer{};
   const auto length = GetWindowTextW(address_, buffer.data(), static_cast<int>(buffer.size()));
   address_edited_ = false;
   browser_.Navigate(std::wstring(buffer.data(), length));
+}
+
+void NativeShell::HideSuggestions() {
+  if(window_)KillTimer(window_,kSuggestionTimer);
+  suggestions_allowed_=false;
+  if(suggestions_)ShowWindow(suggestions_,SW_HIDE);
+  suggestion_rows_.clear();
+}
+
+void NativeShell::ScheduleSuggestions() {
+  HideSuggestions();
+  const int length=GetWindowTextLengthW(address_);
+  if(GetFocus()==address_ && length>=2 && length<=512) {
+    suggestions_allowed_=SetTimer(window_,kSuggestionTimer,150,nullptr)!=0;
+  }
+}
+
+void NativeShell::SetSuggestions(const std::wstring& query,std::vector<Suggestion> rows) {
+  std::array<wchar_t,513> current{};
+  GetWindowTextW(address_,current.data(),static_cast<int>(current.size()));
+  if(!suggestions_allowed_ || GetFocus()!=address_ || !address_edited_ || query!=current.data())return;
+  if(rows.empty()){HideSuggestions();return;}
+  rows.resize(std::min<std::size_t>(8,rows.size()));
+  suggestion_rows_=std::move(rows);
+  SendMessageW(suggestions_,WM_SETREDRAW,FALSE,0);
+  SendMessageW(suggestions_,LB_RESETCONTENT,0,0);
+  SendMessageW(suggestions_,LB_SETITEMHEIGHT,0,Px(32));
+  for(const auto& row:suggestion_rows_) {
+    const auto label=row.title.empty() ? row.url : row.title+L" — "+row.url;
+    SendMessageW(suggestions_,LB_ADDSTRING,0,reinterpret_cast<LPARAM>(label.c_str()));
+  }
+  SendMessageW(suggestions_,LB_SETCURSEL,static_cast<WPARAM>(-1),0);
+  SendMessageW(suggestions_,WM_SETREDRAW,TRUE,0);
+  const RECT field=AddressBounds(), content=ContentBounds();RECT client{};GetClientRect(window_,&client);
+  const int height=std::min<int>(Px(32)*static_cast<int>(suggestion_rows_.size())+2,
+                                 client.bottom-content.top);
+  if(height<Px(32)){HideSuggestions();return;}
+  SetWindowPos(suggestions_,HWND_TOP,field.left,content.top,field.right-field.left,height,
+               SWP_NOACTIVATE | SWP_SHOWWINDOW);
+  InvalidateRect(suggestions_,nullptr,FALSE);
+}
+
+bool NativeShell::AcceptSuggestion() {
+  if(!suggestions_ || !IsWindowVisible(suggestions_))return false;
+  const auto index=SendMessageW(suggestions_,LB_GETCURSEL,0,0);
+  if(index<0 || static_cast<std::size_t>(index)>=suggestion_rows_.size())return false;
+  const auto url=suggestion_rows_[static_cast<std::size_t>(index)].url;
+  HideSuggestions();
+  setting_address_=true;SetWindowTextW(address_,url.c_str());setting_address_=false;
+  SetFocus(address_);address_edited_=false;
+  browser_.Navigate(url);
+  return true;
 }
 
 void NativeShell::NavigationDiagnostic(unsigned stage, bool home_ready, bool frame_valid) {
@@ -690,6 +764,19 @@ bool NativeShell::AdvanceToolbarFocus(HWND current, bool backwards) {
 LRESULT CALLBACK NativeShell::AddressProc(HWND window, UINT message, WPARAM wparam,
                                           LPARAM lparam) {
   auto* shell = reinterpret_cast<NativeShell*>(GetWindowLongPtrW(window, GWLP_USERDATA));
+  if(message==WM_KEYDOWN && IsWindowVisible(shell->suggestions_)) {
+    if(wparam==VK_UP || wparam==VK_DOWN) {
+      const int count=static_cast<int>(shell->suggestion_rows_.size());
+      const int selected=static_cast<int>(SendMessageW(shell->suggestions_,LB_GETCURSEL,0,0));
+      if(count)SendMessageW(shell->suggestions_,LB_SETCURSEL,
+          selected<0 ? (wparam==VK_DOWN ? 0 : count-1) : (selected+(wparam==VK_DOWN ? 1 : count-1))%count,0);
+      return 0;
+    }
+  }
+  if(message==WM_KEYDOWN && wparam==VK_ESCAPE){shell->HideSuggestions();return 0;}
+  if(message==WM_CHAR && wparam==VK_ESCAPE)return 0;
+  if(message==WM_KILLFOCUS && reinterpret_cast<HWND>(wparam)!=shell->suggestions_)
+    shell->HideSuggestions();
   if ((message == WM_PAINT || message == WM_PRINTCLIENT) && !shell->high_contrast_ &&
       shell->field_brush_ && GetFocus() != window && GetWindowTextLengthW(window) == 0) {
     PAINTSTRUCT paint{};
@@ -739,6 +826,20 @@ LRESULT CALLBACK NativeShell::WindowProc(HWND window, UINT message, WPARAM wpara
 
 LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
   switch (message) {
+    case WM_TIMER:
+      if(wparam==kSuggestionTimer) {
+        KillTimer(window_,kSuggestionTimer);
+        if(suggestions_allowed_ && GetFocus()==address_) {
+          std::array<wchar_t,513> query{};
+          GetWindowTextW(address_,query.data(),static_cast<int>(query.size()));
+          browser_.SuggestAddress(query.data());
+        }
+        return 0;
+      }
+      break;
+    case WM_ACTIVATE:
+      if(LOWORD(wparam)==WA_INACTIVE)HideSuggestions();
+      break;
     case WM_CREATE:
       dpi_ = GetDpiForWindow(window_);
       if (!dpi_) dpi_ = 96;
@@ -786,7 +887,31 @@ LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
         return reinterpret_cast<LRESULT>(field_brush_);
       }
       break;
+    case WM_CTLCOLORLISTBOX:
+      if(reinterpret_cast<HWND>(lparam)==suggestions_ && !high_contrast_) {
+        const auto dc=reinterpret_cast<HDC>(wparam);SetTextColor(dc,kText);SetBkColor(dc,kSurface);
+        return reinterpret_cast<LRESULT>(field_brush_);
+      }
+      break;
     case WM_DRAWITEM:
+      if(const auto* item=reinterpret_cast<const DRAWITEMSTRUCT*>(lparam);
+         item && item->CtlID==kSuggestions && item->itemID!=static_cast<UINT>(-1)) {
+        const int saved=SaveDC(item->hDC);
+        const bool selected=(item->itemState & ODS_SELECTED)!=0;
+        const auto background=high_contrast_ ? GetSysColor(selected ? COLOR_HIGHLIGHT : COLOR_WINDOW) : (selected ? kElevated : kSurface);
+        const auto ink=high_contrast_ ? GetSysColor(selected ? COLOR_HIGHLIGHTTEXT : COLOR_WINDOWTEXT) : kText;
+        PaintRect(item->hDC,item->rcItem,background);SetTextColor(item->hDC,ink);SetBkMode(item->hDC,TRANSPARENT);
+        if(font_)SelectObject(item->hDC,font_);
+        const auto size=SendMessageW(suggestions_,LB_GETTEXTLEN,item->itemID,0);
+        if(size>=0 && size<16384) {
+          std::wstring text(static_cast<std::size_t>(size)+1,L'\0');
+          SendMessageW(suggestions_,LB_GETTEXT,item->itemID,reinterpret_cast<LPARAM>(text.data()));
+          RECT bounds=item->rcItem;bounds.left+=Px(12);bounds.right-=Px(12);
+          DrawTextW(item->hDC,text.c_str(),-1,&bounds,DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
+        }
+        RestoreDC(item->hDC,saved);
+        return TRUE;
+      }
       if (const auto* item = reinterpret_cast<const DRAWITEMSTRUCT*>(lparam);
           item && item->CtlType == ODT_BUTTON) {
         DrawButton(*item);
@@ -800,12 +925,14 @@ LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
       reinterpret_cast<MINMAXINFO*>(lparam)->ptMinTrackSize = {Px(424), Px(265)};
       return 0;
     case WM_COMMAND:
-      if (LOWORD(wparam) == kAddress && HIWORD(wparam) == EN_CHANGE && !address_edited_) {
+      if (LOWORD(wparam) == kAddress && HIWORD(wparam) == EN_CHANGE && !setting_address_) {
         address_edited_ = true;
+        ScheduleSuggestions();
         const RECT field = AddressBounds();
         InvalidateRect(window_, &field, FALSE);
         return 0;
       }
+      if(LOWORD(wparam)==kSuggestions && HIWORD(wparam)==LBN_SELCHANGE){AcceptSuggestion();return 0;}
       if (HIWORD(wparam) == BN_CLICKED && lparam != 0) {
         switch (LOWORD(wparam)) {
           case kBack: browser_.Back(); return 0;

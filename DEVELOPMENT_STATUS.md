@@ -2,6 +2,51 @@
 
 Actualizado el 30 de noviembre de 2026.
 
+## Preview 3 · sugerencias locales · Beta bloqueada
+
+Omnibox incluye una lista nativa con hasta ocho resultados deduplicados de
+favoritos e historial recientes. Rust consulta solo los últimos 256 favoritos y
+512 visitas, con parámetros literales y sin escrituras. Hay una pausa de 150 ms
+tras editar y como máximo una petición en curso y una consulta más reciente
+pendiente. No hay sugerencias remotas ni puente privilegiado para páginas web.
+La UI descarta respuestas antiguas y conserva la validación Rust/CEF al aceptar.
+El texto del campo ahora indica búsqueda y URL.
+
+Prueba real del candidato: navegación HTTPS, favorito, una única sugerencia pese
+a existir también la visita, selección con flecha y apertura con Enter. El
+propietario empezó a interactuar con esa ventana; se conservaron sus pestañas y
+se detuvieron las entradas automáticas. Escape, ratón, cambios rápidos de consulta,
+ventana pequeña/DPI y Ctrl+L desde contenido externo quedan pendientes de una
+comprobación controlada. No se atribuye una regresión sin reproducirla con control
+de la entrada manual. Rust: fmt/check, 24 pruebas núcleo + 31 puente aprobadas;
+compilación C++ y dos CTest aprobados.
+
+Paquetes Preview 3 sin firma generados en `<Desktop>/NORT-Builds/0.20.0-preview.3`:
+instalador, portable, README, SHA256SUMS y carpeta Portable. Metadatos EXE/DLL
+0.20.0.3 verificados y ambos hashes de paquetes comprobados. Se enlazó en una
+carpeta nueva reutilizando los objetos ya compilados y el CEF fijado, sin sustituir
+el binario abierto por el propietario. Preview 1 y 2 se conservan. La actualización
+completa de Preview 3 aún no está validada.
+
+El portable Preview 3 abrió realmente NORT Home con un perfil de prueba nuevo y
+queda abierto. La captura inicial estaba tapada por otra ventana NORT; se conserva
+como `occluded-preview3-capture.png` y no cuenta como evidencia visual de Preview 3.
+La captura de sugerencias corresponde al candidato anterior al cambio de versión,
+probado antes de la interacción manual. El instalador Preview 2 se abrió y se
+canceló antes de instalar; su captura no acredita una instalación Preview 3.
+
+**Resultado remoto 19a758a:** Rust 46326957628 pasó. Windows 46326957619 pasó la
+compilación, 29 pruebas MSVC, dos CTest, HTTPS/AppContainer/limpieza temporal,
+20 pendientes, cola serial y deduplicación de consultas de favoritos, HTTP 404/503,
+descarga manual/recuperación, bienvenida, descargas y generación de paquetes.
+Falló el modo persistente esperando Fixture fresh (observó Home) y el segundo
+ciclo de la instalación esperando Fixture retained (observó Home). El instalador
+anterior no estaba disponible y no se hizo actualización desde 0.12 en ese run.
+La cuota bloqueó además los dos uploads. No es un fallo solo de entrega y no se
+declara corregida la reapertura ni demostrada pérdida de cookies. Fuente posterior
+de sugerencias: CI pendiente. Antes de una Beta hay que reproducir y cerrar esta
+regresión sin reintentar navegaciones arbitrarias ni ocultar el fallo.
+
 ## Checkpoint local · Liquid/CPU · Preview 2
 
 Bloque posterior de diagnóstico: CefBeginTracing/CefEndTracing integrado con

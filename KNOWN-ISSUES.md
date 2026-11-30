@@ -1,10 +1,10 @@
 # NORT Preview · problemas pendientes
 
-Actualizado: 29 de noviembre de 2026. M014 / PR #16. No es una Beta validada.
+Actualizado: 30 de noviembre de 2026. M014 / PR #16. No es una Beta validada.
 
 | Prioridad | Problema y evidencia | Condición de cierre |
 |---|---|---|
-| Corregido en el bloque 2e47510 | La reapertura persistente/portable falló repetidamente antes. El envío PostMessage aislado no bastó. Barrera Home y restauración acotada pasaron los dos modos en CI 46293811553. No se atribuye la carrera a una sola modificación. | Mantener la regresión y ampliar la comprobación con el binario entregado cuando haya capacidad de artefactos. |
+| Bloqueante Beta · reaparecido | 2e47510 pasó reapertura en CI, pero 19a758a volvió a fallar en Windows 46326957619: modo persistente espera Fixture fresh y segundo ciclo instalado espera Fixture retained; ambos observan Home. LoadURL fue solicitado con Home ready/frame valid. No demuestra pérdida de cookies ni causa exacta. | Reproductor controlado y corrección de la carrera con validación de ambos ciclos; no añadir reintentos arbitrarios de navegación. |
 | Corregido en 8127d71 | Restaurar HTTP 404 dejaba la pestaña restaurándose en 6690d91. Corrección 8127d71 y prueba 404/503 aprobadas en Windows CI 46292628137. | Cargar error, cambiar de pestaña, volver y conservar URL/orden/selección. |
 | Bloqueante de entrega | GitHub rechazó artefactos por cuota. Los commits sí pueden subirse. No se han borrado paquetes ni habilitado pagos. | Paquetes descargables y hashes comprobados; no anunciar un instalador nuevo mientras falte. |
 | Alta | Falta certificar el estado de parches del CEF fijado frente al upstream vigente. | Revisión de seguridad de la versión que se distribuirá y proceso de actualización definido. |

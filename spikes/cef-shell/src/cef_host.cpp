@@ -241,6 +241,26 @@ class CefHost final : public BrowserCommands,
   void StorageReply() override {
     while (const auto reply = data_.Poll()) {
       const auto serial = static_cast<std::uint32_t>(reply->GetInt("serial"));
+      if (reply->HasKey("suggestion")) {
+        if (serial == suggestion_request_) {
+          suggestion_request_=0;
+          if(suggestion_pending_) {
+            suggestion_pending_=false;
+            const auto query=std::move(pending_suggestion_query_);
+            SuggestAddress(query);
+            continue;
+          }
+          std::vector<NativeShell::Suggestion> items;
+          const auto rows=reply->GetBool("ok") ? reply->GetList("rows") : nullptr;
+          if(rows)for(std::size_t i=0;i<std::min<std::size_t>(8,rows->GetSize());++i) {
+            const auto row=rows->GetDictionary(i);
+            if(row && row->GetType("url")==VTYPE_STRING && row->GetType("title")==VTYPE_STRING)
+              items.push_back({row->GetString("title").ToWString(),row->GetString("url").ToWString()});
+          }
+          shell_.SetSuggestions(suggestion_query_,std::move(items));
+        }
+        continue;
+      }
       if (feather_.Reply(serial, reply)) continue;
       if (library_.Reply(serial, reply)) continue;
       if (reply->HasKey("download_key")) { downloads_.Reply(reply); continue; }
@@ -281,6 +301,16 @@ class CefHost final : public BrowserCommands,
       }
     }
     downloads_.RetryFinalizations();
+  }
+
+  void SuggestAddress(const std::wstring& query) override {
+    if(suggestion_request_) {
+      pending_suggestion_query_=query;suggestion_pending_=true;
+      return;
+    }
+    suggestion_query_=query;
+    suggestion_request_=data_.Send(BrowserData::Op::Suggest,CefString(query).ToString());
+    if(!suggestion_request_)shell_.SetSuggestions(query,{});
   }
 
   void NewTab() override {
@@ -1023,6 +1053,10 @@ class CefHost final : public BrowserCommands,
   std::string favorite_url_;
   bool favorite_lookup_current_ = false;
   std::uint32_t library_request_ = 0;
+  std::uint32_t suggestion_request_ = 0;
+  std::wstring suggestion_query_;
+  std::wstring pending_suggestion_query_;
+  bool suggestion_pending_ = false;
   bool show_history_ = false;
   bool external_launch_ = false;
   bool session_ready_ = false;
