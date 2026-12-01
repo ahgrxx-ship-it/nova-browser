@@ -63,7 +63,8 @@ bool IsProgramFile(const std::wstring& name) {
   static constexpr const wchar_t* members[] = {L"NORT.exe",L"NORT.dll",L"libcef.dll",
     L"chrome_elf.dll",L"d3dcompiler_47.dll",L"dxcompiler.dll",L"icudtl.dat",L"resources.pak",
     L"chrome_100_percent.pak",L"chrome_200_percent.pak",L"v8_context_snapshot.bin",
-    L"vulkan-1.dll",L"vk_swiftshader.dll",L"vk_swiftshader_icd.json",L"nort-profile-cleaner.exe"};
+    L"vulkan-1.dll",L"vk_swiftshader.dll",L"vk_swiftshader_icd.json",L"nort-profile-cleaner.exe",
+    L"NORT-Connected.exe"};
   for (const auto member : members) if (_wcsicmp(name.c_str(),member)==0) return true;
   return false;
 }
@@ -90,6 +91,7 @@ bool PrepareSandboxResources() {
     const auto name=it->path().filename().wstring();
     if (IsProgramFile(name)) files.push_back(it->path());
     else if (name!=L"locales" && name!=L"Rust-licenses" && name!=L"NORT.portable" &&
+             name!=L"NORT.liquid" &&
              name!=L"CEF-CREDITS.html" && name!=L"CEF-LICENSE.txt" && !IsInstallerFile(name))
       return false;
   }

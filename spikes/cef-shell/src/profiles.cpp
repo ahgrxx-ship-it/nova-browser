@@ -575,9 +575,15 @@ bool SelectStartupProfile() {
     wchar_t exe[32768]{};
     DWORD len = GetModuleFileNameW(nullptr,exe,32768);
     std::error_code ec;
-    const bool portable = len && len < 32768 && fs::exists(fs::path(exe).parent_path()/L"NORT.portable",ec);
-    root = fs::path(local) / (connected ? (portable ? L"NORT Connected Portable" : L"NORT Connected") :
-                                           (portable ? L"NORT Portable" : L"NORT Browser"));
+    std::error_code liquid_ec;
+    const auto exe_dir = len && len < 32768 ? fs::path(exe).parent_path() : fs::path();
+    const bool portable = !exe_dir.empty() && fs::exists(exe_dir/L"NORT.portable",ec);
+    // MISSION-018 builds carry a NORT.liquid marker so the experimental edition
+    // keeps its own profiles instead of sharing the stable browser's data.
+    const bool liquid = !exe_dir.empty() && fs::exists(exe_dir/L"NORT.liquid",liquid_ec);
+    root = fs::path(local) / (liquid ? L"NORT Liquid Signature" :
+                           connected ? (portable ? L"NORT Connected Portable" : L"NORT Connected") :
+                                       (portable ? L"NORT Portable" : L"NORT Browser"));
     CoTaskMemFree(local);
     if (!len || len >= 32768 || ec) return false;
   }

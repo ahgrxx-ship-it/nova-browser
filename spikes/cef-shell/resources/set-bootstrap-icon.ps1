@@ -49,7 +49,7 @@ $images = @(
         }
         $groupEntry = 6 + 14 * $index
         [Array]::Copy($data, $entry, $group, $groupEntry, 12)
-        [BitConverter]::GetBytes([ushort] ($index + 1)).CopyTo($group, $groupEntry + 12)
+        [BitConverter]::GetBytes([UInt16] ($index + 1)).CopyTo($group, $groupEntry + 12)
         $image = [byte[]]::new($length)
         [Array]::Copy($data, $offset, $image, 0, $length)
         ,$image

@@ -1,50 +1,479 @@
 #include "main_menu.h"
+
+#include "liquid_material.h"
+#include "liquid_paint.h"
+#include "liquid_tokens.h"
 #include "profiles.h"
-#include "slate_dialog.h"
+#include "vector_icons.h"
+
+#include <dwmapi.h>
+#include <windowsx.h>
+
+#include <algorithm>
+#include <string>
+#include <vector>
+
+// NORT Liquid command panel.
+//
+// Replaces the flat resource dialog with a floating glass panel that is
+// positioned inside the monitor work area, follows DPI, and is driven by the
+// keyboard as well as the pointer. The panel is a popup so DWM can apply the
+// Acrylic material behind it; only static gradients are painted on top.
 
 namespace {
-struct Menu {
-  bool restored, restore, chrome_lab;
-  slate::Theme theme;
+
+using namespace nort::liquid;
+
+// Diagnostic trace, enabled only when NORT_LIQUID_TRACE names a file. Keeps
+// the shipping path free of logging while making flyout failures observable.
+void Trace(const char* stage) {
+  wchar_t path[MAX_PATH]{};
+  if (GetEnvironmentVariableW(L"NORT_LIQUID_TRACE", path, MAX_PATH) == 0) return;
+  const auto file = CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ, nullptr,
+                                OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (file == INVALID_HANDLE_VALUE) return;
+  char line[160]{};
+  const int length = wsprintfA(line, "%s err=%lu\r\n", stage, GetLastError());
+  DWORD written = 0;
+  WriteFile(file, line, static_cast<DWORD>(length), &written, nullptr);
+  CloseHandle(file);
+}
+
+constexpr wchar_t kClass[] = L"NortLiquidMenu";
+constexpr UINT kItemBase = 1;
+
+struct Row {
+  enum class Kind { Section, Action } kind = Kind::Action;
+  int id = 0;
+  nort::Glyph glyph = nort::Glyph::Menu;
+  std::wstring label;
+  std::wstring hint;
+  bool enabled = true;
 };
-INT_PTR CALLBACK Dialog(HWND w, UINT m, WPARAM wp, LPARAM lp) {
-  auto* state = reinterpret_cast<Menu*>(GetWindowLongPtrW(w, DWLP_USER));
-  if (m == WM_INITDIALOG) {
-    state = reinterpret_cast<Menu*>(lp);
-    SetWindowLongPtrW(w, DWLP_USER, lp);
-    state->theme.Init(w, 321);
-    SetDlgItemTextW(w,322,NortText(L"Navigation & your space",L"Navegación y tu espacio"));
-    ShowWindow(GetDlgItem(w,339),state->chrome_lab ? SW_SHOW : SW_HIDE);
-    ShowWindow(GetDlgItem(w,324),state->chrome_lab ? SW_HIDE : SW_SHOW);
-    SetDlgItemTextW(w,339,NortText(L"Extensions · Chrome lab",L"Extensiones · Chrome lab"));
-    const wchar_t* labels[] = {
-      NortText(L"Favorites", L"Favoritos"), NortText(L"History", L"Historial"),
-      NortText(L"Restore session", L"Restaurar sesi\u00f3n"),
-      state->restore ? NortText(L"Startup: restore tabs", L"Inicio: restaurar pesta\u00f1as")
-                     : NortText(L"Startup: NORT Home", L"Inicio: NORT Home"),
-      NortText(L"Profiles", L"Perfiles"), NortText(L"Import favorites (HTML)", L"Importar favoritos (HTML)"),
-      NortText(L"Settings", L"Ajustes"), NortText(L"Downloads", L"Descargas")
-    };
-    for (int i = 0; i < 8; ++i) SetDlgItemTextW(w, 331+i, labels[i]);
-    EnableWindow(GetDlgItem(w, 333), !state->restored);
-    SetDlgItemTextW(w, IDCANCEL, NortText(L"Close", L"Cerrar"));
+
+struct Panel {
+  HWND window = nullptr;
+  HWND owner = nullptr;
+  UINT dpi = 96;
+  bool dark = true;
+  bool running = true;
+  bool keyboard = false;
+  int active = -1;
+  int pressed = -1;
+  std::vector<Row> rows;
+  std::vector<RECT> row_bounds;
+  std::vector<int> selectable;
+  RECT header{};
+  RECT footer{};
+  HFONT body = nullptr;
+  HFONT heading = nullptr;
+  HFONT caption = nullptr;
+  HBRUSH canvas = nullptr;
+  int width = 0;
+  int height = 0;
+
+  ~Panel() {
+    if (body) DeleteObject(body);
+    if (heading) DeleteObject(heading);
+    if (caption) DeleteObject(caption);
+    if (canvas) DeleteObject(canvas);
+  }
+
+  int Px(int value) const { return MulDiv(value, static_cast<int>(dpi), 96); }
+};
+
+Panel* Data(HWND window) {
+  return reinterpret_cast<Panel*>(GetWindowLongPtrW(window, GWLP_USERDATA));
+}
+
+void Text(HDC dc, const std::wstring& text, RECT bounds, COLORREF color, HFONT font,
+          UINT flags = DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_END_ELLIPSIS) {
+  if (font) SelectObject(dc, font);
+  SetBkMode(dc, TRANSPARENT);
+  SetTextColor(dc, color);
+  DrawTextW(dc, text.c_str(), static_cast<int>(text.size()), &bounds, flags | DT_NOPREFIX);
+}
+
+void Layout(Panel& panel) {
+  const int margin = panel.Px(10);
+  const int row_height = panel.Px(42);
+  const int section_height = panel.Px(30);
+  panel.width = panel.Px(348);
+  int top = panel.Px(74);
+  panel.header = {0, 0, panel.width, top};
+  panel.row_bounds.clear();
+  panel.selectable.clear();
+  for (std::size_t i = 0; i < panel.rows.size(); ++i) {
+    const auto& row = panel.rows[i];
+    const int height = row.kind == Row::Kind::Section ? section_height : row_height;
+    panel.row_bounds.push_back({margin, top, panel.width - margin, top + height});
+    if (row.kind == Row::Kind::Action) panel.selectable.push_back(static_cast<int>(i));
+    top += height;
+  }
+  top += panel.Px(6);
+  panel.footer = {0, top, panel.width, top + panel.Px(38)};
+  panel.height = panel.footer.bottom;
+}
+
+void Paint(Panel& panel) {
+  PAINTSTRUCT paint{};
+  const auto dc = BeginPaint(panel.window, &paint);
+  const auto saved = SaveDC(dc);
+  RECT client{};
+  GetClientRect(panel.window, &client);
+
+  // Base: if the system refused the Acrylic material (high contrast, battery
+  // saver, old build) paint an opaque crystal so text contrast never depends
+  // on the desktop wallpaper.
+  if (panel.dark) {
+    PaintSurface(dc, client, PanelSurface(static_cast<float>(panel.Px(14))));
+  } else {
+    FillRect(dc, &client, static_cast<HBRUSH>(GetStockObject(WHITE_BRUSH)));
+  }
+
+  // Header: brand mark, title, hint.
+  RECT icon{panel.Px(18), panel.Px(18), panel.Px(44), panel.Px(44)};
+  nort::DrawGlyphEx(dc, icon, nort::Glyph::Feather, panel.dark ? kAccentRef : RGB(40, 60, 160), 1.8f);
+  RECT title{panel.Px(52), panel.Px(14), client.right - panel.Px(16), panel.Px(38)};
+  Text(dc, L"NORT", title, panel.dark ? kTextRef : RGB(20, 22, 30), panel.heading);
+  RECT subtitle{panel.Px(52), panel.Px(36), client.right - panel.Px(16), panel.Px(58)};
+  Text(dc, NortText(L"Liquid command panel", L"Panel de mandos Liquid"), subtitle,
+       panel.dark ? kMutedRef : RGB(90, 94, 110), panel.caption);
+  RECT divider{panel.Px(14), panel.Px(64), client.right - panel.Px(14), panel.Px(66)};
+  PaintDivider(dc, divider, panel.dark ? kHairline : D2D1::ColorF(0, 0, 0, 0.08f));
+
+  POINT cursor{};
+  GetCursorPos(&cursor);
+  ScreenToClient(panel.window, &cursor);
+
+  for (std::size_t i = 0; i < panel.rows.size(); ++i) {
+    const auto& row = panel.rows[i];
+    const auto& bounds = panel.row_bounds[i];
+    if (row.kind == Row::Kind::Section) {
+      RECT label = bounds;
+      label.left += panel.Px(14);
+      label.top += panel.Px(8);
+      Text(dc, row.label, label, panel.dark ? kMutedRef : RGB(96, 100, 118), panel.caption,
+           DT_SINGLELINE | DT_TOP | DT_LEFT);
+      continue;
+    }
+    const bool hot = panel.active == static_cast<int>(i);
+    const bool hovered = PtInRect(&bounds, cursor) != FALSE;
+    if (hot || hovered) {
+      RECT pill = bounds;
+      InflateRect(&pill, -panel.Px(2), -panel.Px(1));
+      const auto radius = static_cast<float>(panel.Px(10));
+      SurfaceStyle style = hot ? AccentSurface(radius) : CrystalSurface(radius);
+      if (!panel.dark) {
+        style.top = FromColorRef(RGB(238, 240, 248));
+        style.bottom = FromColorRef(RGB(228, 231, 242));
+        style.border = FromColorRef(RGB(206, 210, 226));
+      }
+      PaintSurface(dc, pill, style);
+      RECT rail{pill.left + panel.Px(3), pill.top + panel.Px(9), pill.left + panel.Px(5),
+                pill.bottom - panel.Px(9)};
+      const auto previous = SetDCBrushColor(dc, kAccentRef);
+      FillRect(dc, &rail, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+      SetDCBrushColor(dc, previous);
+    }
+    const COLORREF ink = !row.enabled
+                             ? (panel.dark ? RGB(96, 99, 112) : RGB(150, 152, 164))
+                             : (panel.dark ? kTextRef : RGB(24, 26, 34));
+    RECT glyph{bounds.left + panel.Px(12), (bounds.top + bounds.bottom) / 2 - panel.Px(10),
+               bounds.left + panel.Px(12) + panel.Px(20),
+               (bounds.top + bounds.bottom) / 2 + panel.Px(10)};
+    nort::DrawGlyphEx(dc, glyph, row.glyph, ink, 1.65f);
+    RECT text{bounds.left + panel.Px(44), bounds.top, bounds.right - panel.Px(12),
+              bounds.bottom};
+    if (!row.hint.empty()) {
+      RECT hint = text;
+      hint.left = hint.right - panel.Px(96);
+      Text(dc, row.hint, hint, panel.dark ? RGB(126, 130, 148) : RGB(120, 124, 140),
+           panel.caption, DT_SINGLELINE | DT_VCENTER | DT_RIGHT | DT_END_ELLIPSIS);
+      text.right = hint.left - panel.Px(8);
+    }
+    Text(dc, row.label, text, ink, panel.body);
+  }
+
+  // Footer.
+  RECT footer_line{panel.Px(14), panel.footer.top, client.right - panel.Px(14),
+                   panel.footer.top + panel.Px(2)};
+  PaintDivider(dc, footer_line, panel.dark ? kHairline : D2D1::ColorF(0, 0, 0, 0.08f));
+  RECT footer_text{panel.Px(18), panel.footer.top + panel.Px(8),
+                   client.right - panel.Px(18), panel.footer.bottom - panel.Px(4)};
+  Text(dc, NortText(L"Esc closes \u00b7 arrows navigate", L"Esc cierra \u00b7 flechas navegan"),
+       footer_text, panel.dark ? RGB(110, 114, 132) : RGB(120, 124, 140), panel.caption);
+
+  RestoreDC(dc, saved);
+  EndPaint(panel.window, &paint);
+}
+
+int RowAt(Panel& panel, POINT point) {
+  for (std::size_t i = 0; i < panel.row_bounds.size(); ++i) {
+    if (panel.rows[i].kind != Row::Kind::Action) continue;
+    if (PtInRect(&panel.row_bounds[i], point)) return static_cast<int>(i);
+  }
+  return -1;
+}
+
+void Select(Panel& panel, int row) {
+  if (row < 0 || row >= static_cast<int>(panel.rows.size())) return;
+  if (panel.rows[row].kind != Row::Kind::Action || !panel.rows[row].enabled) return;
+  if (panel.active == row) return;
+  panel.active = row;
+  InvalidateRect(panel.window, nullptr, FALSE);
+}
+
+void Move(Panel& panel, int direction) {
+  if (panel.selectable.empty()) return;
+  int index = -1;
+  for (std::size_t i = 0; i < panel.selectable.size(); ++i) {
+    if (panel.selectable[i] == panel.active) {
+      index = static_cast<int>(i);
+      break;
+    }
+  }
+  for (std::size_t step = 0; step < panel.selectable.size(); ++step) {
+    index = (index + direction + static_cast<int>(panel.selectable.size())) %
+            static_cast<int>(panel.selectable.size());
+    const int candidate = panel.selectable[static_cast<std::size_t>(index)];
+    if (panel.rows[candidate].enabled) {
+      Select(panel, candidate);
+      return;
+    }
+  }
+}
+
+void Choose(Panel& panel, int row) {
+  if (row < 0 || row >= static_cast<int>(panel.rows.size())) return;
+  if (panel.rows[row].kind != Row::Kind::Action || !panel.rows[row].enabled) return;
+  panel.active = row;
+  panel.running = false;
+}
+
+void Hide(Panel& panel) {
+  panel.running = false;
+  if (IsWindow(panel.window)) ShowWindow(panel.window, SW_HIDE);
+}
+
+LRESULT CALLBACK Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
+  auto* panel = Data(window);
+  if (message == WM_NCCREATE) {
+    const auto* creation = reinterpret_cast<CREATESTRUCTW*>(lparam);
+    auto* incoming = static_cast<Panel*>(creation->lpCreateParams);
+    incoming->window = window;
+    SetWindowLongPtrW(window, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(incoming));
     return TRUE;
   }
-  if (!state) return FALSE;
-  if (m == WM_DRAWITEM) { state->theme.Button(*reinterpret_cast<DRAWITEMSTRUCT*>(lp), 0); return TRUE; }
-  if (m == WM_CTLCOLORDLG || m == WM_CTLCOLORSTATIC)
-    return state->theme.Colors(m, wp, lp, 321);
-  if (m == WM_CLOSE) { EndDialog(w, 0); return TRUE; }
-  if (m == WM_COMMAND) {
-    const int id = LOWORD(wp);
-      if (id >= 331 && id <= 339 && (id!=339 || state->chrome_lab)) { EndDialog(w, id - 330); return TRUE; }
-    if (id == IDCANCEL) { EndDialog(w, 0); return TRUE; }
+  if (!panel) return DefWindowProcW(window, message, wparam, lparam);
+  switch (message) {
+    case WM_CREATE:
+      ApplyFlyout(window);
+      return 0;
+    case WM_ERASEBKGND:
+      return 1;
+    case WM_PAINT:
+      Paint(*panel);
+      return 0;
+    case WM_MOUSEMOVE: {
+      if (!panel->keyboard) {
+        const int row = RowAt(*panel, {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)});
+        Select(*panel, row);
+      }
+      TRACKMOUSEEVENT track{sizeof(track), TME_LEAVE, window, 0};
+      TrackMouseEvent(&track);
+      return 0;
+    }
+    case WM_MOUSELEAVE:
+      if (!panel->keyboard) {
+        panel->active = -1;
+        InvalidateRect(window, nullptr, FALSE);
+      }
+      return 0;
+    case WM_LBUTTONDOWN: {
+      const int row = RowAt(*panel, {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)});
+      panel->pressed = row;
+      return 0;
+    }
+    case WM_LBUTTONUP: {
+      const int row = RowAt(*panel, {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)});
+      if (row >= 0 && row == panel->pressed) Choose(*panel, row);
+      panel->pressed = -1;
+      return 0;
+    }
+    case WM_RBUTTONDOWN:
+      Hide(*panel);
+      return 0;
+    case WM_KEYDOWN: {
+      panel->keyboard = true;
+      switch (wparam) {
+        case VK_ESCAPE:
+          Hide(*panel);
+          return 0;
+        case VK_UP:
+          Move(*panel, -1);
+          return 0;
+        case VK_DOWN:
+          Move(*panel, 1);
+          return 0;
+        case VK_HOME:
+          if (!panel->selectable.empty()) Select(*panel, panel->selectable.front());
+          return 0;
+        case VK_END:
+          if (!panel->selectable.empty()) Select(*panel, panel->selectable.back());
+          return 0;
+        case VK_TAB:
+          Move(*panel, (GetKeyState(VK_SHIFT) < 0) ? -1 : 1);
+          return 0;
+        case VK_RETURN:
+        case VK_SPACE:
+          if (panel->active < 0) Move(*panel, 1);
+          Choose(*panel, panel->active);
+          return 0;
+      }
+      break;
+    }
+    case WM_KILLFOCUS:
+      Hide(*panel);
+      return 0;
+    case WM_DPICHANGED: {
+      panel->dpi = HIWORD(wparam);
+      Layout(*panel);
+      SetWindowPos(window, nullptr, 0, 0, panel->width, panel->height,
+                   SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+      InvalidateRect(window, nullptr, FALSE);
+      return 0;
+    }
+    case WM_SETTINGCHANGE:
+    case WM_DWMCOMPOSITIONCHANGED:
+      panel->dark = !HighContrast();
+      ApplyFlyout(window);
+      InvalidateRect(window, nullptr, FALSE);
+      return 0;
+    case WM_CLOSE:
+      Hide(*panel);
+      return 0;
   }
-  return FALSE;
+  return DefWindowProcW(window, message, wparam, lparam);
 }
+
+bool Register() {
+  WNDCLASSEXW cls{};
+  cls.cbSize = sizeof(cls);
+  cls.style = CS_DROPSHADOW;
+  cls.lpfnWndProc = Proc;
+  cls.hInstance = GetModuleHandleW(nullptr);
+  cls.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+  cls.lpszClassName = kClass;
+  return RegisterClassExW(&cls) != 0 || GetLastError() == ERROR_CLASS_ALREADY_EXISTS;
 }
+
+// Places the panel next to the menu button, then clamps it to the work area of
+// the monitor that owns the browser window so it can never leave the screen.
+POINT Anchor(HWND owner, int width, int height) {
+  RECT window{};
+  GetWindowRect(owner, &window);
+  MONITORINFO monitor{sizeof(monitor)};
+  GetMonitorInfoW(MonitorFromWindow(owner, MONITOR_DEFAULTTONEAREST), &monitor);
+  const auto& work = monitor.rcWork;
+  int x = window.right - width - 16;
+  int y = window.top + 96;
+  if (y + height > work.bottom) y = std::max<LONG>(work.top + 8, work.bottom - height - 8);
+  if (x + width > work.right) x = work.right - width - 8;
+  if (x < work.left) x = work.left + 8;
+  if (y < work.top) y = work.top + 8;
+  return {x, y};
+}
+
+}  // namespace
+
 int ShowNortMenu(HWND owner, bool previous_restored, bool restore_at_start, bool chrome_lab) {
-  Menu state{previous_restored, restore_at_start, chrome_lab};
-  return static_cast<int>(DialogBoxParamW(GetModuleHandleW(L"NORT.dll"),
-      MAKEINTRESOURCEW(320), owner, Dialog, reinterpret_cast<LPARAM>(&state)));
+  Trace("enter");
+  if (!owner) { Trace("no-owner"); return 0; }
+  if (!Register()) { Trace("register-failed"); return 0; }
+  Trace("registered");
+  Panel panel;
+  panel.owner = owner;
+  panel.dpi = GetDpiForWindow(owner);
+  if (!panel.dpi) panel.dpi = 96;
+  panel.dark = !HighContrast();
+
+  const auto add = [&panel](int id, nort::Glyph glyph, const std::wstring& label,
+                            const std::wstring& hint = {}, bool enabled = true) {
+    Row row;
+    row.kind = Row::Kind::Action;
+    row.id = id;
+    row.glyph = glyph;
+    row.label = label;
+    row.hint = hint;
+    row.enabled = enabled;
+    panel.rows.push_back(std::move(row));
+  };
+  const auto section = [&panel](const std::wstring& label) {
+    Row row;
+    row.kind = Row::Kind::Section;
+    row.label = label;
+    panel.rows.push_back(std::move(row));
+  };
+
+  section(NortText(L"NAVIGATION", L"NAVEGACI\u00d3N"));
+  add(1, nort::Glyph::Star, NortText(L"Favorites", L"Favoritos"));
+  add(2, nort::Glyph::History, NortText(L"History", L"Historial"));
+  add(3, nort::Glyph::Restore, NortText(L"Restore session", L"Restaurar sesi\u00f3n"),
+      previous_restored ? NortText(L"Saved", L"Guardada") : std::wstring(), !previous_restored);
+  add(4, nort::Glyph::Power,
+      restore_at_start ? NortText(L"Startup: restore tabs", L"Inicio: restaurar pesta\u00f1as")
+                       : NortText(L"Startup: NORT Home", L"Inicio: NORT Home"),
+      NortText(L"Change", L"Cambiar"));
+  section(NortText(L"ACCOUNT", L"CUENTA"));
+  add(5, nort::Glyph::Profile, NortText(L"Profiles", L"Perfiles"));
+  add(6, nort::Glyph::Import, NortText(L"Import favorites (HTML)", L"Importar favoritos (HTML)"));
+  section(NortText(L"SYSTEM", L"SISTEMA"));
+  add(7, nort::Glyph::Settings, NortText(L"Settings", L"Ajustes"));
+  add(8, nort::Glyph::Download, NortText(L"Downloads", L"Descargas"));
+  if (chrome_lab) {
+    add(9, nort::Glyph::Extensions,
+        NortText(L"Extensions \u00b7 Chrome lab", L"Extensiones \u00b7 Chrome lab"));
+  }
+
+  panel.body = CreateFontW(-panel.Px(14), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
+                           DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+                           CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI Variable Text");
+  panel.heading = CreateFontW(-panel.Px(24), 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
+                              DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+                              CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI Variable Display");
+  panel.caption = CreateFontW(-panel.Px(11), 0, 0, 0, FW_MEDIUM, FALSE, FALSE, FALSE,
+                              DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+                              CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI Variable Text");
+  Layout(panel);
+  const auto at = Anchor(owner, panel.width, panel.height);
+
+  panel.window = CreateWindowExW(WS_EX_TOOLWINDOW, kClass, L"NORT",
+                                 WS_POPUP | WS_CLIPCHILDREN, at.x, at.y, panel.width,
+                                 panel.height, owner, nullptr, GetModuleHandleW(nullptr),
+                                 &panel);
+  if (!panel.window) { Trace("create-failed"); return 0; }
+  Trace("created");
+
+  // Keyboard first: preselect the first enabled row so Enter always works.
+  panel.keyboard = true;
+  if (!panel.selectable.empty()) panel.active = panel.selectable.front();
+  ShowWindow(panel.window, SW_SHOW);
+  SetForegroundWindow(panel.window);
+  SetFocus(panel.window);
+  SetCapture(panel.window);
+
+  MSG message{};
+  while (panel.running && GetMessageW(&message, nullptr, 0, 0) > 0) {
+    if (!IsWindow(panel.window)) break;
+    TranslateMessage(&message);
+    DispatchMessageW(&message);
+  }
+  if (GetCapture() == panel.window) ReleaseCapture();
+  DestroyWindow(panel.window);
+  const int chosen = (panel.running || panel.active < 0)
+                         ? 0
+                         : panel.rows[static_cast<std::size_t>(panel.active)].id;
+  Trace("exit");
+  return chosen;
 }

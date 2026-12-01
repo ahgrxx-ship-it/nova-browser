@@ -97,6 +97,7 @@ class NativeShell {
 
   BrowserCommands& browser_;
   HWND window_ = nullptr;
+  HWND veil_ = nullptr;
   HWND tabs_ = nullptr;
   HWND new_tab_ = nullptr;
   HWND back_ = nullptr;
@@ -121,6 +122,7 @@ class NativeShell {
   bool downloads_active_ = false;
   UINT dpi_ = 96;
   bool high_contrast_ = false;
+  bool system_backdrop_ = false;
   bool loading_ = false;
   bool favorite_saved_ = false;
   int pressed_close_ = -1;
