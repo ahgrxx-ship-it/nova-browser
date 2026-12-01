@@ -1,5 +1,5 @@
-//! Read only Chrome's line-oriented Netscape export. No HTML renderer, script,
-//! network fetch, or browser-profile discovery participates in migration.
+//! Read explicitly selected Netscape HTML or Chrome Bookmarks JSON files.
+//! No renderer, script, network fetch, or browser-profile discovery participates.
 use crate::storage::{safe_title, web_address, Store};
 use rusqlite::{params, Error, Result};
 use serde::Serialize;
@@ -95,6 +95,10 @@ fn importable_url(url: &str) -> bool {
             }))
 }
 fn parse(input: &str) -> Result<Preview> {
+    let input = input.trim_start_matches('\u{feff}').trim_start();
+    if input.starts_with('{') {
+        return parse_chrome_json(input);
+    }
     let mut lines = input.trim_start_matches('\u{feff}').lines().map(str::trim);
     if lines.next() != Some("<!DOCTYPE NETSCAPE-Bookmark-file-1>") {
         return Err(Error::InvalidQuery);
@@ -159,6 +163,76 @@ fn parse(input: &str) -> Result<Preview> {
     }
     Ok(result)
 }
+
+fn parse_chrome_json(input: &str) -> Result<Preview> {
+    let document: serde_json::Value =
+        serde_json::from_str(input).map_err(|_| Error::InvalidQuery)?;
+    if document.get("version").and_then(|v| v.as_u64()) != Some(1) {
+        return Err(Error::InvalidQuery);
+    }
+    let roots = document
+        .get("roots")
+        .and_then(|v| v.as_object())
+        .ok_or(Error::InvalidQuery)?;
+    let mut preview = Preview::default();
+    let mut visited = 0;
+    for key in ["bookmark_bar", "other", "synced"] {
+        if let Some(root) = roots.get(key) {
+            chrome_node(root, &mut Vec::new(), &mut preview, &mut visited)?;
+        }
+    }
+    if visited == 0 {
+        return Err(Error::InvalidQuery);
+    }
+    Ok(preview)
+}
+
+fn chrome_node(
+    node: &serde_json::Value,
+    folders: &mut Vec<String>,
+    preview: &mut Preview,
+    visited: &mut usize,
+) -> Result<()> {
+    // Count folders too, so empty or malformed trees cannot bypass the bound.
+    *visited += 1;
+    if *visited > MAX_ITEMS || folders.len() >= 32 {
+        return Err(Error::InvalidQuery);
+    }
+    let name = node
+        .get("name")
+        .and_then(|v| v.as_str())
+        .ok_or(Error::InvalidQuery)?;
+    match node.get("type").and_then(|v| v.as_str()) {
+        Some("folder") => {
+            let children = node
+                .get("children")
+                .and_then(|v| v.as_array())
+                .ok_or(Error::InvalidQuery)?;
+            folders.push(safe_title(name));
+            for child in children {
+                chrome_node(child, folders, preview, visited)?;
+            }
+            folders.pop();
+        }
+        Some("url") => {
+            let url = node
+                .get("url")
+                .and_then(|v| v.as_str())
+                .ok_or(Error::InvalidQuery)?;
+            if importable_url(url) {
+                preview.items.push(Bookmark {
+                    folder: folders.clone(),
+                    title: safe_title(name),
+                    url: url.to_owned(),
+                });
+            } else {
+                preview.skipped += 1;
+            }
+        }
+        _ => return Err(Error::InvalidQuery),
+    }
+    Ok(())
+}
 pub fn apply(store: &mut Store, preview: &Preview, selection: &[usize]) -> Result<usize> {
     if selection.len() > preview.items.len() {
         return Err(Error::InvalidQuery);
@@ -183,6 +257,69 @@ pub fn apply(store: &mut Store, preview: &Preview, selection: &[usize]) -> Resul
 mod tests {
     use super::*;
     const HTML: &str = "<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<DL><p>\n<DT><H3>Work</H3>\n<DL><p>\n<DT><A HREF=\"https://example.org/\">One &amp; Two</A>\n<DT><A HREF=\"file:///x\">Skip</A>\n</DL><p>\n</DL><p>";
+    #[test]
+    fn chrome_json_preserves_folders_and_urls_and_filters_private_schemes() {
+        let input = r#"{"version":1,"roots":{"bookmark_bar":{"type":"folder","name":"Bookmarks bar","children":[{"type":"folder","name":"Work","children":[{"type":"url","name":"Docs","url":"https://example.org/?view=2#section"},{"type":"url","name":"Local","url":"file:///private.txt"}]}]}}}"#;
+        let preview = parse(input).unwrap();
+        assert_eq!(preview.items.len(), 1);
+        assert_eq!(preview.skipped, 1);
+        assert_eq!(preview.items[0].folder, ["Bookmarks bar", "Work"]);
+        assert_eq!(preview.items[0].url, "https://example.org/?view=2#section");
+    }
+    #[test]
+    fn chrome_json_rejects_unknown_schema_and_excessive_tree() {
+        assert!(parse(r#"{"version":2,"roots":{}}"#).is_err());
+        assert!(
+            parse(r#"{"version":1,"roots":{"other":{"type":"folder","name":"Other"}}}"#).is_err()
+        );
+        assert!(
+            parse(r#"{"version":1,"roots":{"other":{"type":"url","name":"Incomplete"}}}"#).is_err()
+        );
+        let mut node = serde_json::json!({"type":"url","name":"Page","url":"https://example.org/"});
+        for _ in 0..33 {
+            node = serde_json::json!({"type":"folder","name":"Folder","children":[node]});
+        }
+        let document = serde_json::json!({"version":1,"roots":{"other":node}});
+        assert!(parse(&document.to_string()).is_err());
+    }
+    #[test]
+    fn chrome_json_import_is_transactional_and_survives_reopen() {
+        let path = std::env::temp_dir().join(format!(
+            "nort-import-{}-{}.sqlite",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let preview = parse(r#"{"version":1,"roots":{"other":{"type":"folder","name":"Other","children":[{"type":"url","name":"Synthetic page","url":"https://example.org/"},{"type":"url","name":"Second page","url":"https://example.net/"}]}}}"#).unwrap();
+        {
+            let mut store = Store(rusqlite::Connection::open(&path).unwrap());
+            store
+                .0
+                .execute_batch("CREATE TABLE bookmarks(url TEXT UNIQUE,title TEXT,folder TEXT)")
+                .unwrap();
+            assert!(apply(&mut store, &preview, &[0, 5]).is_err());
+            assert_eq!(
+                store
+                    .0
+                    .query_row("SELECT count(*) FROM bookmarks", [], |r| r.get::<_, i64>(0))
+                    .unwrap(),
+                0
+            );
+            assert_eq!(apply(&mut store, &preview, &[0]).unwrap(), 1);
+            assert_eq!(apply(&mut store, &preview, &[0]).unwrap(), 0);
+        }
+        let connection = rusqlite::Connection::open(&path).unwrap();
+        assert_eq!(
+            connection
+                .query_row("SELECT url FROM bookmarks", [], |r| r.get::<_, String>(0))
+                .unwrap(),
+            "https://example.org/"
+        );
+        drop(connection);
+        std::fs::remove_file(path).unwrap();
+    }
     #[test]
     fn exported_tree_requires_balanced_input() {
         let parsed = parse(HTML).unwrap();
