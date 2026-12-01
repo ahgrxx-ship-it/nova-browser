@@ -43,7 +43,7 @@ Propietario: OpenCode. No se modifican las carpetas de Kilo (`NORT-OpenCode`) ni
 | A | Andamiaje, registro de estado, checkpoint inicial | hecho |
 | B | CoreX Profiler v1 (snapshot, árbol, muestreo, JSON/CSV) | hecho |
 | C | Benchmark Lab (escenarios, réplicas, mediana/dispersión) | hecho |
-| D | Auditoría de arquitectura (mapa proceso/hilos/FFI/módulos) | pendiente |
+| D | Auditoría de arquitectura (mapa proceso/hilos/FFI/módulos) | hecho |
 | E | Rust Memory Lab y Concurrency Lab (prototipos aislados) | pendiente |
 | F | Auditoría FFI Rust↔C++ con pruebas de tamaño/alineación | pendiente |
 | G | Compiler Optimization Lab (LTO/CGU/PGO medido) | pendiente |
@@ -91,3 +91,17 @@ Propietario: OpenCode. No se modifican las carpetas de Kilo (`NORT-OpenCode`) ni
   7 escenarios (mediana −6.5%) — primera corrida fría (cachés, análisis
   de Defender, rampa de CPU). Lección operativa para la misión: calentar
   la máquina e intercalar A/B/A/B antes de creer cualquier delta.
+- **2026-12-02 · Bloque D** — Auditoría de arquitectura en
+  `docs/corex/architecture-audit.md` (solo lectura + verificación por
+  grep). Resultados clave: 4 paquetes Cargo **sin workspace** (raíz,
+  policy staticlib, 2 tools); el navegador real es
+  `spikes/cef-shell/` (CMake + CEF 156, ~4.600 líneas C++) y `src/` son
+  636 líneas con 3 esqueletos vacíos (`diagnostics`, `security`,
+  `browser/engine`); **2** sitios de spawn de hilos en todo Rust (worker
+  `nort-storage` + 1 test), sin runtime async; FFI manual de **13**
+  exports `extern "C"` declarados a mano en 3 archivos C++ (sin
+  cbindgen/build.rs), **55** líneas `unsafe` en 5 archivos, cero
+  `unsafe impl`/`panic!` en producción, 0 TODO/FIXME; 123 tests Rust + 4
+  ctest + 9 sondas Python + 5 PS. Falsos positivos de consola
+  descartados con bytes verificados (UTF-8 correcto). Hallazgos con
+  evidencia para bloques F/E/J en la §11 del informe.
