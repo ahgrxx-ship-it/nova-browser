@@ -88,6 +88,9 @@ void FeatherEngine::Observe() {
   unsigned pressure=3;
   wchar_t image[32768]{};GetModuleFileNameW(nullptr,image,32768);
   const std::wstring own=Lower(image);
+  std::array<wchar_t,32768> path;
+  const DWORD cores=std::max<DWORD>(1,GetActiveProcessorCount(ALL_PROCESSOR_GROUPS));
+  bool eco_applied=false;
   for(;;) {
     Sample next;
     MEMORYSTATUSEX memory{sizeof(memory)};
@@ -96,10 +99,13 @@ void FeatherEngine::Observe() {
     pressure=nort_feather_pressure(pressure,next.total,next.available);next.pressure=pressure;
     THREAD_POWER_THROTTLING_STATE qos{};qos.Version=THREAD_POWER_THROTTLING_CURRENT_VERSION;
     const bool eco=game_sense_ && !showing_;
-    qos.ControlMask=eco ? THREAD_POWER_THROTTLING_EXECUTION_SPEED : 0;
-    qos.StateMask=qos.ControlMask;
-    if(SetThreadInformation(GetCurrentThread(),ThreadPowerThrottling,&qos,sizeof(qos)))next.eco=eco;
-    else next.eco_error=GetLastError();
+    qos.ControlMask=THREAD_POWER_THROTTLING_EXECUTION_SPEED;
+    qos.StateMask=eco ? qos.ControlMask : 0;
+    if(eco!=eco_applied) {
+      if(SetThreadInformation(GetCurrentThread(),ThreadPowerThrottling,&qos,sizeof(qos)))eco_applied=eco;
+      else next.eco_error=GetLastError();
+    }
+    next.eco=eco_applied;
     PERFORMANCE_INFORMATION system{sizeof(system)};
     if(GetPerformanceInfo(&system,sizeof(system))){next.commit=system.CommitTotal*system.PageSize;next.commit_valid=true;}
     const HANDLE snapshot=CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS,0);
@@ -120,11 +126,12 @@ void FeatherEngine::Observe() {
     for(const DWORD pid:ids) {
       const HANDLE process=OpenProcess(PROCESS_QUERY_INFORMATION|PROCESS_VM_READ,FALSE,pid);
       if(!process){++next.missing;continue;}
-      std::array<wchar_t,32768> path{};DWORD length=static_cast<DWORD>(path.size());
+      DWORD length=static_cast<DWORD>(path.size());
       PROCESS_MEMORY_COUNTERS_EX counters{};counters.cb=sizeof(counters);
       FILETIME created{},exit{},kernel{},user{};
       if(!QueryFullProcessImageNameW(process,0,path.data(),&length))++next.missing;
-      else if(Lower(std::wstring(path.data(),length))==own) {
+      else if(CompareStringOrdinal(path.data(),static_cast<int>(length),own.data(),
+                                   static_cast<int>(own.size()),TRUE)==CSTR_EQUAL) {
         if(GetProcessMemoryInfo(process,reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&counters),sizeof(counters)) &&
            GetProcessTimes(process,&created,&exit,&kernel,&user)) {
           ++next.processes;next.private_bytes+=counters.PrivateUsage;next.working_set+=counters.WorkingSetSize;
@@ -139,7 +146,6 @@ void FeatherEngine::Observe() {
     }
     const auto now=Clock::now();
     const double seconds=std::chrono::duration<double>(now-last).count();
-    const DWORD cores=std::max<DWORD>(1,GetActiveProcessorCount(ALL_PROCESSOR_GROUPS));
     // A renderer born/exited between endpoints cannot be silently counted as
     // zero CPU. Suppress the aggregate until a matching readable cohort exists.
     // Processes that both start and exit between samples can still be missed.
