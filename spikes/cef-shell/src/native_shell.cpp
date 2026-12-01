@@ -200,13 +200,16 @@ const wchar_t* AddressPrompt() {
   return NortText(L"Search or enter an address", L"Busca o introduce una direcci\u00f3n");
 }
 enum ControlId { kBack = 100, kForward, kReload, kAddress, kGo, kTabs, kNewTab,
-                 kFavorite, kLibrary, kDownloads, kSettings, kOverflow, kSuggestions };
+                 kFavorite, kLibrary, kDownloads, kSettings, kOverflow, kSuggestions,
+                 kSidebarHome, kSidebarFavorites, kSidebarHistory, kSidebarDownloads,
+                 kSidebarExtensions, kSidebarPerformance, kSidebarSync, kSidebarProfile, kSidebarSettings };
 constexpr UINT_PTR kSuggestionTimer=1;
 enum Shortcut { kOpen, kClose, kNext, kPrevious, kLocation, kShowDownloads };
 constexpr UINT kShortcutMessage = WM_APP + 1;
 constexpr UINT kFinishTabCloseMessage = WM_APP + 2;
 constexpr UINT kContinueWindowCloseMessage = WM_APP + 3;
 constexpr UINT kAddressFocusMessage = WM_APP + 4;
+constexpr UINT kSidebarToggleMessage = WM_APP + 5;
 thread_local NativeShell* active_shell = nullptr;
 }  // namespace
 
@@ -313,8 +316,77 @@ bool NativeShell::CreateControls() {
   UpdateTheme();
   UpdateFont();
   SetHistory(false, false);
+  if (!CreateSidebar()) return false;
   Layout();
   return original_address_proc_ != nullptr;
+}
+
+bool NativeShell::CreateSidebar() {
+  const auto instance = GetModuleHandleW(nullptr);
+  WNDCLASSEXW sidebar_class{};
+  sidebar_class.cbSize = sizeof(sidebar_class);
+  sidebar_class.hInstance = instance;
+  sidebar_class.lpszClassName = L"NortSidebar";
+  sidebar_class.lpfnWndProc = [](HWND w, UINT m, WPARAM wp, LPARAM lp) -> LRESULT {
+    if (m == WM_NCHITTEST) return HTTRANSPARENT;
+    return DefWindowProcW(w, m, wp, lp);
+  };
+  sidebar_class.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+  sidebar_class.hbrBackground = nullptr;
+  if (!RegisterClassExW(&sidebar_class)) return false;
+
+  sidebar_ = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                             L"NortSidebar", L"", WS_POPUP,
+                             0, 0, Px(kSidebarWidth), 400, window_, nullptr, instance, this);
+  if (!sidebar_) return false;
+  SetLayeredWindowAttributes(sidebar_, 0, 255, LWA_ALPHA);
+  SetWindowSubclass(sidebar_, SidebarProc, 1, reinterpret_cast<DWORD_PTR>(this));
+
+  const auto add = [this, instance](const wchar_t* label, ControlId id, nort::Glyph glyph) -> HWND {
+    const auto btn = CreateWindowExW(0, L"BUTTON", label,
+                                     WS_CHILD | WS_VISIBLE | BS_OWNERDRAW,
+                                     0, 0, Px(kSidebarWidth), Px(36),
+                                     sidebar_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
+                                     instance, nullptr);
+    if (btn) {
+      SetWindowLongPtrW(btn, GWLP_USERDATA, static_cast<LONG_PTR>(glyph));
+      sidebar_buttons_.push_back(btn);
+      if (!SetWindowSubclass(btn, SurfaceProc, 1, reinterpret_cast<DWORD_PTR>(this))) {
+        return nullptr;
+      }
+    }
+    return btn;
+  };
+
+  add(NortText(L"Home", L"Inicio"), kSidebarHome, nort::Glyph::Home);
+  add(NortText(L"Favorites", L"Favoritos"), kSidebarFavorites, nort::Glyph::Star);
+  add(NortText(L"History", L"Historial"), kSidebarHistory, nort::Glyph::History);
+  add(NortText(L"Downloads", L"Descargas"), kSidebarDownloads, nort::Glyph::Download);
+  add(NortText(L"Extensions", L"Extensiones"), kSidebarExtensions, nort::Glyph::Extensions);
+  add(NortText(L"Performance", L"Rendimiento"), kSidebarPerformance, nort::Glyph::Feather);
+  add(NortText(L"Sync", L"Sincronizaci\u00f3n"), kSidebarSync, nort::Glyph::Globe);
+  add(NortText(L"Profile", L"Perfil"), kSidebarProfile, nort::Glyph::Profile);
+  add(NortText(L"Settings", L"Ajustes"), kSidebarSettings, nort::Glyph::Settings);
+
+  // Add tooltips
+  if (tips_) {
+    for (auto btn : sidebar_buttons_) {
+      TTTOOLINFOW tip{};
+      tip.cbSize = sizeof(tip);
+      tip.uFlags = TTF_IDISHWND | TTF_SUBCLASS;
+      tip.hwnd = sidebar_;
+      tip.uId = reinterpret_cast<UINT_PTR>(btn);
+      tip.lpszText = LPSTR_TEXTCALLBACKW;
+      SendMessageW(tips_, TTM_ADDTOOLW, 0, reinterpret_cast<LPARAM>(&tip));
+    }
+  }
+
+  if (sidebar_visible_) {
+    SetWindowPos(sidebar_, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+  } else {
+    ShowWindow(sidebar_, SW_HIDE);
+  }
+  return true;
 }
 
 RECT NativeShell::ContentBounds() const {
@@ -387,14 +459,33 @@ void NativeShell::Layout() {
   MoveWindow(go_, field.left + Px(6), row + Px(6), Px(28), Px(28), TRUE);
   LayoutAddressEdit(field);
   MoveWindow(favorite_, field.right - Px(34), row + Px(6), Px(28), Px(28), TRUE);
-  // A single compact action island: two-DIP gaps keep the buttons grouped
-  // instead of reading as three separate chips.
-  MoveWindow(downloads_, field.right + Px(10), row + Px(3), Px(32), Px(32), TRUE);
-  MoveWindow(settings_, field.right + Px(44), row + Px(3), Px(32), Px(32), TRUE);
-  MoveWindow(library_, field.right + Px(78), row + Px(3), Px(32), Px(32), TRUE);
+  // Move toolbar actions to sidebar; keep only compact window controls
+  MoveWindow(library_, field.right + Px(10), row + Px(3), Px(32), Px(32), TRUE);
   InvalidateRect(window_, nullptr, FALSE);
   browser_.Resize(bounds);
   UpdateVeil(window_, veil_, dpi_);
+  LayoutSidebar();
+}
+
+void NativeShell::LayoutSidebar() {
+  if (!sidebar_ || !sidebar_visible_) return;
+  RECT client{};
+  GetClientRect(window_, &client);
+  const int sidebar_w = Px(kSidebarWidth);
+  const int x = sidebar_right_ ? client.right - sidebar_w : 0;
+  const int y = Px(kToolbarHeight);
+  const int h = client.bottom - y;
+  SetWindowPos(sidebar_, HWND_TOP, x, y, sidebar_w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+
+  const int btn_w = sidebar_w - Px(8);
+  const int btn_h = Px(36);
+  const int gap = Px(4);
+  int y_pos = Px(12);
+  for (size_t i = 0; i < sidebar_buttons_.size(); ++i) {
+    MoveWindow(sidebar_buttons_[i], Px(4), y_pos, btn_w, btn_h, TRUE);
+    y_pos += btn_h + gap;
+  }
+  InvalidateRect(sidebar_, nullptr, FALSE);
 }
 
 void NativeShell::LayoutAddressEdit(const RECT& field) {
@@ -754,6 +845,63 @@ LRESULT CALLBACK NativeShell::SurfaceProc(HWND window, UINT message, WPARAM wpar
     InvalidateRect(window, nullptr, FALSE);
   }
   return DefSubclassProc(window, message, wparam, lparam);
+}
+
+LRESULT CALLBACK NativeShell::SidebarProc(HWND window, UINT message, WPARAM wparam,
+    LPARAM lparam, UINT_PTR, DWORD_PTR data) {
+  auto* shell = reinterpret_cast<NativeShell*>(data);
+  if (message == WM_PAINT) {
+    PAINTSTRUCT ps{};
+    BeginPaint(window, &ps);
+    shell->DrawSidebar(ps.hdc);
+    EndPaint(window, &ps);
+    return 0;
+  }
+  if (message == WM_ERASEBKGND) return 1;
+  if (message == WM_MOUSEMOVE || message == WM_MOUSELEAVE ||
+      message == WM_SETFOCUS || message == WM_KILLFOCUS) {
+    InvalidateRect(window, nullptr, FALSE);
+  }
+  return DefSubclassProc(window, message, wparam, lparam);
+}
+
+void NativeShell::DrawSidebar(HDC dc) {
+  if (!sidebar_) return;
+  RECT bounds{};
+  GetClientRect(sidebar_, &bounds);
+  if (high_contrast_) {
+    PaintRect(dc, bounds, kBackground);
+    return;
+  }
+  if (!nort::liquid::GlassEnabled() || !nort::liquid::CompositionAvailable()) {
+    PaintRect(dc, bounds, nort::liquid::kCrystalRef);
+    return;
+  }
+  const auto style = nort::liquid::PanelSurface(12.0f);
+  nort::liquid::PaintSurface(dc, bounds, style);
+}
+
+void NativeShell::ToggleSidebar() {
+  SetSidebarVisible(!sidebar_visible_);
+}
+
+void NativeShell::SetSidebarVisible(bool visible) {
+  if (sidebar_visible_ == visible) return;
+  sidebar_visible_ = visible;
+  if (sidebar_) {
+    if (visible) {
+      SetWindowPos(sidebar_, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+    } else {
+      ShowWindow(sidebar_, SW_HIDE);
+    }
+    LayoutSidebar();
+  }
+}
+
+void NativeShell::SetSidebarPosition(bool right) {
+  if (sidebar_right_ == right) return;
+  sidebar_right_ = right;
+  LayoutSidebar();
 }
 
 void NativeShell::SetTabs(const std::vector<std::wstring>& titles, const std::vector<int>& ids) {

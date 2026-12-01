@@ -69,26 +69,37 @@ class NativeShell {
   bool PostShortcut(int key, bool control, bool shift, bool alt, bool repeat);
   void Destroy();
 
+  // Sidebar
+  void ToggleSidebar();
+  void SetSidebarVisible(bool visible);
+  bool SidebarVisible() const { return sidebar_visible_; }
+  void SetSidebarPosition(bool right);
+
  private:
   static LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam,
                                      LPARAM lparam);
   static LRESULT CALLBACK AddressProc(HWND window, UINT message, WPARAM wparam,
                                       LPARAM lparam);
+  static LRESULT CALLBACK SidebarProc(HWND window, UINT message, WPARAM wparam,
+                                      LPARAM lparam, UINT_PTR, DWORD_PTR);
   static LRESULT CALLBACK MessageHook(int code, WPARAM wparam, LPARAM lparam);
   LRESULT HandleMessage(UINT message, WPARAM wparam, LPARAM lparam);
   static LRESULT CALLBACK SurfaceProc(HWND window, UINT message, WPARAM wparam,
       LPARAM lparam, UINT_PTR id, DWORD_PTR data);
   bool CreateControls();
+  bool CreateSidebar();
   int Px(int value) const;
   void UpdateTheme();
   void UpdateFont();
   void DrawTabs(HWND window);
+  void DrawSidebar(HDC dc);
   void DrawButton(const DRAWITEMSTRUCT& item);
   void SubmitAddress();
   void HideSuggestions();
   void ScheduleSuggestions();
   bool AcceptSuggestion();
   void Layout();
+  void LayoutSidebar();
   void LayoutAddressEdit(const RECT& field);
   RECT AddressBounds() const;
   void ShowTabList();
@@ -132,4 +143,12 @@ class NativeShell {
   HBRUSH field_brush_ = nullptr;
   HHOOK key_hook_ = nullptr;
   WNDPROC original_address_proc_ = nullptr;
+
+  // Sidebar
+  HWND sidebar_ = nullptr;
+  std::vector<HWND> sidebar_buttons_;
+  bool sidebar_visible_ = true;
+  bool sidebar_right_ = false;
+  enum class SidebarItem { Home, Favorites, History, Downloads, Extensions, Performance, Sync, Profile, Settings };
+  static constexpr int kSidebarWidth = 52;
 };
