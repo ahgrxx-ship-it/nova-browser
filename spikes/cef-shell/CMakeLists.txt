@@ -95,3 +95,19 @@ target_compile_features(tab_manager_test PRIVATE cxx_std_20)
 target_include_directories(tab_manager_test PRIVATE src)
 add_test(NAME tab_manager COMMAND tab_manager_test)
 set_tests_properties(tab_manager PROPERTIES TIMEOUT 15)
+
+add_executable(nort-connected WIN32 src/connected_main.cpp resources/connected.rc)
+target_compile_features(nort-connected PRIVATE cxx_std_20)
+target_include_directories(nort-connected PRIVATE resources)
+target_link_libraries(nort-connected PRIVATE user32)
+set_target_properties(nort-connected PROPERTIES OUTPUT_NAME NORT-Connected
+  RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CEF_TARGET_OUT_DIR}" MSVC_RUNTIME_LIBRARY MultiThreaded)
+
+# Security prototype only; deliberately absent from the browser and page APIs.
+add_executable(credential_vault_test tests/credential_vault_test.cpp src/credential_vault.cpp)
+target_compile_features(credential_vault_test PRIVATE cxx_std_20)
+target_include_directories(credential_vault_test PRIVATE src)
+target_compile_definitions(credential_vault_test PRIVATE NOMINMAX)
+target_link_libraries(credential_vault_test PRIVATE crypt32 winhttp)
+add_test(NAME credential_vault COMMAND credential_vault_test)
+set_tests_properties(credential_vault PROPERTIES TIMEOUT 15)

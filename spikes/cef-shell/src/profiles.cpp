@@ -562,11 +562,13 @@ void RestartNortAfterShutdown() {
   CloseHandle(child.hThread); CloseHandle(child.hProcess);
 }
 bool SelectStartupProfile() {
+  wchar_t connected_mode[2]{};
+  const bool connected = GetEnvironmentVariableW(L"NORT_CONNECTED",connected_mode,2)==1 && connected_mode[0]==L'1';
   wchar_t fixture[32768]{};
   DWORD n = GetEnvironmentVariableW(L"NORT_TEST_STORAGE_ROOT",fixture,32768);
   if (n) {
     if (n >= 32768 || !fs::path(fixture).is_absolute()) return false;
-    root = fs::path(fixture) / L"NORT Browser";
+    root = fs::path(fixture) / (connected ? L"NORT Connected" : L"NORT Browser");
   } else {
     PWSTR local = nullptr;
     if (FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData,0,nullptr,&local))) return false;
@@ -574,7 +576,8 @@ bool SelectStartupProfile() {
     DWORD len = GetModuleFileNameW(nullptr,exe,32768);
     std::error_code ec;
     const bool portable = len && len < 32768 && fs::exists(fs::path(exe).parent_path()/L"NORT.portable",ec);
-    root = fs::path(local) / (portable ? L"NORT Portable" : L"NORT Browser");
+    root = fs::path(local) / (connected ? (portable ? L"NORT Connected Portable" : L"NORT Connected") :
+                                           (portable ? L"NORT Portable" : L"NORT Browser"));
     CoTaskMemFree(local);
     if (!len || len >= 32768 || ec) return false;
   }

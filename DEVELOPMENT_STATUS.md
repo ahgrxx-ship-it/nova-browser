@@ -459,3 +459,13 @@ todas las pestañas. Las pruebas de arranque comprueban su recuperación.
 El commit `582c603` pasó la compilación Windows, dos pruebas CTest y dos ciclos de reapertura con restauración de tres pestañas, favoritos persistentes y limpieza del perfil. La CI de Rust aprobó las 21 pruebas del núcleo y ocho de almacenamiento y sesiones. El mensaje recibido de
 la misión se interrumpe antes de los requisitos del gestor de descargas.
 Esa parte queda pendiente de completar el alcance.
+
+## M016 Connected checkpoint · 1 December 2026
+
+Connected launcher selects Chrome Runtime inside NORT with a separate application/profile root and WebConnected cache. The existing Alloy entry remains available. User-gesture web popups are owned tabs with CEF opener semantics. The official extension manager is exposed only in Chrome Runtime. Chrome Bookmarks JSON now uses the existing reviewed transactional importer alongside HTML.
+
+Windows Release compiled using the previously installed workspace Rust MSVC toolchain. 34 bridge Rust tests and 3 CTest tests passed. DPAPI synthetic encryption boundary tests passed; the boundary is deliberately not a password manager or autofill feature. Real credentials remain disabled.
+
+Runtime extension, popup, Google authentication, cross-profile UI and restart acceptance tests remain unverified: automatic approval review rejected launching the isolated runtime test with a generic blocked-by-policy result. No CPU improvement, extension compatibility or Google login success is claimed. Full CI restart regression remains open.
+
+Local candidate packages are under <Desktop>/NORT-Builds/0.20.0-connected-m016. Independent desktop shortcut uses the embedded official compass and a separate Connected profile. Installer has independent AppId, directory and shortcuts and does not register URL associations. Packages are unsigned; installation/update acceptance is pending. Google official account page can be prepared with NORT-Connected.exe --google. Sync, real extension installation, credential storage/import/autofill and wider migration categories remain pending.

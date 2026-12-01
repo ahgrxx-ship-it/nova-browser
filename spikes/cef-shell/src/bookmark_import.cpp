@@ -14,9 +14,9 @@ INT_PTR CALLBACK MigrationDialog(HWND dlg,UINT message,WPARAM wp,LPARAM lp) {
     SetDlgItemTextW(dlg,372,NortText(L"1   Export in Chrome",L"1   Exporta desde Chrome"));
     SetDlgItemTextW(dlg,373,NortText(L"Open Chrome's bookmark manager, choose its menu and Export bookmarks. Save the HTML file.",L"Abre el administrador de favoritos de Chrome. En su menú elige Exportar favoritos y guarda el archivo HTML."));
     SetDlgItemTextW(dlg,374,NortText(L"2   Choose and review",L"2   Elige y revisa"));
-    SetDlgItemTextW(dlg,375,NortText(L"Choose that file here. Review folders and select the favorites to import before confirming.",L"Elige aquí ese archivo. Revisa las carpetas y selecciona los favoritos antes de confirmar."));
+    SetDlgItemTextW(dlg,375,NortText(L"Choose the HTML export or a Chrome Bookmarks JSON file you provide. Review folders and select favorites before confirming.",L"Elige el HTML exportado o un archivo Bookmarks JSON de Chrome que proporciones. Revisa las carpetas y selecciona los favoritos antes de confirmar."));
     SetDlgItemTextW(dlg,376,NortText(L"Your Chrome data stays unchanged. Passwords, cookies and protected credentials are not imported.",L"Los datos originales de Chrome no se modifican. No se importan contraseñas, cookies ni credenciales protegidas."));
-    SetDlgItemTextW(dlg,IDOK,NortText(L"Choose HTML file",L"Elegir archivo HTML"));
+    SetDlgItemTextW(dlg,IDOK,NortText(L"Choose bookmark file",L"Elegir archivo de favoritos"));
     SetDlgItemTextW(dlg,IDCANCEL,NortText(L"Cancel",L"Cancelar"));return TRUE;
   }
   if(!theme)return FALSE;
@@ -99,8 +99,8 @@ void ChooseBookmarkFile(HWND owner, BrowserData& data) {
   wchar_t file[32768]{};
   OPENFILENAMEW picker{};
   picker.lStructSize=sizeof(picker); picker.hwndOwner=owner;
-  picker.lpstrFilter=NortText(L"Chrome bookmarks (*.html;*.htm)\0*.html;*.htm\0",
-                              L"Favoritos de Chrome (*.html;*.htm)\0*.html;*.htm\0");
+  picker.lpstrFilter=NortText(L"Bookmark exports (*.html;*.htm;*.json)\0*.html;*.htm;*.json\0Chrome Bookmarks file\0Bookmarks\0",
+                              L"Favoritos exportados (*.html;*.htm;*.json)\0*.html;*.htm;*.json\0Archivo Bookmarks de Chrome\0Bookmarks\0");
   picker.lpstrFile=file; picker.nMaxFile=32768;
   picker.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR|OFN_DONTADDTORECENT;
   if (GetOpenFileNameW(&picker) && !data.Send(BrowserData::Op::PreviewImport,CefString(file).ToString()))
