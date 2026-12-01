@@ -154,7 +154,7 @@ impl Filter {
         if self.is_empty() {
             return true;
         }
-        if self.pids.iter().any(|p| *p == id.pid) {
+        if self.pids.contains(&id.pid) {
             return true;
         }
         let name = id.name.to_lowercase();

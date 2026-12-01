@@ -545,7 +545,7 @@ mod tests {
         assert_eq!(opts.mode, Mode::Watch);
         assert_eq!(opts.interval_ms, 500);
         assert_eq!(opts.duration_sec, 30);
-        assert_eq!(opts.with_windows, true);
+        assert!(opts.with_windows);
     }
 
     #[test]

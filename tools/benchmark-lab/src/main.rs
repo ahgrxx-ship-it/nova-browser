@@ -2,7 +2,7 @@
 //!
 //! Subcommands:
 //! - `run`     — calibrate, warm up and replicate every selected scenario,
-//!               printing a table and optionally writing JSON/CSV evidence.
+//!   printing a table and optionally writing JSON/CSV evidence.
 //! - `compare` — noise-aware before/after comparison of two JSON reports.
 //! - `list`    — describe the built-in scenarios.
 

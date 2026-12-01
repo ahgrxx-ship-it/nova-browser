@@ -259,8 +259,8 @@ pub fn systematic_shift(cmp: &[Comparison]) -> Option<(f64, usize)> {
 /// Writes the comparison table to stdout.
 pub fn print_comparison(cmp: &[Comparison]) {
     println!(
-        "{:<20} {:>14} {:>14} {:>9} {:>9}  {}",
-        "scenario", "before ns", "after ns", "delta%", "noise%", "verdict"
+        "{:<20} {:>14} {:>14} {:>9} {:>9}  verdict",
+        "scenario", "before ns", "after ns", "delta%", "noise%"
     );
     for c in cmp {
         let b = c
