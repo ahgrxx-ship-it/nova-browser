@@ -27,30 +27,10 @@ pub struct SurfaceStyleFFI {
 #[no_mangle]
 pub extern "C" fn nort_liquid_crystal_surface(radius: c_float) -> SurfaceStyleFFI {
     SurfaceStyleFFI {
-        top: ColorF {
-            r: 0.10,
-            g: 0.10,
-            b: 0.10,
-            a: 0.95,
-        },
-        bottom: ColorF {
-            r: 0.03,
-            g: 0.03,
-            b: 0.03,
-            a: 0.98,
-        },
-        border: ColorF {
-            r: 1.0,
-            g: 1.0,
-            b: 1.0,
-            a: 0.08,
-        },
-        sheen: ColorF {
-            r: 1.0,
-            g: 1.0,
-            b: 1.0,
-            a: 0.04,
-        },
+        top: ColorF { r: 0.106, g: 0.106, b: 0.118, a: 0.95 },   // graphite
+        bottom: ColorF { r: 0.035, g: 0.035, b: 0.043, a: 0.98 }, // obsidian
+        border: ColorF { r: 1.0, g: 1.0, b: 1.0, a: 0.07 },
+        sheen: ColorF { r: 1.0, g: 1.0, b: 1.0, a: 0.08 },
         radius,
         border_width: 1.0,
         inner_highlight: 1,
@@ -60,30 +40,10 @@ pub extern "C" fn nort_liquid_crystal_surface(radius: c_float) -> SurfaceStyleFF
 #[no_mangle]
 pub extern "C" fn nort_liquid_inset_surface(radius: c_float) -> SurfaceStyleFFI {
     SurfaceStyleFFI {
-        top: ColorF {
-            r: 0.12,
-            g: 0.12,
-            b: 0.12,
-            a: 0.90,
-        },
-        bottom: ColorF {
-            r: 0.05,
-            g: 0.05,
-            b: 0.05,
-            a: 0.95,
-        },
-        border: ColorF {
-            r: 1.0,
-            g: 1.0,
-            b: 1.0,
-            a: 0.05,
-        },
-        sheen: ColorF {
-            r: 0.0,
-            g: 0.0,
-            b: 0.0,
-            a: 0.0,
-        },
+        top: ColorF { r: 0.067, g: 0.067, b: 0.075, a: 0.90 },   // carbon
+        bottom: ColorF { r: 0.035, g: 0.035, b: 0.043, a: 0.95 }, // obsidian
+        border: ColorF { r: 1.0, g: 1.0, b: 1.0, a: 0.05 },
+        sheen: ColorF { r: 0.0, g: 0.0, b: 0.0, a: 0.0 },
         radius,
         border_width: 1.0,
         inner_highlight: 0,
@@ -93,30 +53,10 @@ pub extern "C" fn nort_liquid_inset_surface(radius: c_float) -> SurfaceStyleFFI 
 #[no_mangle]
 pub extern "C" fn nort_liquid_accent_surface(radius: c_float) -> SurfaceStyleFFI {
     SurfaceStyleFFI {
-        top: ColorF {
-            r: 0.18,
-            g: 0.30,
-            b: 0.50,
-            a: 0.22,
-        },
-        bottom: ColorF {
-            r: 0.18,
-            g: 0.30,
-            b: 0.50,
-            a: 0.38,
-        },
-        border: ColorF {
-            r: 0.18,
-            g: 0.30,
-            b: 0.50,
-            a: 0.55,
-        },
-        sheen: ColorF {
-            r: 1.0,
-            g: 1.0,
-            b: 1.0,
-            a: 0.16,
-        },
+        top: ColorF { r: 0.839, g: 0.839, b: 0.847, a: 0.18 },   // silver
+        bottom: ColorF { r: 0.839, g: 0.839, b: 0.847, a: 0.28 }, // silver
+        border: ColorF { r: 0.839, g: 0.839, b: 0.847, a: 0.45 }, // silver
+        sheen: ColorF { r: 1.0, g: 1.0, b: 1.0, a: 0.16 },
         radius,
         border_width: 1.0,
         inner_highlight: 1,
@@ -126,30 +66,10 @@ pub extern "C" fn nort_liquid_accent_surface(radius: c_float) -> SurfaceStyleFFI
 #[no_mangle]
 pub extern "C" fn nort_liquid_panel_surface(radius: c_float) -> SurfaceStyleFFI {
     SurfaceStyleFFI {
-        top: ColorF {
-            r: 0.10,
-            g: 0.10,
-            b: 0.10,
-            a: 0.96,
-        },
-        bottom: ColorF {
-            r: 0.05,
-            g: 0.05,
-            b: 0.05,
-            a: 0.97,
-        },
-        border: ColorF {
-            r: 1.0,
-            g: 1.0,
-            b: 1.0,
-            a: 0.09,
-        },
-        sheen: ColorF {
-            r: 1.0,
-            g: 1.0,
-            b: 1.0,
-            a: 0.05,
-        },
+        top: ColorF { r: 0.067, g: 0.067, b: 0.075, a: 0.96 },   // carbon
+        bottom: ColorF { r: 0.035, g: 0.035, b: 0.043, a: 0.97 }, // obsidian
+        border: ColorF { r: 1.0, g: 1.0, b: 1.0, a: 0.09 },
+        sheen: ColorF { r: 1.0, g: 1.0, b: 1.0, a: 0.05 },
         radius,
         border_width: 1.0,
         inner_highlight: 1,
@@ -167,12 +87,7 @@ pub struct RectF {
 }
 
 #[no_mangle]
-pub extern "C" fn nort_liquid_rounded_rect(
-    bounds: RectF,
-    _radius: c_float,
-    inset: c_float,
-    out: *mut RectF,
-) {
+pub extern "C" fn nort_liquid_rounded_rect(bounds: RectF, _radius: c_float, inset: c_float, out: *mut RectF) {
     unsafe {
         *out = RectF {
             left: bounds.left + inset,

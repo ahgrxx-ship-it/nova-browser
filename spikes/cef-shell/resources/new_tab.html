@@ -4,30 +4,83 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>NORT Home</title>
 <style>
-:root{color-scheme:dark;font:15px/1.5 "Segoe UI Variable","Segoe UI",sans-serif;background:#090909;color:#f5f5f5;--surface:#242424;--border:#3a3a3a;--muted:#a0a0a0}
-*{box-sizing:border-box}
-body{margin:0;min-height:100svh}
-main{min-height:100svh;display:grid;grid-template-rows:minmax(min-content,1fr) auto;text-align:center;background:#101010}
-.hero{position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;justify-content:center;padding:clamp(28px,7vh,84px) 20px;background:radial-gradient(ellipse at 50% 70%,#373737,#101010 70%)}
-.fabric{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
-.mark{width:62px;height:62px;margin:auto}.mark svg{width:100%;height:100%}
-h1{font-size:clamp(34px,6vw,58px);letter-spacing:.27em;text-indent:.27em;line-height:1.15;margin:12px 0 5px}
-p{margin:0;color:var(--muted)}.hero p{letter-spacing:.16em;font-size:13px}
-button,input{font:inherit;color:inherit}button{cursor:pointer}
-.search{width:min(100%,480px);margin:24px auto 0;display:flex;align-items:center;gap:12px;padding:4px 6px 4px 16px;border:1px solid #575757;border-radius:28px;background:#ffffff13}
-.search input{background:none;border:0;min-width:0;flex:1;outline:0}.search input::placeholder{color:#c6c6c6}
-.search:focus-within,:focus-visible{outline:2px solid #e8e8e8;outline-offset:3px}
-svg.icon{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
-.iconbtn{display:grid;place-items:center;width:36px;height:36px;border:0;border-radius:50%;background:none}.iconbtn:hover,.tile:hover .glyph{background:#383838}
-.launchpad{padding:18px 12px 24px}nav{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
-.tile{display:grid;justify-items:center;gap:6px;min-width:60px;padding:3px;background:none;border:0;text-decoration:none;color:#ccc;font-size:13px}.tile span:last-child{max-width:76px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.glyph{width:43px;height:43px;border-radius:15px;border:1px solid var(--border);background:var(--surface);display:grid;place-items:center}
-dialog{width:min(440px,calc(100vw - 32px));background:#151515;color:#f5f5f5;border:1px solid var(--border);border-radius:20px;padding:22px}dialog::backdrop{background:#090909cc}
-dialog header,.saved{display:flex;align-items:center;justify-content:space-between;gap:8px}h2{font-size:22px;margin:0}dialog form{display:grid;gap:12px;margin-top:16px}
-label{text-align:left;font-size:13px;color:var(--muted)}label input{display:block;width:100%;padding:8px 12px;margin-top:4px;border:1px solid var(--border);border-radius:10px;background:#090909}.action{border:0;background:#eee;color:#151515;padding:10px;border-radius:12px}.saved{border-bottom:1px solid var(--border)}#rows{max-height:28vh;overflow:auto}#feedback{font-size:13px}#defs{display:none}
-@media(forced-colors:active){.fabric{display:none}.hero{background:Canvas}.search,.glyph{border:1px solid CanvasText}}
+:root {
+  color-scheme: dark;
+  font: 15px/1.5 "Segoe UI Variable", "Segoe UI", sans-serif;
+  /* Palette - Liquid Signature */
+  --obsidian: #09090B;
+  --carbon: #111113;
+  --graphite: #1B1B1E;
+  --smoke: #303034;
+  --silver: #D6D6D8;
+  --text: #F5F5F5;
+  --muted: #A7A7AB;
+  --accent: var(--silver);
+  --surface: var(--graphite);
+  --border: var(--smoke);
+}
+* { box-sizing: border-box }
+body { margin: 0; min-height: 100vh; background: var(--obsidian); color: var(--text); }
+main { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: clamp(24px, 5vh, 64px) 20px; text-align: center; background: var(--wallpaper, radial-gradient(ellipse at 50% 60%, var(--graphite) 0%, var(--obsidian) 70%)); }
+.hero { display: flex; flex-direction: column; align-items: center; gap: 16px; width: 100%; max-width: 560px; }
+.mark { width: 72px; height: 72px; margin: 0 auto 4px; }
+.mark svg { width: 100%; height: 100%; }
+h1 { font-size: clamp(36px, 7vw, 64px); letter-spacing: 0.28em; text-indent: 0.28em; line-height: 1.1; margin: 0; font-weight: 200; }
+.motto { margin: 0; color: var(--muted); letter-spacing: 0.18em; font-size: 13px; text-transform: uppercase; }
+.search { width: 100%; max-width: 520px; margin: 20px auto 0; display: flex; align-items: center; gap: 12px; padding: 6px 8px 6px 18px; border: 1px solid var(--border); border-radius: 30px; background: linear-gradient(180deg, var(--carbon) 0%, var(--obsidian) 100%); box-shadow: 0 2px 8px -2px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.03); transition: border-color 150ms, box-shadow 150ms; }
+.search:focus-within { border-color: var(--silver); box-shadow: 0 4px 16px -4px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.05), 0 0 0 2px var(--silver); }
+.search input { background: none; border: 0; min-width: 0; flex: 1; outline: 0; color: var(--text); }
+.search input::placeholder { color: var(--muted); }
+.search svg.icon { width: 22px; height: 22px; color: var(--muted); flex-shrink: 0; }
+.iconbtn { display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; transition: background 120ms, color 120ms; }
+.iconbtn:hover, .iconbtn:focus-visible { background: var(--smoke); color: var(--text); }
+.iconbtn:focus-visible { outline: 2px solid var(--silver); outline-offset: 2px; }
+.iconbtn svg { width: 20px; height: 20px; }
+
+/* Floating shortcuts island */
+.shortcuts-island { margin-top: 28px; padding: 12px 20px; display: inline-flex; align-items: center; gap: 8px; background: linear-gradient(180deg, rgba(255,255,255,0.06) 0%, rgba(255,255,255,0.02) 100%); border: 1px solid var(--border); border-radius: 999px; box-shadow: 0 8px 32px -8px rgba(0,0,0,0.7), inset 0 1px 0 rgba(255,255,255,0.04); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); animation: island-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes island-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+.shortcuts-island .tile { display: grid; grid-auto-flow: column; align-items: center; gap: 8px; padding: 0 10px; height: 36px; min-width: 36px; border: 0; border-radius: 18px; background: transparent; color: var(--text); text-decoration: none; font-size: 13px; font-weight: 500; cursor: pointer; transition: background 120ms, transform 100ms; white-space: nowrap; }
+.shortcuts-island .tile:hover { background: var(--smoke); transform: scale(1.04); }
+.shortcuts-island .tile:active { transform: scale(0.98); }
+.shortcuts-island .tile:focus-visible { outline: 2px solid var(--silver); outline-offset: 2px; }
+.shortcuts-island .glyph { width: 32px; height: 32px; border-radius: 10px; border: 1px solid var(--border); background: linear-gradient(180deg, var(--carbon) 0%, var(--graphite) 100%); display: grid; place-items: center; flex-shrink: 0; transition: border-color 120ms, transform 100ms; }
+.shortcuts-island .tile:hover .glyph { border-color: var(--silver); transform: scale(1.06); }
+.shortcuts-island .tile svg.icon { width: 18px; height: 18px; stroke-width: 1.7; }
+.shortcuts-island .add-tile { color: var(--muted); font-weight: 500; }
+.shortcuts-island .add-tile:hover { color: var(--text); background: var(--smoke); }
+.shortcuts-island .add-tile .glyph { background: linear-gradient(180deg, var(--smoke) 0%, var(--carbon) 100%); }
+
+/* Shortcuts editor dialog */
+dialog { width: min(440px, calc(100vw - 32px)); background: var(--carbon); color: var(--text); border: 1px solid var(--border); border-radius: 20px; padding: 24px; box-shadow: 0 24px 64px -16px rgba(0,0,0,0.8); }
+dialog::backdrop { background: rgba(9,9,11,0.85); }
+dialog header, .saved { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+dialog header { margin-bottom: 8px; }
+dialog h2 { font-size: 20px; font-weight: 400; margin: 0; letter-spacing: 0.02em; }
+dialog form { display: grid; gap: 14px; margin-top: 18px; }
+label { text-align: left; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+label input { display: block; width: 100%; padding: 10px 14px; margin-top: 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--obsidian); color: var(--text); font: inherit; outline: none; transition: border-color 120ms, box-shadow 120ms; }
+label input:focus { border-color: var(--silver); box-shadow: 0 0 0 2px var(--silver); }
+.action { border: 0; background: var(--silver); color: var(--obsidian); padding: 12px; border-radius: 14px; font-weight: 600; font-size: 14px; cursor: pointer; transition: background 120ms, transform 80ms; }
+.action:hover { background: var(--text); }
+.action:active { transform: scale(0.98); }
+.action:disabled { opacity: 0.4; cursor: not-allowed; }
+.saved { border-bottom: 1px solid var(--border); padding-bottom: 10px; font-size: 14px; }
+.saved .iconbtn { width: 32px; height: 32px; border-radius: 10px; }
+#rows { max-height: 30vh; overflow: auto; margin-top: 10px; padding-right: 4px; }
+#rows .saved-row { display: flex; align-items: center; justify-content: space-between; padding: 8px 4px; gap: 10px; }
+#rows .saved-row .iconbtn:hover { background: rgba(237,96,104,0.15); color: #ED6068; }
+#feedback { font-size: 12px; color: var(--muted); min-height: 16px; }
+
+svg.icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+
+@media (forced-colors: active) {
+  .search, .glyph, .shortcuts-island { border: 1px solid CanvasText; }
+  .shortcuts-island { background: Canvas; }
+  .action { background: CanvasText; color: Canvas; }
+}
 </style>
-<svg id="defs" xmlns="http://www.w3.org/2000/svg"><defs>
+<svg id="defs" xmlns="http://www.w3.org/2000/svg" style="display:none"><defs>
 <symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></symbol>
 <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
 <symbol id="google" viewBox="0 0 24 24"><path d="M19 7a8 8 0 1 0 1 7v-2h-8"/></symbol>
@@ -36,14 +89,20 @@ label{text-align:left;font-size:13px;color:var(--muted)}label input{display:bloc
 <symbol id="github" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5m8-10 5 5-5 5m-3-12-2 14"/></symbol>
 <symbol id="link" viewBox="0 0 24 24"><path d="m10 14 4-4m-5 2-2 2a3 3 0 0 0 4 4l2-2m2-4 2-2a3 3 0 0 0-4-4l-2 2"/></symbol>
 <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
 </defs></svg>
-<main><section class="hero">
-<svg class="fabric" viewBox="0 0 1000 400" preserveAspectRatio="none" aria-hidden="true">
-<defs><linearGradient id="silk" x2="1" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#161616"/><stop offset=".46" stop-color="#515151"/><stop offset=".66" stop-color="#232323"/><stop offset="1" stop-color="#0b0b0b"/></linearGradient></defs>
-<path d="M0 0H319C503 161 108 216 247 400H0Z" fill="url(#silk)"/>
-<path d="M1000 18C692 76 884 234 610 400H1000Z" fill="url(#silk)"/>
-</svg><div class="mark">@NORT_COMPASS@</div><h1>NORT</h1><p>More speed. Less waste.</p>
-<form class="search" action="https://duckduckgo.com/" method="get" role="search"><svg class="icon" aria-hidden="true"><use href="#search"/></svg><input id="query" name="q" type="search" required maxlength="512" aria-label="Search the web" placeholder="Search the web"><button class="iconbtn" id="submit" aria-label="Search"><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></button></form>
-</section><section class="launchpad"><nav id="shortcuts" aria-label="Shortcuts"></nav></section></main>
-<dialog id="editor"><header><h2 id="heading">Shortcuts</h2><button class="iconbtn" id="close" aria-label="Close">×</button></header><div id="rows"></div><form id="add"><label><span id="nameLabel">Name</span><input id="label" maxlength="40" required></label><label>URL<input id="address" type="url" maxlength="2048" placeholder="https://" required></label><button class="action" id="save">Add shortcut</button><p id="feedback" role="status"></p></form></dialog>
+<main>
+<section class="hero">
+<div class="mark">@NORT_COMPASS@</div>
+<h1>NORT</h1>
+<p class="motto">More speed. Less waste.</p>
+<form class="search" action="https://www.google.com/search" method="get" role="search">
+<svg class="icon" aria-hidden="true"><use href="#search"/></svg>
+<input id="query" name="q" type="search" required maxlength="512" aria-label="Search the web" placeholder="Search the web">
+<button class="iconbtn" id="submit" aria-label="Search"><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></button>
+</form>
+<div class="shortcuts-island" id="shortcuts-island" aria-label="Quick shortcuts"></div>
+</section>
+</main>
+<dialog id="editor"><header><h2 id="heading">Shortcuts</h2><button class="iconbtn" id="close" aria-label="Close"><svg class="icon"><use href="#x"/></svg></button></header><div id="rows"></div><form id="add"><label><span id="nameLabel">Name</span><input id="label" maxlength="40" required></label><label>URL<input id="address" type="url" maxlength="2048" placeholder="https://" required></label><button class="action" id="save">Add shortcut</button><p id="feedback" role="status"></p></form></dialog>
 <script src="/home.js" defer></script></html>

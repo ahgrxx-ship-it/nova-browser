@@ -55,8 +55,8 @@ D2D1_COLOR_F ChromeColorAt(float y, UINT dpi) {
   const float t = std::clamp(y / height, 0.0f, 1.0f);
   const float eased = t * t * (3.0f - 2.0f * t);
   return nort::liquid::Mix(
-      nort::liquid::Mix(nort::liquid::kCrystal, nort::liquid::kDeepBlue, 0.10f),
-      nort::liquid::kCanvas, eased * 0.96f);
+      nort::liquid::Mix(nort::liquid::kGraphite, nort::liquid::kCarbon, 0.10f),
+      nort::liquid::kObsidian, eased * 0.96f);
 }
 
 // Paints the slice of the chrome gradient that a child control covers, using

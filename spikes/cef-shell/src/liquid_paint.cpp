@@ -113,9 +113,9 @@ SurfaceStyle InsetSurface(float radius) {
 
 SurfaceStyle AccentSurface(float radius) {
   SurfaceStyle style;
-  style.top = Mix(kAccent, kCrystal, 0.22f);
-  style.bottom = Mix(kAccent, kCanvas, 0.38f);
-  style.border = Alpha(kAccent, 0.55f);
+  style.top = Mix(kSilver, kGraphite, 0.18f);
+  style.bottom = Mix(kSilver, kObsidian, 0.28f);
+  style.border = Alpha(kSilver, 0.45f);
   style.sheen = Alpha(kText, 0.16f);
   style.radius = radius;
   return style;
@@ -123,8 +123,8 @@ SurfaceStyle AccentSurface(float radius) {
 
 SurfaceStyle PanelSurface(float radius) {
   SurfaceStyle style;
-  style.top = Alpha(Mix(kCrystal, kDeepBlue, 0.12f), 0.96f);
-  style.bottom = Alpha(Mix(kCanvas, kSurface, 0.55f), 0.97f);
+  style.top = Alpha(Mix(kGraphite, kCarbon, 0.12f), 0.96f);
+  style.bottom = Alpha(Mix(kObsidian, kGraphite, 0.25f), 0.97f);
   style.border = Alpha(kText, 0.09f);
   style.sheen = Alpha(kText, 0.05f);
   style.radius = radius;
@@ -195,9 +195,9 @@ void PaintFocusGlow(HDC dc, const RECT& bounds, float radius, float opacity) {
   if (!Bind(dc, bounds, device)) return;
   auto* target = device.target.Get();
   target->BeginDraw();
-  device.brush->SetColor(Alpha(kAccent, opacity));
+  device.brush->SetColor(Alpha(kSilver, opacity));
   target->DrawRoundedRectangle(RoundedF(bounds, radius, 0.75f), device.brush.Get(), 1.5f);
-  device.brush->SetColor(Alpha(kAccent, opacity * 0.45f));
+  device.brush->SetColor(Alpha(kSilver, opacity * 0.45f));
   target->DrawRoundedRectangle(RoundedF(bounds, radius + 1.0f, -1.0f),
                                device.brush.Get(), 2.2f);
   if (FAILED(target->EndDraw())) device.Reset();
