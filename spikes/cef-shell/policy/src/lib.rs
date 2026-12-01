@@ -1,5 +1,7 @@
 use nort_browser::browser::navigation::NavigationTarget;
 
+pub mod credentials;
+
 mod downloads;
 mod feather;
 mod migration;
