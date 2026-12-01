@@ -328,18 +328,18 @@ bool NativeShell::CreateSidebar() {
   sidebar_class.hInstance = instance;
   sidebar_class.lpszClassName = L"NortSidebar";
   sidebar_class.lpfnWndProc = [](HWND w, UINT m, WPARAM wp, LPARAM lp) -> LRESULT {
-    if (m == WM_NCHITTEST) return HTTRANSPARENT;
     return DefWindowProcW(w, m, wp, lp);
   };
   sidebar_class.hCursor = LoadCursorW(nullptr, IDC_ARROW);
   sidebar_class.hbrBackground = nullptr;
   if (!RegisterClassExW(&sidebar_class)) return false;
 
-  sidebar_ = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
-                             L"NortSidebar", L"", WS_POPUP,
-                             0, 0, Px(kSidebarWidth), 400, window_, nullptr, instance, this);
+  // Create as child window so it moves with main window and shares Z-order
+  sidebar_ = CreateWindowExW(0,
+                             L"NortSidebar", L"", WS_CHILD | WS_VISIBLE,
+                             0, 0, Px(kSidebarWidth), 400,
+                             window_, nullptr, instance, this);
   if (!sidebar_) return false;
-  SetLayeredWindowAttributes(sidebar_, 0, 255, LWA_ALPHA);
   SetWindowSubclass(sidebar_, SidebarProc, 1, reinterpret_cast<DWORD_PTR>(this));
 
   const auto add = [this, instance](const wchar_t* label, ControlId id, nort::Glyph glyph) -> HWND {
@@ -381,9 +381,7 @@ bool NativeShell::CreateSidebar() {
     }
   }
 
-  if (sidebar_visible_) {
-    SetWindowPos(sidebar_, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
-  } else {
+  if (!sidebar_visible_) {
     ShowWindow(sidebar_, SW_HIDE);
   }
   return true;
@@ -862,6 +860,14 @@ LRESULT CALLBACK NativeShell::SidebarProc(HWND window, UINT message, WPARAM wpar
       message == WM_SETFOCUS || message == WM_KILLFOCUS) {
     InvalidateRect(window, nullptr, FALSE);
   }
+  if (message == WM_SIZE) {
+    // Invalidate to repaint with new size
+    InvalidateRect(window, nullptr, FALSE);
+  }
+  if (message == WM_WINDOWPOSCHANGED) {
+    // Ensure sidebar stays properly positioned within parent
+    shell->LayoutSidebar();
+  }
   return DefSubclassProc(window, message, wparam, lparam);
 }
 
@@ -869,6 +875,8 @@ void NativeShell::DrawSidebar(HDC dc) {
   if (!sidebar_) return;
   RECT bounds{};
   GetClientRect(sidebar_, &bounds);
+  if (bounds.right <= bounds.left || bounds.bottom <= bounds.top) return;
+
   if (high_contrast_) {
     PaintRect(dc, bounds, kBackground);
     return;
@@ -890,11 +898,12 @@ void NativeShell::SetSidebarVisible(bool visible) {
   sidebar_visible_ = visible;
   if (sidebar_) {
     if (visible) {
-      SetWindowPos(sidebar_, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+      ShowWindow(sidebar_, SW_SHOWNA);
     } else {
       ShowWindow(sidebar_, SW_HIDE);
     }
     LayoutSidebar();
+    InvalidateRect(window_, nullptr, FALSE);
   }
 }
 
@@ -902,6 +911,7 @@ void NativeShell::SetSidebarPosition(bool right) {
   if (sidebar_right_ == right) return;
   sidebar_right_ = right;
   LayoutSidebar();
+  InvalidateRect(window_, nullptr, FALSE);
 }
 
 void NativeShell::SetTabs(const std::vector<std::wstring>& titles, const std::vector<int>& ids) {
@@ -1308,8 +1318,13 @@ LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
       break;
     case WM_SIZE:
       if (address_) Layout();
+      if (sidebar_) LayoutSidebar();
       return 0;
     case WM_MOVE:
+    case WM_WINDOWPOSCHANGED:
+      UpdateVeil(window_, veil_, dpi_);
+      if (sidebar_) LayoutSidebar();
+      return 0;
     case WM_SHOWWINDOW:
       UpdateVeil(window_, veil_, dpi_);
       return 0;
