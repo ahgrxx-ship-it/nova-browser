@@ -40,8 +40,8 @@ Propietario: OpenCode. No se modifican las carpetas de Kilo (`NORT-OpenCode`) ni
 
 | # | Bloque | Estado |
 |---|--------|--------|
-| A | Andamiaje, registro de estado, checkpoint inicial | en curso |
-| B | CoreX Profiler v1 (snapshot, árbol, muestreo, JSON/CSV) | pendiente |
+| A | Andamiaje, registro de estado, checkpoint inicial | hecho |
+| B | CoreX Profiler v1 (snapshot, árbol, muestreo, JSON/CSV) | hecho |
 | C | Benchmark Lab (escenarios, réplicas, mediana/dispersión) | pendiente |
 | D | Auditoría de arquitectura (mapa proceso/hilos/FFI/módulos) | pendiente |
 | E | Rust Memory Lab y Concurrency Lab (prototipos aislados) | pendiente |
@@ -58,3 +58,20 @@ Propietario: OpenCode. No se modifican las carpetas de Kilo (`NORT-OpenCode`) ni
   `mission-020/core-x-laboratory` creada desde `origin/mission-014/project-beta`
   (0ebb6f9). Entorno de compilación verificado (Rust 1.100.1, MSVC presente).
   Registro creado. Checkpoint inicial subido.
+- **2026-12-01 · Bloque B** — `tools/corex-profiler/` CLI completo
+  (`snapshot` | `watch`, filtros `--pid/--name`, `--tree`, `--json`, `--csv`,
+  `--interval-ms` ≥50, `--duration-sec` ≥1, `--top`, `--no-windows`).
+  Colección Win32 con handles RAII (Toolhelp32 + OpenProcess con fallback de
+  derechos), identidad `(pid, creation_time)` anti-reutilización de PID,
+  CPU% normalizado a capacidad total, I/O en bytes/s, redacción de rutas de
+  usuario, CSV incremental con flush por muestra, JSON `corex-profiler/1`.
+  29 pruebas (20 unit + 5 CLI + 4 live Win32) en verde; `cargo fmt --check`,
+  `cargo check --locked` y `cargo test --locked` de raíz en verde.
+  Evidencia viva: `docs/corex/evidence/corex-profiler-{snapshot,watch}.{json,csv}`
+  — snapshot 201 procesos en 13–17 ms; watch 10 muestras/5 s, auto-coste
+  medio 0.52% de capacidad.
+  Correcciones encontradas con las pruebas (evidencia antes/después):
+  (1) parser CLI no consumía valores de flags; (2) raíces huérfanas no se
+  marcaban y el árbol no se ordenaba en raíces; (3) suma flotante vacía
+  imprimía `-0.0%`; (4) métricas ilegibles mostraban `0` fabricado → ahora
+  `None`/`-` en todas partes.
