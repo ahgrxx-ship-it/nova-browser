@@ -51,20 +51,32 @@ h1 { font-size: clamp(36px, 7vw, 64px); letter-spacing: 0.28em; text-indent: 0.2
 .shortcuts-island .add-tile:hover { color: var(--text); background: var(--smoke); }
 .shortcuts-island .add-tile .glyph { background: linear-gradient(180deg, var(--smoke) 0%, var(--carbon) 100%); }
 
-/* Shortcuts editor dialog */
-dialog { width: min(440px, calc(100vw - 32px)); background: var(--carbon); color: var(--text); border: 1px solid var(--border); border-radius: 20px; padding: 24px; box-shadow: 0 24px 64px -16px rgba(0,0,0,0.8); }
+/* Wallpaper button */
+.wallpaper-btn { position: fixed; bottom: 24px; right: 24px; z-index: 10; }
+.wallpaper-btn .iconbtn { background: linear-gradient(180deg, var(--carbon) 0%, var(--graphite) 100%); border: 1px solid var(--border); box-shadow: 0 4px 16px -4px rgba(0,0,0,0.5); }
+
+/* Wallpaper dialog */
+dialog { width: min(480px, calc(100vw - 32px)); background: var(--carbon); color: var(--text); border: 1px solid var(--border); border-radius: 20px; padding: 24px; box-shadow: 0 24px 64px -16px rgba(0,0,0,0.8); }
 dialog::backdrop { background: rgba(9,9,11,0.85); }
-dialog header, .saved { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-dialog header { margin-bottom: 8px; }
+dialog header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 dialog h2 { font-size: 20px; font-weight: 400; margin: 0; letter-spacing: 0.02em; }
 dialog form { display: grid; gap: 14px; margin-top: 18px; }
 label { text-align: left; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
-label input { display: block; width: 100%; padding: 10px 14px; margin-top: 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--obsidian); color: var(--text); font: inherit; outline: none; transition: border-color 120ms, box-shadow 120ms; }
-label input:focus { border-color: var(--silver); box-shadow: 0 0 0 2px var(--silver); }
+label input, label select { display: block; width: 100%; padding: 10px 14px; margin-top: 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--obsidian); color: var(--text); font: inherit; outline: none; transition: border-color 120ms, box-shadow 120ms; }
+label input:focus, label select:focus { border-color: var(--silver); box-shadow: 0 0 0 2px var(--silver); }
 .action { border: 0; background: var(--silver); color: var(--obsidian); padding: 12px; border-radius: 14px; font-weight: 600; font-size: 14px; cursor: pointer; transition: background 120ms, transform 80ms; }
 .action:hover { background: var(--text); }
 .action:active { transform: scale(0.98); }
 .action:disabled { opacity: 0.4; cursor: not-allowed; }
+.action.secondary { background: var(--smoke); color: var(--text); }
+.action.secondary:hover { background: var(--border); }
+
+/* Wallpaper preview */
+.wallpaper-preview { position: relative; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--obsidian); }
+.wallpaper-preview img { width: 100%; height: 120px; object-fit: var(--wp-fit, cover); object-position: var(--wp-pos, center); opacity: var(--wp-opacity, 1); filter: brightness(var(--wp-brightness, 1)) contrast(var(--wp-contrast, 1)); }
+.wallpaper-preview .wp-overlay { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,var(--wp-darken-top,0)) 0%, rgba(0,0,0,var(--wp-darken-bottom,0)) 100%); pointer-events: none; }
+
+/* Shortcuts editor dialog */
 .saved { border-bottom: 1px solid var(--border); padding-bottom: 10px; font-size: 14px; }
 .saved .iconbtn { width: 32px; height: 32px; border-radius: 10px; }
 #rows { max-height: 30vh; overflow: auto; margin-top: 10px; padding-right: 4px; }
@@ -78,6 +90,7 @@ svg.icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-w
   .search, .glyph, .shortcuts-island { border: 1px solid CanvasText; }
   .shortcuts-island { background: Canvas; }
   .action { background: CanvasText; color: Canvas; }
+  .wallpaper-btn .iconbtn { background: Canvas; border: 1px solid CanvasText; }
 }
 </style>
 <svg id="defs" xmlns="http://www.w3.org/2000/svg" style="display:none"><defs>
@@ -90,6 +103,9 @@ svg.icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-w
 <symbol id="link" viewBox="0 0 24 24"><path d="m10 14 4-4m-5 2-2 2a3 3 0 0 0 4 4l2-2m2-4 2-2a3 3 0 0 0-4-4l-2 2"/></symbol>
 <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
 <symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+<symbol id="image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 17"/></symbol>
+<symbol id="rotate" viewBox="0 0 24 24"><path d="M2 12a10 10 0 1 1 20 0M22 12l-4 4M22 12l-4-4"/></symbol>
+<symbol id="reset" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M21 12a9 9 0 1 1-9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/></symbol>
 </defs></svg>
 <main>
 <section class="hero">
@@ -104,5 +120,31 @@ svg.icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-w
 <div class="shortcuts-island" id="shortcuts-island" aria-label="Quick shortcuts"></div>
 </section>
 </main>
+<button class="wallpaper-btn iconbtn" id="wp-btn" aria-label="Wallpaper settings"><svg class="icon"><use href="#image"/></svg></button>
+<dialog id="wp-dialog"><header><h2>Wallpaper</h2><button class="iconbtn" id="wp-close" aria-label="Close"><svg class="icon"><use href="#x"/></svg></button></header>
+<form id="wp-form">
+<label>Source
+<select id="wp-source">
+<option value="default">Default gradient</option>
+<option value="solid">Solid color</option>
+<option value="abstract">Abstract mono</option>
+<option value="custom">Local image</option>
+</select></label>
+<label id="wp-file-label" style="display:none">Image file<input type="file" id="wp-file" accept="image/*"></label>
+<label>Fit<select id="wp-fit"><option value="cover">Cover</option><option value="contain">Contain</option><option value="fill">Fill</option></select></label>
+<label>Position<select id="wp-pos"><option value="center">Center</option><option value="top">Top</option><option value="bottom">Bottom</option><option value="left">Left</option><option value="right">Right</option></select></label>
+<label>Darkening top<input type="range" id="wp-darken-top" min="0" max="100" value="0" step="1"><output id="wp-darken-top-val">0%</output></label>
+<label>Darkening bottom<input type="range" id="wp-darken-bottom" min="0" max="100" value="0" step="1"><output id="wp-darken-bottom-val">0%</output></label>
+<label>Brightness<input type="range" id="wp-brightness" min="50" max="150" value="100" step="1"><output id="wp-brightness-val">100%</output></label>
+<label>Contrast<input type="range" id="wp-contrast" min="50" max="150" value="100" step="1"><output id="wp-contrast-val">100%</output></label>
+<div class="wallpaper-preview" id="wp-preview">
+<img id="wp-preview-img" src="" alt="Preview">
+<div class="wp-overlay"></div>
+</div>
+<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px">
+<button type="button" class="action secondary" id="wp-reset">Reset</button>
+<button type="button" class="action" id="wp-apply">Apply</button>
+</div>
+</form></dialog>
 <dialog id="editor"><header><h2 id="heading">Shortcuts</h2><button class="iconbtn" id="close" aria-label="Close"><svg class="icon"><use href="#x"/></svg></button></header><div id="rows"></div><form id="add"><label><span id="nameLabel">Name</span><input id="label" maxlength="40" required></label><label>URL<input id="address" type="url" maxlength="2048" placeholder="https://" required></label><button class="action" id="save">Add shortcut</button><p id="feedback" role="status"></p></form></dialog>
 <script src="/home.js" defer></script></html>
