@@ -44,7 +44,7 @@ Propietario: OpenCode. No se modifican las carpetas de Kilo (`NORT-OpenCode`) ni
 | B | CoreX Profiler v1 (snapshot, árbol, muestreo, JSON/CSV) | hecho |
 | C | Benchmark Lab (escenarios, réplicas, mediana/dispersión) | hecho |
 | D | Auditoría de arquitectura (mapa proceso/hilos/FFI/módulos) | hecho |
-| E | Rust Memory Lab y Concurrency Lab (prototipos aislados) | en curso (Memory Lab hecho) |
+| E | Rust Memory Lab y Concurrency Lab (prototipos aislados) | hecho |
 | F | Auditoría FFI Rust↔C++ con pruebas de tamaño/alineación | pendiente |
 | G | Compiler Optimization Lab (LTO/CGU/PGO medido) | pendiente |
 | H | Windows Systems Research (EcoQoS, throttling, waitable timers) | pendiente |
@@ -126,3 +126,31 @@ Propietario: OpenCode. No se modifican las carpetas de Kilo (`NORT-OpenCode`) ni
   ahora los tests que miden toman `MEASURE_LOCK` (documentado en el
   propio test). Nota: los contadores incluyen ruido del harness; cada
   experimento lo declara en `notes`.
+- **2026-12-02 · Bloque E (2/2) — Concurrency Lab** —
+  `experiments/corex/concurrency-lab/`: 5 experimentos, todos **safe
+  Rust** (los "carreras"/"deadlocks" son patrones demostrados, no UB).
+  Evidencia en `docs/corex/evidence/concurrency-lab-report.json`
+  (`corex-concurrency-lab/1`), 5/5 veredictos en verde:
+  (1) `counter-mutex-vs-atomic` 6 hilos × 1M → mutex **272.5 ms** vs
+  atómica **44.7 ms** = **6.10×** (ambos totales exactos 6.000.000);
+  (2) `channel-bounded-vs-unbounded` 50k×4 KiB → acotado pico **8** en
+  vuelo vs sin acotado **90** (muestreado `sent−received` tras cada
+  envío), 12.7 vs 15.5 ms; (3) `lost-update-check-then-act` 500 rondas →
+  perdió **500 de 1000** incrementos con fetch_add control en **1000**
+  (determinista por Barrier); (4) `deadlock-opposite-lock-order` →
+  orden opuesto **2/2 bloqueados** (302 ms ≥ timeout 300) vs mismo orden
+  **2/2 éxito** en 0.15 ms; (5) `lock-order-cycle-detector` estilo
+  lockdep → 3/3 aceptadas en orden consistente, **3/3 ciclos rechazados**
+  (par, bucle A→B→C→A, auto-arista) con **0 falsos positivos**.
+  26 pruebas (17 unit + 3 CLI + 6 integración) en verde ×5 corridas
+  consecutivas; clippy `-D warnings`, fmt, check/test --locked verdes.
+  **Dos bugs de harness encontrados y corregidos con evidencia**:
+  (a) el control "mismo orden" hacía rendezvous *después* de tomar el
+  candado A → ambos hilos deadlockaban en A + la barrera (el propio
+  test se colgaba); ahora el caso igual espera antes de bloquear y el
+  opuesto después, documentado en `litmus.rs` y techo de reloj en el
+  test. (b) flakiness real: el primer hilo en expirar su deadline
+  soltaba su candado y el `try_lock` del otro hilo devolvía éxito
+  (un hilo reportaba éxito, otro timeout) → **barrera de liberación**
+  añadida: ninguno suelta su primer candado hasta que ambos terminaron
+  de competir. Verificado ×5 corridas seguidas.
