@@ -57,7 +57,7 @@ target_link_libraries(nort-spike PRIVATE
   libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS} "${policy_lib}"
   psapi userenv ntdll dbghelp synchronization ole32 dwmapi d2d1 shell32 uuid comdlg32 advapi32)
 
-find_program(POWERSHELL_EXECUTABLE pwsh REQUIRED)
+find_program(POWERSHELL_EXECUTABLE NAMES pwsh powershell.exe REQUIRED)
 set(nort_executable "${CEF_TARGET_OUT_DIR}/NORT.exe")
 set(nort_icon "${nort_resources}/nort.ico")
 set(nort_icon_script "${nort_resources}/set-bootstrap-icon.ps1")

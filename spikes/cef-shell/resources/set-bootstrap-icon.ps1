@@ -5,6 +5,9 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# Avoid C# compiler picking up invalid LIB paths from MSBuild (missing ATL in BuildTools)
+$oldLib = $env:LIB
+$env:LIB = ''
 Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
@@ -85,4 +88,5 @@ try {
     if (-not [NortIconResources]::EndUpdateResource($update, $discard) -and -not $discard) {
         throw [ComponentModel.Win32Exception]::new([Runtime.InteropServices.Marshal]::GetLastWin32Error())
     }
+    $env:LIB = $oldLib
 }
