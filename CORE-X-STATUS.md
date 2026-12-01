@@ -42,7 +42,7 @@ Propietario: OpenCode. No se modifican las carpetas de Kilo (`NORT-OpenCode`) ni
 |---|--------|--------|
 | A | Andamiaje, registro de estado, checkpoint inicial | hecho |
 | B | CoreX Profiler v1 (snapshot, árbol, muestreo, JSON/CSV) | hecho |
-| C | Benchmark Lab (escenarios, réplicas, mediana/dispersión) | pendiente |
+| C | Benchmark Lab (escenarios, réplicas, mediana/dispersión) | hecho |
 | D | Auditoría de arquitectura (mapa proceso/hilos/FFI/módulos) | pendiente |
 | E | Rust Memory Lab y Concurrency Lab (prototipos aislados) | pendiente |
 | F | Auditoría FFI Rust↔C++ con pruebas de tamaño/alineación | pendiente |
@@ -75,3 +75,19 @@ Propietario: OpenCode. No se modifican las carpetas de Kilo (`NORT-OpenCode`) ni
   marcaban y el árbol no se ordenaba en raíces; (3) suma flotante vacía
   imprimía `-0.0%`; (4) métricas ilegibles mostraban `0` fabricado → ahora
   `None`/`-` en todas partes.
+- **2026-12-01 · Bloque C** — `tools/benchmark-lab/` motor de
+  micro-benchmarks reproducibles: calibración automática de iteraciones,
+  warmup, réplicas (la réplica es la unidad de análisis), estadísticas
+  (mediana, p95, min/max, media, desviación típica, CV%, MAD) y salida
+  JSON (`corex-benchmark-lab/1`) + CSV. 7 escenarios deterministas
+  (alloc, memcpy, hash, JSON, sort, UTF-8, parse-float) sin I/O ni red.
+  Comparador `compare` con veredictos conscientes del ruido (delta debe
+  superar `max(2%, CV de ambas corridas)`) y **detección de sesgo
+  sistemático**: si casi todos los escenarios se mueven en la misma
+  dirección, avisa que es efecto de máquina, no cambios reales.
+  28 pruebas en verde; fmt/check/test --locked de raíz verdes.
+  Hallazgo medido (evidencia en `docs/corex/evidence/`): dos corridas
+  idénticas consecutivas del mismo binario dieron −4% a −11% en los
+  7 escenarios (mediana −6.5%) — primera corrida fría (cachés, análisis
+  de Defender, rampa de CPU). Lección operativa para la misión: calentar
+  la máquina e intercalar A/B/A/B antes de creer cualquier delta.
