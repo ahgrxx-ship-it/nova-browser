@@ -2,7 +2,10 @@ use std::{
     ffi::c_void,
     panic::{catch_unwind, AssertUnwindSafe},
     path::PathBuf,
-    sync::mpsc::{self, Receiver, SyncSender},
+    sync::{
+        mpsc::{self, Receiver},
+        Arc,
+    },
     thread::{self, JoinHandle},
 };
 
@@ -73,22 +76,23 @@ struct Request {
 }
 
 pub struct Worker {
-    commands: Option<SyncSender<Request>>,
+    commands: Arc<crate::scheduler::Scheduler<Request>>,
     replies: Receiver<String>,
     thread: Option<JoinHandle<()>>,
 }
 
 impl Worker {
     fn start(directory: PathBuf, notify: Notify, context: usize) -> std::io::Result<Self> {
-        let (commands, requests) = mpsc::sync_channel::<Request>(32);
-        let (responses, replies) = mpsc::channel();
+        let commands = Arc::new(crate::scheduler::Scheduler::<Request>::new(128));
+        let requests = commands.clone();
+        let (responses, replies) = mpsc::sync_channel(128);
         let thread = thread::Builder::new()
             .name("nort-storage".into())
             .spawn(move || {
                 let mut database = Store::open(&directory);
                 let mut pending = None;
                 let mut transfers = crate::downloads::Transfers::default();
-                while let Ok(request) = requests.recv() {
+                while let Some(request) = requests.recv() {
                     if database.is_err() {
                         database = Store::open(&directory);
                     }
@@ -186,6 +190,7 @@ impl Worker {
                         };
                         if outcome.is_ok() {
                             if matches!(request.operation, Visit | SaveSession) {
+                                requests.complete();
                                 continue;
                             }
                             reply["ok"] = true.into();
@@ -197,7 +202,7 @@ impl Worker {
                 }
             })?;
         Ok(Self {
-            commands: Some(commands),
+            commands,
             replies,
             thread: Some(thread),
         })
@@ -206,7 +211,7 @@ impl Worker {
 
 impl Drop for Worker {
     fn drop(&mut self) {
-        self.commands.take();
+        self.commands.close();
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
@@ -223,9 +228,11 @@ pub unsafe extern "C" fn nort_storage_start(
     context: usize,
 ) -> *mut Worker {
     catch_unwind(|| {
-        if path.is_null() || length == 0 || length > 32767 {
+        if path.is_null() || !path.is_aligned() || length == 0 || length > 32767 {
             return std::ptr::null_mut();
         }
+        // SAFETY: the C caller owns readable, aligned UTF-16 storage for the
+        // documented length. Null, alignment and bounded lengths were checked.
         let units = unsafe { std::slice::from_raw_parts(path, length) };
         #[cfg(windows)]
         let directory = {
@@ -258,6 +265,9 @@ pub unsafe extern "C" fn nort_storage_request(
     title_len: usize,
 ) -> bool {
     catch_unwind(AssertUnwindSafe(|| {
+        if !worker.is_aligned() {
+            return false;
+        }
         let Some((worker, operation)) =
             (unsafe { worker.as_ref() }).zip(Operation::parse(operation))
         else {
@@ -279,11 +289,11 @@ pub unsafe extern "C" fn nort_storage_request(
         if serial == 0 || key <= 0 || url_len > url_limit || title_len > 4096 {
             return false;
         }
-        let as_text = |ptr, len| {
+        let as_text = |ptr: *const u8, len| {
             if len == 0 {
                 return Some("");
             }
-            if (ptr as *const u8).is_null() {
+            if ptr.is_null() {
                 return None;
             }
             std::str::from_utf8(unsafe { std::slice::from_raw_parts(ptr, len) }).ok()
@@ -298,17 +308,23 @@ pub unsafe extern "C" fn nort_storage_request(
         {
             return false;
         }
-        worker.commands.as_ref().is_some_and(|commands| {
-            commands
-                .try_send(Request {
+        worker
+            .commands
+            .submit(
+                Request {
                     operation,
                     serial,
                     key,
                     url: url.into(),
                     title: safe_title(title),
-                })
-                .is_ok()
-        })
+                },
+                match operation {
+                    Operation::Suggest => crate::scheduler::Priority::High,
+                    Operation::Feather => crate::scheduler::Priority::Low,
+                    _ => crate::scheduler::Priority::Normal,
+                },
+            )
+            .is_ok()
     }))
     .unwrap_or(false)
 }
@@ -322,12 +338,16 @@ pub unsafe extern "C" fn nort_storage_poll(
     context: *mut c_void,
 ) -> bool {
     catch_unwind(AssertUnwindSafe(|| {
+        if !worker.is_aligned() {
+            return false;
+        }
         let Some(worker) = (unsafe { worker.as_ref() }) else {
             return false;
         };
         let Ok(reply) = worker.replies.try_recv() else {
             return false;
         };
+        worker.commands.complete();
         read(context, reply.as_ptr(), reply.len());
         true
     }))
@@ -339,5 +359,35 @@ pub unsafe extern "C" fn nort_storage_poll(
 pub unsafe extern "C" fn nort_storage_stop(worker: *mut Worker) {
     if !worker.is_null() {
         let _ = catch_unwind(AssertUnwindSafe(|| drop(unsafe { Box::from_raw(worker) })));
+    }
+}
+
+#[cfg(test)]
+mod boundary_tests {
+    use super::*;
+    extern "C" fn notify(_: usize) {}
+    extern "C" fn read(_: *mut c_void, _: *const u8, _: usize) {}
+    #[test]
+    fn invalid_handles_and_lengths_fail_before_reading_input() {
+        unsafe {
+            assert!(nort_storage_start(std::ptr::null(), 1, notify, 0).is_null());
+            assert!(nort_storage_start(std::ptr::null(), 32768, notify, 0).is_null());
+            assert!(!nort_storage_request(
+                std::ptr::null_mut(),
+                1,
+                1,
+                1,
+                std::ptr::null(),
+                1,
+                std::ptr::null(),
+                0
+            ));
+            assert!(!nort_storage_poll(
+                std::ptr::null_mut(),
+                read,
+                std::ptr::null_mut()
+            ));
+            nort_storage_stop(std::ptr::null_mut());
+        }
     }
 }
