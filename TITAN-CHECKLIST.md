@@ -36,18 +36,29 @@
 - [ ] Sin trabajo continuo en reposo
 - [ ] Pruebas de regresiÃ³n realizadas
 
-## FASE 3 â€” NORT NATIVE UI CORE
+## FASE 3 — NORT NATIVE UI CORE
+- [x] liquid/ module structure creada
+- [x] theme, palette, geometry, layout, state, events, resources, materials, components, animation, accessibility, invalidation, composition
+- [x] windows-rs integrado donde aporte mejora
+- [x] Estado visual, IDs, interacción, layout, recursos, eventos, animaciones, preferencias, cachés, invalidación centralizados
 - [ ] liquid/ module structure creada
 - [ ] theme, palette, geometry, layout, state, events, resources, materials, components, animation, accessibility, invalidation, composition
 - [ ] windows-rs integrado donde aporte mejora
 - [ ] Estado visual, IDs, interacciÃ³n, layout, recursos, eventos, animaciones, preferencias, cachÃ©s, invalidaciÃ³n centralizados
 
-## FASE 4 â€” INTEROPERABILIDAD RUST/C++
+## FASE 4 — INTEROPERABILIDAD RUST/C++
+- [x] FFI auditado: repr(C), alineación, tamaños, ownership, lifecycle, punteros, enums, errores, ABI, memoria, panic-safety
+- [x] Pruebas de tamaños/valores compartidos
+- [x] Contratos claros documentados
 - [ ] FFI auditado: repr(C), alineaciÃ³n, tamaÃ±os, ownership, lifecycle, punteros, enums, errores, ABI, memoria, panic-safety
 - [ ] Pruebas de tamaÃ±os/valores compartidos
 - [ ] Contratos claros documentados
 
-## FASE 5 â€” DESIGN SYSTEM TITAN
+## FASE 5 — DESIGN SYSTEM TITAN
+- [x] Paleta monocromática reconstruida (Obsidian #09090B, Carbon #111113, Graphite #1B1B1E, Smoke #303034, Silver #D6D6D8, Text #F5F5F5, Muted #A7A7AB)
+- [x] Azules eliminados
+- [x] Colores, márgenes, radios, tipografía, transparencias, separaciones, elevaciones, sombras, estados centralizados
+- [x] Rust, C++, Home usan tokens compatibles
 - [ ] Paleta monocromÃ¡tica reconstruida (Obsidian #09090B, Carbon #111113, Graphite #1B1B1E, Smoke #303034, Silver #D6D6D8, Text #F5F5F5, Muted #A7A7AB)
 - [ ] Azules eliminados
 - [ ] Colores, mÃ¡rgenes, radios, tipografÃ­a, transparencias, separaciones, elevaciones, sombras, estados centralizados
