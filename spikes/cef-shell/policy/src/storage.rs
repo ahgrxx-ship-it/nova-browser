@@ -3,6 +3,7 @@ use serde::Serialize;
 use std::{fs, path::Path, time::Duration};
 
 pub const PAGE_SIZE: usize = 12;
+const STATEMENT_CACHE_CAPACITY: usize = 16;
 
 pub struct Store(pub(crate) Connection);
 
@@ -43,6 +44,7 @@ impl Store {
                 | OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )?;
         db.busy_timeout(Duration::from_millis(250))?;
+        db.set_prepared_statement_cache_capacity(STATEMENT_CACHE_CAPACITY);
         db.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA secure_delete=ON;")?;
         let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let version: i32 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
@@ -80,11 +82,9 @@ impl Store {
     }
 
     pub fn bookmarked(&self, url: &str) -> rusqlite::Result<bool> {
-        self.0.query_row(
-            "SELECT EXISTS(SELECT 1 FROM bookmarks WHERE url = ?1)",
-            [url],
-            |r| r.get(0),
-        )
+        self.0
+            .prepare_cached("SELECT EXISTS(SELECT 1 FROM bookmarks WHERE url = ?1)")?
+            .query_row([url], |r| r.get(0))
     }
 
     #[cfg(test)]
@@ -98,10 +98,9 @@ impl Store {
     }
 
     pub fn visit(&self, url: &str, title: &str) -> rusqlite::Result<i64> {
-        self.0.execute(
-            "INSERT INTO visits(url, title) VALUES (?1, ?2)",
-            params![url, title],
-        )?;
+        self.0
+            .prepare_cached("INSERT INTO visits(url, title) VALUES (?1, ?2)")?
+            .execute(params![url, title])?;
         Ok(self.0.last_insert_rowid())
     }
 
@@ -121,14 +120,16 @@ impl Store {
     }
 
     pub fn list(&self, history: bool, before: i64, query: &str) -> rusqlite::Result<Vec<Row>> {
-        let table = if history { "visits" } else { "bookmarks" };
-        let folder = if history { "'[]'" } else { "folder" };
-        let sql = format!(
-            "SELECT id,url,title,datetime(created_at,'unixepoch','localtime'),{folder}
-             FROM {table} WHERE id < ?1 AND (?3='' OR instr(lower(title),lower(?3))>0
+        let sql = if history {
+            "SELECT id,url,title,datetime(created_at,'unixepoch','localtime'),'[]'
+             FROM visits WHERE id < ?1 AND (?3='' OR instr(lower(title),lower(?3))>0
                  OR instr(lower(url),lower(?3))>0) ORDER BY id DESC LIMIT ?2"
-        );
-        let mut stmt = self.0.prepare_cached(&sql)?;
+        } else {
+            "SELECT id,url,title,datetime(created_at,'unixepoch','localtime'),folder
+             FROM bookmarks WHERE id < ?1 AND (?3='' OR instr(lower(title),lower(?3))>0
+                 OR instr(lower(url),lower(?3))>0) ORDER BY id DESC LIMIT ?2"
+        };
+        let mut stmt = self.0.prepare_cached(sql)?;
         let rows = stmt.query_map(params![before, PAGE_SIZE + 1, query], |row| {
             Ok(Row {
                 id: row.get::<_, i64>(0)?.to_string(),
@@ -175,7 +176,7 @@ impl Store {
             })
         })?;
         let mut seen = std::collections::BTreeSet::new();
-        let mut output = Vec::new();
+        let mut output = Vec::with_capacity(8);
         for row in rows {
             let mut row = row?;
             if web_address(&row.url) && seen.insert(row.url.clone()) {
@@ -229,7 +230,7 @@ impl Store {
         } else {
             "DELETE FROM bookmarks WHERE id = ?1"
         };
-        self.0.execute(sql, [id])?;
+        self.0.prepare_cached(sql)?.execute([id])?;
         Ok(())
     }
 
@@ -250,6 +251,46 @@ mod tests {
 
     const EXAMPLE: &str = "https://example.com/";
     static NEXT: AtomicU32 = AtomicU32::new(0);
+
+    #[test]
+    fn large_library_keeps_keyset_pages_bounded_and_profiles_separate() {
+        let fixture = Fixture::new();
+        let mut store = Store::open(&fixture.0).unwrap();
+        {
+            let tx = store.0.transaction().unwrap();
+            tx.execute_batch("WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<100000)
+                INSERT INTO visits(url,title) SELECT 'https://example.com/visit/'||i,'Synthetic visit '||i FROM n;
+                WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<10000)
+                INSERT INTO bookmarks(url,title) SELECT 'https://example.com/bookmark/'||i,'Synthetic bookmark '||i FROM n;").unwrap();
+            tx.commit().unwrap();
+        }
+        let started = std::time::Instant::now();
+        for history in [true, false] {
+            let mut cursor = i64::MAX;
+            for _ in 0..100 {
+                let page = store.list(history, cursor, "").unwrap();
+                assert_eq!(page.len(), PAGE_SIZE + 1);
+                assert!(page
+                    .windows(2)
+                    .all(|pair| pair[0].id.parse::<i64>().unwrap()
+                        > pair[1].id.parse::<i64>().unwrap()));
+                cursor = page[PAGE_SIZE - 1].id.parse().unwrap();
+            }
+        }
+        println!(
+            "200 keyset pages over 100000 visits/10000 bookmarks: {:?}",
+            started.elapsed()
+        );
+        assert_eq!(store.suggest("Synthetic").unwrap().len(), 8);
+        let other = Store::open(&fixture.0.join("second-profile")).unwrap();
+        assert!(other.list(true, i64::MAX, "").unwrap().is_empty());
+        assert!(!other
+            .bookmarked("https://example.com/bookmark/10000")
+            .unwrap());
+        drop(store);
+        let reopened = Store::open(&fixture.0).unwrap();
+        assert_eq!(reopened.list(true, i64::MAX, "").unwrap()[0].id, "100000");
+    }
 
     struct Fixture(PathBuf);
 
