@@ -2,11 +2,24 @@ param(
     [Parameter(Mandatory)]
     [string] $BuildRoot,
     [ValidateRange(1,64)]
-    [int] $Parallel = [Environment]::ProcessorCount
+    [int] $Parallel = [Environment]::ProcessorCount,
+    [string] $RustupHome,
+    [string] $CargoHome
 )
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
+# Optional workspace-owned toolchain locations affect this build process only.
+if ($RustupHome) { $env:RUSTUP_HOME = (Resolve-Path -LiteralPath $RustupHome).Path }
+if ($CargoHome) {
+    $env:CARGO_HOME = (Resolve-Path -LiteralPath $CargoHome).Path
+    $env:PATH = (Join-Path $env:CARGO_HOME 'bin') + [IO.Path]::PathSeparator + $env:PATH
+}
+$cargoExecutable = (Get-Command cargo.exe -CommandType Application -ErrorAction Stop).Source
+$targets = & rustup target list --installed
+if ($LASTEXITCODE -or 'x86_64-pc-windows-msvc' -notin $targets) {
+    throw 'The selected Rust toolchain needs x86_64-pc-windows-msvc. Use rustup target add x86_64-pc-windows-msvc for that toolchain.'
+}
 New-Item -ItemType Directory -Force -Path $BuildRoot | Out-Null
 $BuildRoot = (Resolve-Path -LiteralPath $BuildRoot).Path
 $cmakeCommand=Get-Command cmake.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -35,6 +48,6 @@ if (-not (Test-Path -LiteralPath (Join-Path $cefRoot 'cmake/FindCEF.cmake'))) {
 }
 
 $build = Join-Path $BuildRoot 'build'
-& $cmakeExecutable -S $PSScriptRoot -B $build -A x64 "-DCEF_ROOT=$cefRoot"
+& $cmakeExecutable -S $PSScriptRoot -B $build -A x64 "-DCEF_ROOT=$cefRoot" "-DCARGO_EXECUTABLE=$cargoExecutable"
 & $cmakeExecutable --build $build --config Release --parallel $Parallel
 & $ctestExecutable --test-dir $build -C Release --output-on-failure
