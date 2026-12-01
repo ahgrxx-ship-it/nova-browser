@@ -44,7 +44,7 @@ Propietario: OpenCode. No se modifican las carpetas de Kilo (`NORT-OpenCode`) ni
 | B | CoreX Profiler v1 (snapshot, árbol, muestreo, JSON/CSV) | hecho |
 | C | Benchmark Lab (escenarios, réplicas, mediana/dispersión) | hecho |
 | D | Auditoría de arquitectura (mapa proceso/hilos/FFI/módulos) | hecho |
-| E | Rust Memory Lab y Concurrency Lab (prototipos aislados) | pendiente |
+| E | Rust Memory Lab y Concurrency Lab (prototipos aislados) | en curso (Memory Lab hecho) |
 | F | Auditoría FFI Rust↔C++ con pruebas de tamaño/alineación | pendiente |
 | G | Compiler Optimization Lab (LTO/CGU/PGO medido) | pendiente |
 | H | Windows Systems Research (EcoQoS, throttling, waitable timers) | pendiente |
@@ -105,3 +105,24 @@ Propietario: OpenCode. No se modifican las carpetas de Kilo (`NORT-OpenCode`) ni
   ctest + 9 sondas Python + 5 PS. Falsos positivos de consola
   descartados con bytes verificados (UTF-8 correcto). Hallazgos con
   evidencia para bloques F/E/J en la §11 del informe.
+- **2026-12-02 · Bloque E (1/2) — Memory Lab** —
+  `experiments/corex/memory-lab/`: `#[global_allocator]` con contadores
+  atómicos (allocs/bytes pedidos/live/pico/fallos), registry de fugas
+  `Tracked<T>` (workflow prototype, no heap profiler — documentado) y 4
+  experimentos **medidos**, no supuestos. Evidencia en
+  `docs/corex/evidence/memory-lab-report.json` (`corex-memory-lab/1`):
+  (1) `vec-grow-vs-reserve` 1M elems → grow **19 allocs / 8.00 MiB /
+  4.48 ms** vs reserve **1 alloc / 7.63 MiB / 2.11 ms** (CONFIRMADO);
+  (2) `strings-per-row-vs-arena` 10k filas → per-row **20.001 allocs /
+  0.38 MiB** vs arena **1 alloc / 0.15 MiB** (CONFIRMADO); (3)
+  `leak-registry-demo` → 1 detectada tras `mem::forget`, 0 falsos
+  positivos con drop normal; (4) `free-pattern-retention` 2048×4 KiB
+  free de cada 2 → ratio **1.004** (≈1.0 esperado). 18 pruebas en verde
+  (11 unit + 2 CLI + 5 integración con el allocator real); clippy
+  `-D warnings` y fmt limpios; raíz fmt/check/test --locked verdes.
+  **Bug de medición encontrado y corregido con evidencia**: los
+  contadores son globales y `cargo test` corre en paralelo — un test
+  contamina la ventana de otro (reserve mostró 12 allocs, ratio 1.54);
+  ahora los tests que miden toman `MEASURE_LOCK` (documentado en el
+  propio test). Nota: los contadores incluyen ruido del harness; cada
+  experimento lo declara en `notes`.

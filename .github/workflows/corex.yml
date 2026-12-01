@@ -7,11 +7,13 @@ on:
     branches: ["mission-020/**"]
     paths:
       - "tools/**"
+      - "experiments/corex/**"
       - ".github/workflows/corex.yml"
       - "rust-toolchain.toml"
   pull_request:
     paths:
       - "tools/**"
+      - "experiments/corex/**"
       - ".github/workflows/corex.yml"
       - "rust-toolchain.toml"
 
@@ -26,19 +28,25 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tool: [corex-profiler, benchmark-lab]
+        include:
+          - tool: corex-profiler
+            path: tools/corex-profiler
+          - tool: benchmark-lab
+            path: tools/benchmark-lab
+          - tool: corex-memory-lab
+            path: experiments/corex/memory-lab
     steps:
       - name: Checkout
         uses: actions/checkout@v4
       # cargo/rustup auto-install the version pinned in rust-toolchain.toml
       # (1.100.1, minimal profile, x86_64-pc-windows-msvc target).
       - name: Format
-        run: cargo fmt --manifest-path tools/${{ matrix.tool }}/Cargo.toml --check
+        run: cargo fmt --manifest-path ${{ matrix.path }}/Cargo.toml --check
       - name: Check
-        run: cargo check --locked --manifest-path tools/${{ matrix.tool }}/Cargo.toml --all-targets
+        run: cargo check --locked --manifest-path ${{ matrix.path }}/Cargo.toml --all-targets
       - name: Test
-        run: cargo test --locked --manifest-path tools/${{ matrix.tool }}/Cargo.toml
+        run: cargo test --locked --manifest-path ${{ matrix.path }}/Cargo.toml
       # The profiler's live tests (tests/live.rs) exercise the real Win32
       # path; they are cfg(windows) and therefore meaningful only here.
       - name: Clippy
-        run: cargo clippy --locked --manifest-path tools/${{ matrix.tool }}/Cargo.toml --all-targets -- -D warnings
+        run: cargo clippy --locked --manifest-path ${{ matrix.path }}/Cargo.toml --all-targets -- -D warnings

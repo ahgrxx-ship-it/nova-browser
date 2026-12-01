@@ -1,0 +1,2 @@
+# Crate-local build output (the root .gitignore only covers /target/)
+/target/
