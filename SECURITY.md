@@ -1,12 +1,16 @@
 # Security Policy
 
-**Status:** Mission 001 baseline. NORT is not yet a usable browser and does not currently implement a browser security boundary.
-**Date:** 2026-11-17
+**Status:** Private experimental CEF Preview. Production security review and Beta gates remain open. Mission 001 requirements are preserved below.
+**Date:** 2026-11-30
 **Related:** [ARCHITECTURE.md](ARCHITECTURE.md), [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md), [ROADMAP.md](ROADMAP.md).
 
 ## 1. Current status
 
-NORT is an experimental scaffold. It has no engine, renderer, network stack, profile store, installer, or update channel. It must not be used for sensitive browsing, authentication, or confidential data.
+NORT now integrates CEF, a native shell, profile storage, downloads and private unsigned installers. It is not a security-audited production browser. Password management, general extension support, Sync and automatic remote updates are not enabled. The requirements below remain release gates; a working build does not prove their completion.
+
+M014 adds offline Rust address/search routing and local suggestions over a bounded recent database window. Input is length checked; credentials, unsafe protocols and implicit file paths are rejected by navigation routing, followed by CEF validation. The suggestion operation is native-only and exposes no web bridge. SQLite queries use bound parameters on the existing worker. Typed queries are not sent to an autocomplete service or stored by the suggestion operation.
+
+Developer tracing requires explicit opt-in, isolated test storage and a temporary engine profile. It writes to a new exclusive GUID directory and is off in normal use. Raw traces may contain sensitive metadata: use synthetic data, keep them local and review before sharing. Only audited summaries are tracked. Security configuration remains unchanged; recent Windows CI verified HTTPS/AppContainer but failed persistent startup, so it does not qualify as a fully passing release gate.
 
 The security requirements below are **release-blocking** for any future build that claims to be a browser. They are written now so that engine and UI decisions are evaluated against them rather than retrofitted later.
 
@@ -240,3 +244,32 @@ Before beta, define:
 8. Third-party security review timing.
 9. Profile encryption model on Windows.
 10. Whether a bug bounty is appropriate after public beta.
+
+## 13. Mission 014 release gates · 29 November 2026
+
+This remains a private Preview checkpoint. A passing Rust suite or a generated
+installer does not establish Beta readiness. See KNOWN-ISSUES.md and the complete
+BETA-MASTER-PLAN.md acceptance criteria.
+
+- The pinned CEF 156.0.30 / Chromium 156.0.8078.96 has not been certified as the
+  latest security-patched distribution for this release. Attempts to verify the
+  current upstream listings were unavailable through the research tool. Check the
+  [official CEF build index](https://cef-builds.spotifycdn.com/index.html) and
+  [Chrome security releases](https://chromereleases.googleblog.com/) before delivery;
+  do not infer security support from a milestone number alone.
+- Preserve renderer sandbox, Site Isolation, network AppContainer, TLS checks and
+  profile separation. Recheck the actual delivered executable, not just its flags.
+- Manual tab unload remains one-shot and conservative. Unknown activity is never
+  automatically discarded; beforeunload is an additional veto, not proof that all
+  work is recoverable. No generic privileged web/native bridge is introduced.
+- The optional test navigation diagnostic contains scalar stages/readiness flags
+  in a window property, only with NORT_TEST_STORAGE_ROOT set. It records no URL,
+  credentials or page data; the application never reads it to authorize an action.
+- Password storage, personal autofill, extensions and Sync remain unavailable
+  until their individual security reviews pass. Tests must use synthetic data.
+- Existing packages are unsigned. SHA256SUMS verifies integrity, not distributor
+  identity. Remote automatic updates stay disabled until authenticated manifests,
+  trusted signatures, rollback protection and recovery are implemented. Private
+  manual updates remain the current delivery method; no certificate is purchased.
+- Artifact storage quota currently blocks new downloadable packages. Preserve old
+  releases and do not enable billing or delete artifacts to conceal that blocker.

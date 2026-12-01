@@ -1,0 +1,250 @@
+{
+  "interval_seconds": 10.034682400000747,
+  "logical_processors": 6,
+  "endpoint_cohort_stable": true,
+  "thread_endpoint_cohort_stable": true,
+  "cpu_machine_percent_observed": 0.15570996048663022,
+  "processes": [
+    {
+      "pid": 12768,
+      "cpu_seconds": 0.078125,
+      "cpu_machine_percent": 0.1297583004055252
+    },
+    {
+      "pid": 12132,
+      "cpu_seconds": 0.015625,
+      "cpu_machine_percent": 0.025951660081105037
+    },
+    {
+      "pid": 2840,
+      "cpu_seconds": 0,
+      "cpu_machine_percent": 0.0
+    },
+    {
+      "pid": 14888,
+      "cpu_seconds": 0,
+      "cpu_machine_percent": 0.0
+    },
+    {
+      "pid": 1968,
+      "cpu_seconds": 0,
+      "cpu_machine_percent": 0.0
+    },
+    {
+      "pid": 14624,
+      "cpu_seconds": 0,
+      "cpu_machine_percent": 0.0
+    }
+  ],
+  "hottest_surviving_threads": [
+    {
+      "pid": 12768,
+      "tid": 8312,
+      "cpu_seconds": 0.078125
+    },
+    {
+      "pid": 12132,
+      "tid": 11248,
+      "cpu_seconds": 0.015625
+    },
+    {
+      "pid": 12132,
+      "tid": 10720,
+      "cpu_seconds": 0
+    },
+    {
+      "pid": 12768,
+      "tid": 15308,
+      "cpu_seconds": 0
+    },
+    {
+      "pid": 12768,
+      "tid": 4768,
+      "cpu_seconds": 0
+    },
+    {
+      "pid": 2840,
+      "tid": 5200,
+      "cpu_seconds": 0
+    },
+    {
+      "pid": 12132,
+      "tid": 7868,
+      "cpu_seconds": 0
+    },
+    {
+      "pid": 14624,
+      "tid": 15220,
+      "cpu_seconds": 0
+    },
+    {
+      "pid": 12768,
+      "tid": 4688,
+      "cpu_seconds": 0
+    },
+    {
+      "pid": 12132,
+      "tid": 7360,
+      "cpu_seconds": 0
+    },
+    {
+      "pid": 12132,
+      "tid": 13344,
+      "cpu_seconds": 0
+    },
+    {
+      "pid": 2840,
+      "tid": 7176,
+      "cpu_seconds": 0
+    },
+    {
+      "pid": 14888,
+      "tid": 1472,
+      "cpu_seconds": 0
+    },
+    {
+      "pid": 12768,
+      "tid": 10856,
+      "cpu_seconds": 0
+    },
+    {
+      "pid": 2840,
+      "tid": 6200,
+      "cpu_seconds": 0
+    },
+    {
+      "pid": 14624,
+      "tid": 14188,
+      "cpu_seconds": 0
+    },
+    {
+      "pid": 12132,
+      "tid": 14316,
+      "cpu_seconds": 0
+    },
+    {
+      "pid": 12132,
+      "tid": 10068,
+      "cpu_seconds": 0
+    },
+    {
+      "pid": 12768,
+      "tid": 4552,
+      "cpu_seconds": 0
+    },
+    {
+      "pid": 12768,
+      "tid": 14596,
+      "cpu_seconds": 0
+    }
+  ],
+  "start": {
+    "time": 14378.3719872,
+    "private_commit_bytes": 182312960,
+    "working_set_sum_bytes": 352514048,
+    "cpu_seconds": 2.46875,
+    "processes": [
+      {
+        "pid": 12768,
+        "created": 134404701998239040,
+        "private_bytes": 41517056,
+        "working_set_bytes": 127565824,
+        "cpu_seconds": 1.65625
+      },
+      {
+        "pid": 14624,
+        "created": 134404702003604367,
+        "private_bytes": 14487552,
+        "working_set_bytes": 31215616,
+        "cpu_seconds": 0.015625
+      },
+      {
+        "pid": 1968,
+        "created": 134404702002907858,
+        "private_bytes": 7389184,
+        "working_set_bytes": 17461248,
+        "cpu_seconds": 0.015625
+      },
+      {
+        "pid": 2840,
+        "created": 134404702002620170,
+        "private_bytes": 12836864,
+        "working_set_bytes": 34701312,
+        "cpu_seconds": 0.203125
+      },
+      {
+        "pid": 12132,
+        "created": 134404702002561096,
+        "private_bytes": 79679488,
+        "working_set_bytes": 79429632,
+        "cpu_seconds": 0.453125
+      },
+      {
+        "pid": 14888,
+        "created": 134404702003614224,
+        "private_bytes": 26402816,
+        "working_set_bytes": 62140416,
+        "cpu_seconds": 0.125
+      }
+    ],
+    "missing_processes": 0,
+    "system_total_bytes": 8494915584,
+    "system_available_bytes": 2450513920,
+    "system_memory_load_percent": 71
+  },
+  "end": {
+    "time": 14388.4066696,
+    "private_commit_bytes": 181882880,
+    "working_set_sum_bytes": 352182272,
+    "cpu_seconds": 2.5625,
+    "processes": [
+      {
+        "pid": 12768,
+        "created": 134404701998239040,
+        "private_bytes": 41488384,
+        "working_set_bytes": 127606784,
+        "cpu_seconds": 1.734375
+      },
+      {
+        "pid": 14624,
+        "created": 134404702003604367,
+        "private_bytes": 14487552,
+        "working_set_bytes": 31215616,
+        "cpu_seconds": 0.015625
+      },
+      {
+        "pid": 1968,
+        "created": 134404702002907858,
+        "private_bytes": 7389184,
+        "working_set_bytes": 17461248,
+        "cpu_seconds": 0.015625
+      },
+      {
+        "pid": 2840,
+        "created": 134404702002620170,
+        "private_bytes": 12845056,
+        "working_set_bytes": 34713600,
+        "cpu_seconds": 0.203125
+      },
+      {
+        "pid": 12132,
+        "created": 134404702002561096,
+        "private_bytes": 79679488,
+        "working_set_bytes": 79429632,
+        "cpu_seconds": 0.46875
+      },
+      {
+        "pid": 14888,
+        "created": 134404702003614224,
+        "private_bytes": 25993216,
+        "working_set_bytes": 61755392,
+        "cpu_seconds": 0.125
+      }
+    ],
+    "missing_processes": 0,
+    "system_total_bytes": 8494915584,
+    "system_available_bytes": 2481303552,
+    "system_memory_load_percent": 70
+  },
+  "limitations": "Endpoint sampling misses short-lived work; no stack/function, GPU, FPS or work-throughput attribution. Instrumentation adds overhead."
+}

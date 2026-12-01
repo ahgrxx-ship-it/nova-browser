@@ -37,8 +37,19 @@ bool FeatherEngine::Excluded(const std::wstring& host) const {
   return std::find(excluded_.begin(),excluded_.end(),key)!=excluded_.end();
 }
 bool FeatherEngine::WarmNeighbor() const {
+  MEMORYSTATUSEX memory{sizeof(memory)};
+  if (!GlobalMemoryStatusEx(&memory)) return false;
   std::lock_guard lock(mutex_);
-  return !game_sense_ && sample_.pressure==0 && sample_.valid && nort_feather_can_warm(mode_,sample_.total,sample_.available);
+  return !game_sense_ && sample_.valid &&
+      nort_feather_pressure(sample_.pressure,memory.ullTotalPhys,memory.ullAvailPhys)==0 &&
+      nort_feather_can_warm(mode_,memory.ullTotalPhys,memory.ullAvailPhys);
+}
+bool FeatherEngine::BackgroundRestoreReady() const {
+  MEMORYSTATUSEX memory{sizeof(memory)};
+  if (!GlobalMemoryStatusEx(&memory)) return false;
+  std::lock_guard lock(mutex_);
+  return !game_sense_ && sample_.valid &&
+      nort_feather_pressure(sample_.pressure,memory.ullTotalPhys,memory.ullAvailPhys)==0;
 }
 bool FeatherEngine::Reply(std::uint32_t serial,CefRefPtr<CefDictionaryValue> reply) {
   if(serial!=request_)return false;
@@ -77,6 +88,9 @@ void FeatherEngine::Observe() {
   unsigned pressure=3;
   wchar_t image[32768]{};GetModuleFileNameW(nullptr,image,32768);
   const std::wstring own=Lower(image);
+  std::array<wchar_t,32768> path;
+  const DWORD cores=std::max<DWORD>(1,GetActiveProcessorCount(ALL_PROCESSOR_GROUPS));
+  bool eco_applied=false;
   for(;;) {
     Sample next;
     MEMORYSTATUSEX memory{sizeof(memory)};
@@ -85,10 +99,13 @@ void FeatherEngine::Observe() {
     pressure=nort_feather_pressure(pressure,next.total,next.available);next.pressure=pressure;
     THREAD_POWER_THROTTLING_STATE qos{};qos.Version=THREAD_POWER_THROTTLING_CURRENT_VERSION;
     const bool eco=game_sense_ && !showing_;
-    qos.ControlMask=eco ? THREAD_POWER_THROTTLING_EXECUTION_SPEED : 0;
-    qos.StateMask=qos.ControlMask;
-    if(SetThreadInformation(GetCurrentThread(),ThreadPowerThrottling,&qos,sizeof(qos)))next.eco=eco;
-    else next.eco_error=GetLastError();
+    qos.ControlMask=THREAD_POWER_THROTTLING_EXECUTION_SPEED;
+    qos.StateMask=eco ? qos.ControlMask : 0;
+    if(eco!=eco_applied) {
+      if(SetThreadInformation(GetCurrentThread(),ThreadPowerThrottling,&qos,sizeof(qos)))eco_applied=eco;
+      else next.eco_error=GetLastError();
+    }
+    next.eco=eco_applied;
     PERFORMANCE_INFORMATION system{sizeof(system)};
     if(GetPerformanceInfo(&system,sizeof(system))){next.commit=system.CommitTotal*system.PageSize;next.commit_valid=true;}
     const HANDLE snapshot=CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS,0);
@@ -105,14 +122,16 @@ void FeatherEngine::Observe() {
     }
     std::map<std::pair<DWORD,std::uint64_t>,std::uint64_t> current;
     std::uint64_t delta=0;
+    bool matching_counters=true;
     for(const DWORD pid:ids) {
       const HANDLE process=OpenProcess(PROCESS_QUERY_INFORMATION|PROCESS_VM_READ,FALSE,pid);
       if(!process){++next.missing;continue;}
-      std::array<wchar_t,32768> path{};DWORD length=static_cast<DWORD>(path.size());
+      DWORD length=static_cast<DWORD>(path.size());
       PROCESS_MEMORY_COUNTERS_EX counters{};counters.cb=sizeof(counters);
       FILETIME created{},exit{},kernel{},user{};
       if(!QueryFullProcessImageNameW(process,0,path.data(),&length))++next.missing;
-      else if(Lower(std::wstring(path.data(),length))==own) {
+      else if(CompareStringOrdinal(path.data(),static_cast<int>(length),own.data(),
+                                   static_cast<int>(own.size()),TRUE)==CSTR_EQUAL) {
         if(GetProcessMemoryInfo(process,reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&counters),sizeof(counters)) &&
            GetProcessTimes(process,&created,&exit,&kernel,&user)) {
           ++next.processes;next.private_bytes+=counters.PrivateUsage;next.working_set+=counters.WorkingSetSize;
@@ -120,14 +139,18 @@ void FeatherEngine::Observe() {
           current[key]=cpu;
           next.details.push_back(ProcessSample{pid,counters.PrivateUsage,counters.WorkingSetSize,Ticks(created),cpu});
           if(const auto old=previous.find(key);old!=previous.end() && cpu>=old->second)delta+=cpu-old->second;
+          else matching_counters=false;
         } else ++next.missing;
       }
       CloseHandle(process);
     }
     const auto now=Clock::now();
     const double seconds=std::chrono::duration<double>(now-last).count();
-    const DWORD cores=std::max<DWORD>(1,GetActiveProcessorCount(ALL_PROCESSOR_GROUPS));
-    next.cpu_valid=!previous.empty() && seconds>0;
+    // A renderer born/exited between endpoints cannot be silently counted as
+    // zero CPU. Suppress the aggregate until a matching readable cohort exists.
+    // Processes that both start and exit between samples can still be missed.
+    next.cpu_valid=!previous.empty() && seconds>0 && matching_counters &&
+                   next.missing==0 && current.size()==previous.size();
     for(auto& detail:next.details) {
       const auto old=previous.find(std::make_pair(detail.pid,detail.created));
       if(old!=previous.end() && detail.ticks>=old->second && seconds>0) {
@@ -153,8 +176,10 @@ void FeatherEngine::Refresh() {
   else {
     text=NortText(L"NORT private commit: ",L"Compromiso privado NORT: ")+MiB(s.private_bytes)+L"\r\n"+
       NortText(L"Working set sum: ",L"Suma de working sets: ")+MiB(s.working_set)+L"\r\n";
-    if(s.cpu_valid)text+=L"CPU: "+std::to_wstring(static_cast<int>(s.cpu+0.5))+L"% ";
-    else text+=L"CPU: — ";
+    if(s.cpu_valid) {
+      std::wostringstream value;value<<std::fixed<<std::setprecision(2)<<s.cpu;
+      text+=L"CPU: "+value.str()+L"% ";
+    } else text+=NortText(L"CPU: awaiting stable counters ",L"CPU: esperando contadores estables ");
     text+=NortText(L"(whole machine capacity)   Processes: ",L"(capacidad total del equipo)   Procesos: ")+std::to_wstring(s.processes)+L"\r\n";
     text+=NortText(L"System available: ",L"Disponible del sistema: ")+MiB(s.available)+L" / "+MiB(s.total)+L"\r\n";
     text+=NortText(L"System commit: ",L"Compromiso del sistema: ")+(s.commit_valid ? MiB(s.commit) : L"—")+L"\r\n";

@@ -4,6 +4,7 @@ param(
     [Parameter(Mandatory)]
     [string] $FixtureRoot,
     [switch] $Persistent,
+    [switch] $Connected,
     [ValidateRange(1,2)][int] $Cycles = 2,
     [switch] $LegacyStartup
 )
@@ -15,7 +16,10 @@ using System;
 using System.Runtime.InteropServices;
 using System.Text;
 public static class NortTabSmoke {
+    [DllImport("user32.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]
+    public static extern IntPtr GetPropW(IntPtr hwnd, string name);
     [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr hwnd);
+    [DllImport("user32.dll")] public static extern IntPtr GetParent(IntPtr hwnd);
     [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access,bool inherit,int id);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
     [DllImport("advapi32.dll")] static extern bool OpenProcessToken(IntPtr process,uint access,out IntPtr token);
@@ -59,7 +63,8 @@ function Wait-TabCount([IntPtr] $Strip, [int] $Expected) {
         if ($sent -ne [IntPtr]::Zero -and $count.ToUInt64() -eq $Expected) { return }
         Start-Sleep -Milliseconds 75
     } while ([DateTime]::UtcNow -lt $deadline)
-    throw "Tab count did not reach $Expected"
+    $stage=[NortTabSmoke]::GetPropW($script:mainWindow,'NORT.TestCreateTab').ToInt64()
+    throw "Tab count did not reach $Expected (last create stage $stage)"
 }
 
 function Wait-ButtonLabel([IntPtr] $Button, [string] $Label) {
@@ -91,6 +96,27 @@ function Wait-WindowTitle([System.Diagnostics.Process] $Process, [string] $Title
         'NORT Browser | Example Domain' { 'example' }
         default { 'other' }
     }
+    $read = [Text.StringBuilder]::new(256)
+    $diagnostic = [NortTabSmoke]::GetPropW($Process.MainWindowHandle,'NORT.TestNavigation').ToInt64()
+    if ($diagnostic -gt 0) {
+        $flags = $diagnostic - 1
+        $stage = switch ($flags -band 255) {
+            1 {'no browser'} 2 {'entered'} 3 {'invalid input'} 4 {'invalid scheme'}
+            5 {'queued for Home'} 6 {'LoadURL issued'} 7 {'Home queue drained'} default {'unknown'}
+        }
+        Write-Host "Navigation stage: $stage; Home ready: $(!!($flags -band 256)); frame valid: $(!!($flags -band 512))."
+    }
+    $outcome = [UIntPtr]::Zero
+    $control = [NortTabSmoke]::GetDlgItem($Process.MainWindowHandle,103)
+    if ($control -ne [IntPtr]::Zero) {
+        $null = [NortTabSmoke]::SendMessageTimeoutW($control,0x000D,[IntPtr]256,$read,2,1000,[ref]$outcome)
+        $kind=if (!$read.Length) {'empty'} elseif ($read.ToString() -eq $script:fixtureTarget) {'fixture'} elseif ($read.ToString() -eq 'https://example.com/') {'example'} else {'other'}
+        Write-Host "Diagnostic address class: $kind (no URL recorded)."
+    }
+    if ($script:probeJournal -and (Test-Path -LiteralPath $script:probeJournal)) {
+        Write-Host 'Synthetic request journal (booleans only):'
+        Get-Content -LiteralPath $script:probeJournal -Tail 6 | Write-Host
+    }
     throw "Expected '$Title', observed $observed."
 }
 
@@ -101,11 +127,15 @@ $env:NORT_TEST_TEMPORARY_CEF = if ($Persistent) { "0" } else { "1" }
 $oldTemp = $env:TEMP
 $oldTmp = $env:TMP
 $oldStorage = $env:NORT_TEST_STORAGE_ROOT
+$oldConnected = $env:NORT_CONNECTED
+if ($Connected) { $env:NORT_CONNECTED = '1' } else { $env:NORT_CONNECTED = $null }
 New-Item -ItemType Directory -Path $FixtureRoot | Out-Null
 $FixtureRoot = (Resolve-Path -LiteralPath $FixtureRoot).Path
 $env:TEMP = $env:TMP = $FixtureRoot
 $env:NORT_TEST_STORAGE_ROOT = Join-Path $FixtureRoot 'persistent'
-$database = Join-Path $env:NORT_TEST_STORAGE_ROOT 'NORT Browser/browser.sqlite3'
+$profileName = if ($Connected) { 'NORT Connected' } else { 'NORT Browser' }
+$engineName = if ($Connected) { 'WebConnected' } else { 'Web' }
+$database = Join-Path $env:NORT_TEST_STORAGE_ROOT "$profileName/browser.sqlite3"
 $profileRoot = Split-Path -Parent $database
 New-Item -ItemType Directory -Path $profileRoot -Force | Out-Null
 Set-Content -LiteralPath (Join-Path $profileRoot 'profiles.ini') -Encoding Unicode -Value "[Language]`r`ndefault=en"
@@ -113,7 +143,9 @@ $probe=$null
 try {
     if ($Persistent) {
         $portFile=Join-Path $FixtureRoot 'probe.port'
-        $probe=Start-Process python -ArgumentList @('-u',("`"$PSScriptRoot/profile-probe.py`"")) -WindowStyle Hidden -RedirectStandardOutput $portFile -PassThru
+        $script:probeJournal=Join-Path $FixtureRoot 'probe-requests.jsonl'
+        $script:fixtureTarget=$null
+        $probe=Start-Process python -ArgumentList @('-u',("`"$PSScriptRoot/profile-probe.py`""),'--journal',("`"$script:probeJournal`"")) -WindowStyle Hidden -RedirectStandardOutput $portFile -PassThru
         $until=[datetime]::UtcNow.AddSeconds(8)
         do { Start-Sleep -Milliseconds 100; $port=Get-Content -LiteralPath $portFile -ErrorAction SilentlyContinue } until ($port -or [datetime]::UtcNow -gt $until)
         if (!$port) { throw 'Loopback fixture did not start.' }
@@ -128,6 +160,7 @@ try {
             if ($LegacyStartup -and $Persistent) { Wait-WindowTitle $process 'Fixture fresh' }
             else { Wait-WindowTitle $process 'NORT Home' }
             $window = $process.MainWindowHandle
+            $script:mainWindow = $window
             if ([NortTabSmoke]::GetClassLongPtrW($window, -14) -eq [IntPtr]::Zero -or
                 [NortTabSmoke]::GetClassLongPtrW($window, -34) -eq [IntPtr]::Zero) {
                 throw 'The window is missing its large or small icon'
@@ -152,6 +185,7 @@ try {
             $result = [UIntPtr]::Zero
             if ($Persistent) {
                 $target="http://127.0.0.1:$port/"
+                $script:fixtureTarget=$target
                 if ($go -eq [IntPtr]::Zero -or $address -eq [IntPtr]::Zero) { throw 'Missing navigation controls for loopback fixture.' }
                 if (!$LegacyStartup) { Wait-WindowTitle $process 'NORT Home' }
                 Wait-ButtonLabel ([NortTabSmoke]::GetDlgItem($window,102)) 'Reload'
@@ -161,10 +195,11 @@ try {
                 $readback = [Text.StringBuilder]::new(256)
                 $sent = [NortTabSmoke]::SendMessageTimeoutW($address,0x000D,[IntPtr]256,$readback,2,1000,[ref]$result)
                 if ($sent -eq [IntPtr]::Zero -or $readback.ToString() -cne $target) { throw "Loopback URL did not remain in the address bar in cycle $attempt." }
-                # Send the native navigation command directly. BM_CLICK is unreliable on
-                # an inactive legacy owner-drawn button in a headless CI desktop.
-                if ([NortTabSmoke]::SendMessageTimeoutW($window,0x0111,[IntPtr]104,$go,2,1000,[ref]$result) -eq [IntPtr]::Zero) {
-                    throw "Loopback navigation button did not respond in cycle $attempt."
+                # Use the same queued native command as the public HTTPS check.
+                # Keep CEF navigation on the application's normal message-loop turn,
+                # rather than inside a cross-process synchronous SendMessage call.
+                if (-not [NortTabSmoke]::PostMessageW($window,0x0111,[IntPtr]104,$go)) {
+                    throw "Loopback navigation command could not be queued in cycle $attempt."
                 }
                 }
                 $expected=if ($attempt -eq 1) { 'Fixture fresh' } else { 'Fixture retained' }
@@ -210,7 +245,7 @@ try {
             $profiles = @(Get-ChildItem -LiteralPath $FixtureRoot -Directory -Filter 'nort-cef-*')
             $expectedTemporary = if ($Persistent) { 0 } else { 1 }
             if ($profiles.Count -ne $expectedTemporary) { throw 'Unexpected temporary profile count' }
-            if ($Persistent -and !(Test-Path "$env:NORT_TEST_STORAGE_ROOT/NORT Browser/Web/Default")) {
+            if ($Persistent -and !(Test-Path "$env:NORT_TEST_STORAGE_ROOT/$profileName/$engineName/Default")) {
                 throw 'Missing persistent Chromium profile'
             }
             if (-not $process.CloseMainWindow() -or -not $process.WaitForExit(15000)) {
@@ -253,4 +288,5 @@ finally {
     $env:TEMP = $oldTemp
     $env:TMP = $oldTmp
     $env:NORT_TEST_STORAGE_ROOT = $oldStorage
+    $env:NORT_CONNECTED = $oldConnected
 }

@@ -1,3 +1,35 @@
+# NORT Preview · matriz de compatibilidad
+
+Checkpoint M014, 29 de noviembre de 2026. «Implementado» no equivale a «validado
+para uso diario». Las pruebas con cuenta requieren intervención autorizada del
+propietario; nunca se solicitan contraseñas a través de NORT.
+
+| Capacidad | Evidencia disponible | Pendiente |
+|---|---|---|
+| HTTP/HTTPS, navegación, pestañas | Windows CI 46293811553 / 2e47510: temporal, persistente y portable aprobados | Comprobar el binario entregado cuando se desbloqueen artefactos |
+| Persistencia SQLite y perfiles | MSVC, favoritos/sesiones, actualización 0.12 y desinstalación aprobados en CI 46293811553 | Actualización desde 0.13 y hacia la futura Beta |
+| Sandbox de red | AppContainer comprobado en pruebas previas; flags de aislamiento conservados | Revalidar en cada binario de entrega; no sustituir la comprobación real por flags |
+| Google Accounts / Gmail | Procedimiento manual en GOOGLE-ECOSYSTEM.md | Autenticación, redirecciones y persistencia legítimas con cuenta de prueba |
+| Drive / Maps | Navegación pública observada en M012 | Cuenta, edición, permisos y persistencia |
+| Docs / Sheets / Calendar / Meet | Sin validación autenticada | Cuenta de prueba, permisos por sitio, ventanas emergentes, edición y llamada |
+| YouTube / HTML5 | AV1/VP9 disponibles en sondeo M012; reproducciones puntuales conservadas allí | Comparativa controlada 1080p60/4K60, códec, GPU y CPU |
+| H.264/AAC / DRM | No se anuncia soporte probado | Distribución compatible, autorización/licencias y prueba real; no copiar componentes ajenos |
+| Extensiones MV3 | Adapter actual Alloy; no administrador integrado ni prueba de compatibilidad | Evaluación aislada Chrome style y extensión local benigna; sin prometer Web Store |
+| PDF, impresión, búsqueda, zoom y demás navegación diaria | Capacidades del motor no equivalen a integración de producto | Inventario y pruebas por función antes de etiquetar disponible |
+| Navegación privada / permisos por sitio | No se declara integración completa | Contextos separados, UI explícita y pruebas de aislamiento |
+| Contraseñas / autocompletado / NORT Sync | No disponibles | Arquitectura protegida, revisión de seguridad y pruebas sintéticas; mantener deshabilitados |
+
+Iniciar sesión en un servicio de Google, conservar cookies localmente, importar
+favoritos y sincronizar mediante Chrome Sync son capacidades distintas. Ninguna
+validación de una de ellas demuestra las otras.
+
+
+---
+
+## Evidencia histórica conservada · Misión 009
+
+Las limitaciones de esta sección corresponden a aquella versión; para el estado actual véase el checkpoint anterior.
+
 # Compatibilidad de NORT · Misión 009
 
 A = comprobada en el alcance indicado, B = desarrollo adicional, C = soporte parcial, D = restricción externa, E = ausente en la arquitectura entregada, F = pendiente de prueba.

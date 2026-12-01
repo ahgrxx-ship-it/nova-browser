@@ -32,6 +32,8 @@ class TabManager {
   bool BindPending(int placeholder, int browser_id);
   bool Park(int browser_id, int placeholder);
   std::size_t PendingCount() const;
+  // One background restore at a time; demand activation is not restricted here.
+  int NextPendingRestore(const std::vector<int>& preferred, bool allow_neighbor) const;
   bool Select(int id);
   bool Cycle(bool backwards);
   TabState* Find(int id);

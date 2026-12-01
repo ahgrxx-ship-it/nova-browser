@@ -18,6 +18,7 @@ class BrowserCommands {
   virtual void FinishTabClose(int browser_id) = 0;
   virtual void ContinueWindowClose() = 0;
   virtual void Navigate(const std::wstring& address) = 0;
+  virtual void SuggestAddress(const std::wstring& query) = 0;
   virtual void Back() = 0;
   virtual void Forward() = 0;
   virtual void Reload() = 0;
@@ -50,6 +51,11 @@ class NativeShell {
   void SetSelectedTab(int index);
   void SetAddress(const std::wstring& address, bool force = false);
   void FocusAddress();
+  struct Suggestion { std::wstring title, url; };
+  void SetSuggestions(const std::wstring& query, std::vector<Suggestion> rows);
+  bool AddressEditing() const { return address_edited_; }
+  // Test-only, numeric diagnostics. Never consumed by navigation or security policy.
+  void NavigationDiagnostic(unsigned stage, bool home_ready, bool frame_valid);
   void SetHistory(bool can_go_back, bool can_go_forward);
   void SetLoading(bool loading);
   void SetTabLoading(int id, bool loading);
@@ -79,7 +85,11 @@ class NativeShell {
   void DrawTabs(HWND window);
   void DrawButton(const DRAWITEMSTRUCT& item);
   void SubmitAddress();
+  void HideSuggestions();
+  void ScheduleSuggestions();
+  bool AcceptSuggestion();
   void Layout();
+  void LayoutAddressEdit(const RECT& field);
   RECT AddressBounds() const;
   void ShowTabList();
   bool AdvanceToolbarFocus(HWND current, bool backwards);
@@ -100,6 +110,9 @@ class NativeShell {
   HWND settings_ = nullptr;
   HWND overflow_ = nullptr;
   HWND tips_ = nullptr;
+  HWND suggestions_ = nullptr;
+  std::vector<Suggestion> suggestion_rows_;
+  bool suggestions_allowed_ = false, setting_address_ = false;
   std::map<int, HICON> site_icons_;
   std::map<int, bool> loading_tabs_;
   bool address_edited_ = false;

@@ -1,6 +1,149 @@
 # Estado de desarrollo de NORT Browser
 
-Actualizado el 26 de noviembre de 2026.
+Actualizado el 30 de noviembre de 2026.
+
+## Preview 3 · sugerencias locales · Beta bloqueada
+
+Omnibox incluye una lista nativa con hasta ocho resultados deduplicados de
+favoritos e historial recientes. Rust consulta solo los últimos 256 favoritos y
+512 visitas, con parámetros literales y sin escrituras. Hay una pausa de 150 ms
+tras editar y como máximo una petición en curso y una consulta más reciente
+pendiente. No hay sugerencias remotas ni puente privilegiado para páginas web.
+La UI descarta respuestas antiguas y conserva la validación Rust/CEF al aceptar.
+El texto del campo ahora indica búsqueda y URL.
+
+Prueba real del candidato: navegación HTTPS, favorito, una única sugerencia pese
+a existir también la visita, selección con flecha y apertura con Enter. El
+propietario empezó a interactuar con esa ventana; se conservaron sus pestañas y
+se detuvieron las entradas automáticas. Escape, ratón, cambios rápidos de consulta,
+ventana pequeña/DPI y Ctrl+L desde contenido externo quedan pendientes de una
+comprobación controlada. No se atribuye una regresión sin reproducirla con control
+de la entrada manual. Rust: fmt/check, 24 pruebas núcleo + 31 puente aprobadas;
+compilación C++ y dos CTest aprobados.
+
+Paquetes Preview 3 sin firma generados en `<Desktop>/NORT-Builds/0.20.0-preview.3`:
+instalador, portable, README, SHA256SUMS y carpeta Portable. Metadatos EXE/DLL
+0.20.0.3 verificados y ambos hashes de paquetes comprobados. Se enlazó en una
+carpeta nueva reutilizando los objetos ya compilados y el CEF fijado, sin sustituir
+el binario abierto por el propietario. Preview 1 y 2 se conservan. La actualización
+completa de Preview 3 aún no está validada.
+
+El portable Preview 3 abrió realmente NORT Home con un perfil de prueba nuevo y
+queda abierto. La captura inicial estaba tapada por otra ventana NORT; se conserva
+como `occluded-preview3-capture.png` y no cuenta como evidencia visual de Preview 3.
+La captura de sugerencias corresponde al candidato anterior al cambio de versión,
+probado antes de la interacción manual. El instalador Preview 2 se abrió y se
+canceló antes de instalar; su captura no acredita una instalación Preview 3.
+
+**Resultado remoto 19a758a:** Rust 46326957628 pasó. Windows 46326957619 pasó la
+compilación, 29 pruebas MSVC, dos CTest, HTTPS/AppContainer/limpieza temporal,
+20 pendientes, cola serial y deduplicación de consultas de favoritos, HTTP 404/503,
+descarga manual/recuperación, bienvenida, descargas y generación de paquetes.
+Falló el modo persistente esperando Fixture fresh (observó Home) y el segundo
+ciclo de la instalación esperando Fixture retained (observó Home). El instalador
+anterior no estaba disponible y no se hizo actualización desde 0.12 en ese run.
+La cuota bloqueó además los dos uploads. No es un fallo solo de entrega y no se
+declara corregida la reapertura ni demostrada pérdida de cookies. Fuente posterior
+de sugerencias: CI pendiente. Antes de una Beta hay que reproducir y cerrar esta
+regresión sin reintentar navegaciones arbitrarias ni ocultar el fallo.
+
+## Checkpoint local · Liquid/CPU · Preview 2
+
+Bloque posterior de diagnóstico: CefBeginTracing/CefEndTracing integrado con
+activación explícita solo bajo almacenamiento de prueba y perfil temporal.
+Compiló y pasó dos CTest; produjo JSON válido, 54.970 eventos y marcador complete
+tras la captura de Home; cierre normal sin procesos propios de esa compilación.
+La traza íntegra no se sube, solo el resumen revisado. No hay captura en uso normal,
+ni puente web, ni políticas de CPU más agresivas. FEATHER-ENGINE.md detalla límites.
+Este binario interno está en `<work>/cef-m014/build-local/build/package`; los
+paquetes Preview 2 conservan exactamente el bloque anterior ya probado.
+
+El panel Feather ahora muestra dos decimales de CPU y espera contadores estables
+si aparecen/desaparecen procesos o faltan lecturas, en vez de sumar silenciosamente
+solo los supervivientes. Siguen siendo posibles procesos de vida menor que el
+intervalo. Comprobación visual real: CPU 0,47 % mostrada con precisión; no es una
+medición de reposo competitivo. Con NORT_TEST_TRACE=1 pero perfil CEF persistente
+la captura fue rechazada (sin carpeta de traza). Ambos cambios compilaron y los
+dos CTest aprobaron. Pendiente prueba específica de churn de procesos en el panel.
+
+CI nuevo: Rust 46325895580 y las 29 pruebas MSVC del job Windows aprobaron.
+Windows 46325895581 se detuvo antes de compilar CEF porque el descubrimiento de
+CMake devolvió dos ejecutables y trató ambas rutas como una. Se corrige tomando
+solo el primer resultado; nueva validación remota pendiente. La compilación
+local Preview 2 sí terminó. No se atribuye este fallo a CEF ni al código Rust.
+
+Diagnóstico adicional: sonda de CPU/hilos propia con lectura Windows y duración
+acotada, ejecutada durante 10,03 s en Home aislado: 0,1557 % del equipo, cohortes
+estables. Una sola observación no valida el objetivo sostenido. El intento de
+traza por flags de Chromium no generó archivo y se cerró normalmente, sin procesos
+NORT residuales; ese intento motivó el bloque CEF descrito arriba. No se capturó ETW
+global ni se modificaron procesos/configuración externos.
+
+La actualización completa de 16 secciones está conservada en MISSION-014-LIQUID-CPU.md y tiene prioridad sobre las instrucciones visuales anteriores. No hay Beta validada. Este checkpoint sustituye los bloqueos históricos de compilación/entrega que se conservan más abajo.
+
+- Recuperada la compilación Windows con las herramientas autorizadas; CEF binario oficial 156.0.32 / Chromium 156.0.8078.109, SHA256 fijado. No se recompiló Chromium. Preview 1 conservada y Preview 2 generada en `<Desktop>/NORT-Builds/0.20.0-preview.2`, con instalador, portable, README y hashes. Paquetes sin firma Authenticode.
+- Omnibox Rust: palabras/frases y caracteres especiales se convierten en búsquedas; dominios, IP y localhost se distinguen de consultas. Rechaza protocolos peligrosos, controles, autoridades con credenciales y rutas locales implícitas. La validación final CEF sigue activa. FFI sin asignaciones transferidas ni escrituras parciales. Google predeterminado solo para configuraciones/perfiles nuevos; los existentes conservan su preferencia o el fallback anterior DuckDuckGo.
+- Comprobación real Preview 2: Ctrl+L, búsqueda `chrome extensions` con resultados Google sin iniciar sesión, y `example.com` hacia HTTPS. Un perfil sintético nuevo guardó Search/default=1. No constituye validación de Google Accounts, MFA, Gmail, Docs ni Chrome Sync. Sugerencias locales de historial/favoritos y su navegación por teclado aún pendientes.
+- Preview 2: cargo fmt --check, cargo check --locked Release MSVC, 24 pruebas del núcleo + 29 del puente y dos CTest aprobados. Compilación Release e instalador generados. CI del nuevo código pendiente; no atribuirle el verde del checkpoint anterior.
+- Preview 1: dos reaperturas persistentes, HTTPS/AppContainer y cierre normal aprobados; instalación/actualización aislada con binarios 0.12 y Preview, conservación de datos, desinstalación y portable aprobados mediante instaladores de prueba sin accesos directos ni registro de navegador. No se instaló sobre el perfil del propietario. La prueba serial adicional se detuvo por falta de margen de RAM, sin cerrar programas ajenos.
+- Medición Preview 1: tres sesiones sintéticas de 50 pestañas, una cargada y 49 pendientes, conservaron orden/activación. Mediana privada 166,92 MiB y primera respuesta sintética 492,22 ms; no equivale a 50 páginas cargadas ni demuestra ventaja sobre Chrome. BENCHMARKS-BETA.md conserva los límites y las muestras incompletas.
+- Diagnóstico real Preview 2 chrome://gpu: GTX 1650 activa, ANGLE D3D11, Canvas/composición/raster/WebGL y Video Decode anunciados por hardware; proceso GPU sandboxed. No demuestra el decodificador empleado en un vídeo concreto ni explica todavía MotionMark/4K. WPR está disponible, WPA no se encontró; no se capturaron procesos personales ni se impuso límite artificial de CPU.
+
+Siguiente bloque: perfilado acotado al navegador con carga equivalente, verificar cambios de procesos en el panel, completar Omnibox y comprobar preferencias heredadas/reapertura. Liquid, autenticación Google, extensiones, contraseñas y puertas Beta permanecen pendientes. Capturas locales auténticas en `<work>/cef-m014/evidence-preview2/`; no contienen cuentas del propietario.
+
+## Misión 014 · Project Beta · Foundation en curso
+
+Rama `mission-014/project-beta`, [PR privada #16](https://github.com/ahgrxx-ship-it/nova-browser/pull/16), base 6dbd555 de M013. Las 34 secciones completas están guardadas en BETA-MASTER-PLAN.md (671739b). No hay beta validada ni fusiones.
+
+El último CI M013 pasó Rust, 28 pruebas MSVC, dos CTest, HTTPS/AppContainer, limpieza, reapertura persistente, 20 pendientes, descarga manual, bienvenida y descargas. La actualización desde 0.12 y desinstalación pasaron, pero la segunda apertura portable volvió a mostrar Home al solicitar la página sintética. Ese fallo bloqueó Foundation; no se atribuyó a pérdida de cookies ni se ocultó repitiendo hasta obtener verde. El checkpoint posterior se detalla abajo. 78942c9 añade clasificación de dirección y peticiones sintéticas booleanas, reutilizando el mismo binario cuando su código es idéntico.
+
+BENCHMARKS-013.md conserva medianas, rangos y datos crudos de las mediciones anteriores. Con todas las páginas cargadas no se demuestra una mejora relevante frente a 0.12. La reducción al cerrar vistas se presenta por separado y con sus limitaciones. Las pruebas preparadas de Chrome 10/20 quedaron interrumpidas; no tienen resultados finales. No se repiten benchmarks para este checkpoint.
+
+Checkpoint adicional: [CI dirigido 46291694269](https://github.com/ahgrxx-ship-it/nova-browser/actions/runs/46291694269) reprodujo el fallo con el binario 6dbd555: la dirección seguía siendo la sintética, pero el servidor no recibió una segunda petición. No demuestra pérdida de cookies. Rust CI pasó. El siguiente cambio usa PostMessage para esa navegación igual que HTTPS; su validación remota sigue pendiente. GitHub rechazó subir otro artefacto por cuota de almacenamiento; no se borraron artefactos ni se activó facturación. El flujo evita volver a subir distribuciones idénticas durante pruebas por reutilización.
+
+Se reprodujo en el candidato 6690d91 un bloqueo de restauración ante HTTP 404 con loopback y un perfil nuevo, y el navegador se cerró sin procesos propios residuales. La corrección 8127d71 pasó en Windows CI 46292628137: HTTP 404 y 503, cambio de pestaña, regreso y conservación de URL/orden/selección. También pasaron compilación, 28 pruebas MSVC, dos CTest, HTTPS/limpieza, 20 pendientes, descarga manual, bienvenida y transferencias. El envío PostMessage no corrigió la reapertura persistente/portable: sigue mostrando Home sin segunda petición sintética. El resultado global fue fallo; no se declara cerrada Foundation. Ambos uploads de paquetes fueron rechazados por cuota de artefactos.
+
+GitHub Desktop volvió a funcionar y los commits hasta 2e47510 están subidos. 462acfd limita la restauración de fondo a una sola vista, prioriza exclusiones sobre un único vecino, veta precargas durante edición/navegación/cierre/GameSense y comprueba memoria actual con la política Rust existente. Las pestañas manualmente descargadas no se despiertan automáticamente; la selección bajo demanda permanece disponible. Se añaden casos de cola a CTest y cinco páginas HTTP retardadas para verificar concurrencia y metadatos. La prueba local se detuvo antes de crear perfiles por falta de margen; no se cerraron programas ajenos.
+
+El mismo bloque endurece la preparación de Home: about:blank y abortos no equivalen a su finalización. 2e47510 añade etapas y flags numéricos en una propiedad de ventana solo para perfiles de prueba; no guarda URLs ni participa en decisiones de navegación/seguridad.
+
+**Checkpoint validado: 2e47510.** [Rust CI 46293811571](https://github.com/ahgrxx-ship-it/nova-browser/actions/runs/46293811571) pasó. [Windows 46293811553](https://github.com/ahgrxx-ship-it/nova-browser/actions/runs/46293811553) pasó compilación, 28 pruebas Rust MSVC, dos CTest, dos ciclos temporales, dos persistentes, restauración progresiva, cinco exclusiones con una petición HTTP en vuelo, 404/503, descarga manual y recuperación, bienvenida, preferencias, descargas/cancelación, generación del instalador, actualización 0.12 con conservación de datos, desinstalación y dos ciclos portable. La selección y los metadatos se conservaron. El bloqueo anterior de reapertura no se reprodujo con este bloque, pero la carrera exacta no se atribuye a una sola modificación: se aplicaron barrera Home y admisión de fondo juntas.
+
+El resultado global del job es **fallo únicamente en Upload Windows test package** por cuota de artefactos. No se publicó ningún artefacto del run; no hay un nuevo ejecutable/instalador descargable ni una Beta validada. No se borraron versiones anteriores ni se activó facturación. La siguiente operación de entrega depende de recuperar capacidad de artefactos. Conservar 2e47510 como fuente probada; el checkpoint documental posterior conserva el mismo código y omite CI para evitar otra compilación idéntica.
+
+Contraseñas, autocompletado personal, extensiones y Sync siguen sin habilitarse. Actualizaciones remotas y distribución Beta permanecen bloqueadas hasta cumplir sus puertas de seguridad y aceptación. Próximo bloque: recuperar la entrega del binario probado, comprobar sus parches de CEF y continuar Foundation/Feather 3.0 con las puertas de seguridad del plan maestro.
+
+## Misión 013 · Feather 2.0 · en curso
+
+Rama `mission-013/feather-v2`, [PR privada #15](https://github.com/ahgrxx-ship-it/nova-browser/pull/15)
+hacia Misión 012, sin fusiones ni cambios en main. Histéresis Rust, veto de
+interacción reciente, una optimización en vuelo, estados de pestaña, descarga
+manual confirmada con recuperación de URL/título/orden, exclusiones y GameSense
+manual persistente. EcoQoS solo en el hilo observador propio; no modifica juegos,
+CEF media/red ni prioridades globales. No hay descarte automático de actividad
+desconocida ni congelación que conserve todo el estado.
+
+El bloque 6690d91 pasó Rust CI, 28 pruebas Rust MSVC, dos CTest y las comprobaciones
+Windows de navegación, limpieza, persistencia, 20 pendientes, bienvenida y
+transferencias. El instalador se generó, pero el test de actualización conservaba
+el hash permitido de 0.9 y rechazó correctamente el 0.12 fijado. El siguiente
+bloque admite exactamente el hash validado de 0.12 y veta ofertas nuevas de
+descarga mientras se cierra una vista para optimización. Nueva validación en curso.
+La revisión visual sustituyó el checkbox GameSense ilegible por un botón Slate
+ON/OFF con cambios pendientes explícitos; se compila y añade regresión de UI.
+
+Pruebas locales con el candidato 6690d91, perfiles nuevos: cinco vistas cargadas,
+cuatro cierres confirmados, metadatos conservados y recuperación real por red.
+Un formulario sintético con texto editado rechazó la descarga mediante
+beforeunload; al seleccionarlo de nuevo conservaba el texto y no se recargó.
+Después se cerró normalmente, sin procesos propios residuales. No son pruebas
+con documentos, cuentas ni datos personales.
+
+Mediciones repetidas de 5/10/20 y resultados exactos en BENCHMARKS-013.md (en curso).
+Autenticación Google requiere revisión del propietario en perfil de prueba;
+GOOGLE-ECOSYSTEM.md incluye procedimiento y límites oficiales. Sin contraseñas,
+extracción de cookies, UA falso ni promesas de Chrome Sync. Media H.264/AAC no se
+habilita copiando DLL ni distribuyendo códecs sin autorización.
 
 ## Misión 012 · Feather Ecosystem · en curso
 
@@ -316,3 +459,13 @@ todas las pestañas. Las pruebas de arranque comprueban su recuperación.
 El commit `582c603` pasó la compilación Windows, dos pruebas CTest y dos ciclos de reapertura con restauración de tres pestañas, favoritos persistentes y limpieza del perfil. La CI de Rust aprobó las 21 pruebas del núcleo y ocho de almacenamiento y sesiones. El mensaje recibido de
 la misión se interrumpe antes de los requisitos del gestor de descargas.
 Esa parte queda pendiente de completar el alcance.
+
+## M016 Connected checkpoint · 1 December 2026
+
+Connected launcher selects Chrome Runtime inside NORT with a separate application/profile root and WebConnected cache. The existing Alloy entry remains available. User-gesture web popups are owned tabs with CEF opener semantics. The official extension manager is exposed only in Chrome Runtime. Chrome Bookmarks JSON now uses the existing reviewed transactional importer alongside HTML.
+
+Windows Release compiled using the previously installed workspace Rust MSVC toolchain. 34 bridge Rust tests and 3 CTest tests passed. DPAPI synthetic encryption boundary tests passed; the boundary is deliberately not a password manager or autofill feature. Real credentials remain disabled.
+
+Runtime extension, popup, Google authentication, cross-profile UI and restart acceptance tests remain unverified: automatic approval review rejected launching the isolated runtime test with a generic blocked-by-policy result. No CPU improvement, extension compatibility or Google login success is claimed. Full CI restart regression remains open.
+
+Local candidate packages are under <Desktop>/NORT-Builds/0.20.0-connected-m016. Independent desktop shortcut uses the embedded official compass and a separate Connected profile. Installer has independent AppId, directory and shortcuts and does not register URL associations. Packages are unsigned; installation/update acceptance is pending. Google official account page can be prepared with NORT-Connected.exe --google. Sync, real extension installation, credential storage/import/autofill and wider migration categories remain pending.

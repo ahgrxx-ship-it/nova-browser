@@ -4,15 +4,28 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>NORT Home</title>
 <style>
-:root{color-scheme:dark;--bg:#101118;--card:#1e2130;--selected:#303445;--ink:#f5f6fa;--muted:#9a9eaf;--edge:#363a4c;font:16px/1.5 "Segoe UI Variable","Segoe UI",sans-serif;color:var(--ink);background:var(--bg)}
-*{box-sizing:border-box}body{margin:0;min-height:100svh;display:grid;place-items:center;padding:32px 20px}
-main{width:min(100%,560px);text-align:center;padding:16px 0 5vh}.mark{margin:auto;width:80px;height:80px}.mark svg{width:100%;height:100%;display:block}
-h1{font-size:clamp(36px,6vw,48px);font-weight:600;line-height:1.15;letter-spacing:.19em;text-indent:.19em;margin:20px 0 4px}p{margin:0;color:var(--muted)}
-button,input{font:inherit;color:inherit}button,a{touch-action:manipulation}button{cursor:pointer}.search{margin:32px auto 24px;background:var(--card);border:1px solid var(--edge);border-radius:28px;display:flex;align-items:center;gap:12px;padding:4px 8px 4px 20px;height:56px}
-.search:focus-within{border-color:var(--muted)}.search input{background:none;border:0;min-width:0;flex:1;outline:0}.search input::placeholder{color:var(--muted)}.search svg{color:var(--muted)}
-svg.icon{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.iconbtn{display:grid;place-items:center;width:40px;height:40px;border:0;border-radius:50%;color:var(--ink);background:none}.iconbtn:hover,.tile:hover .glyph{background:var(--selected)}
-nav{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}.tile{background:none;color:var(--ink);border:0;text-decoration:none;display:flex;align-items:center;flex-direction:column;gap:8px;width:80px;padding:8px 2px;border-radius:12px;font-size:13px}.tile span:last-child{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.glyph{height:48px;width:48px;background:var(--card);border-radius:16px;display:grid;place-items:center}.edit .glyph{color:var(--muted);background:none;border:1px dashed var(--edge)}
-:focus-visible{outline:2px solid var(--ink);outline-offset:3px}dialog{width:min(440px,calc(100vw - 32px));background:var(--card);color:var(--ink);border:1px solid var(--edge);border-radius:20px;padding:24px}dialog::backdrop{background:#08090dc9}h2{font-size:24px;letter-spacing:-.025em;margin:0 0 16px}dialog header,.saved{display:flex;align-items:center;justify-content:space-between;gap:8px}dialog header h2{margin:0}dialog form{display:grid;gap:12px;margin-top:16px}label{text-align:left;font-size:13px;color:var(--muted)}label input{display:block;width:100%;padding:8px 12px;margin-top:4px;border:1px solid var(--edge);border-radius:8px;background:var(--bg)}.action{border:0;background:var(--ink);color:var(--bg);font-weight:600;padding:8px 16px;border-radius:8px}.saved{font-size:14px;border-bottom:1px solid var(--edge)}#rows{max-height:28vh;overflow:auto}#feedback{font-size:13px}button:disabled{opacity:.55;cursor:default}#defs{display:none}
+:root{color-scheme:dark;font:15px/1.5 "Segoe UI Variable","Segoe UI",sans-serif;background:#090909;color:#f5f5f5;--surface:#242424;--border:#3a3a3a;--muted:#a0a0a0}
+*{box-sizing:border-box}
+body{margin:0;min-height:100svh}
+main{min-height:100svh;display:grid;grid-template-rows:minmax(min-content,1fr) auto;text-align:center;background:#101010}
+.hero{position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;justify-content:center;padding:clamp(28px,7vh,84px) 20px;background:radial-gradient(ellipse at 50% 70%,#373737,#101010 70%)}
+.fabric{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+.mark{width:62px;height:62px;margin:auto}.mark svg{width:100%;height:100%}
+h1{font-size:clamp(34px,6vw,58px);letter-spacing:.27em;text-indent:.27em;line-height:1.15;margin:12px 0 5px}
+p{margin:0;color:var(--muted)}.hero p{letter-spacing:.16em;font-size:13px}
+button,input{font:inherit;color:inherit}button{cursor:pointer}
+.search{width:min(100%,480px);margin:24px auto 0;display:flex;align-items:center;gap:12px;padding:4px 6px 4px 16px;border:1px solid #575757;border-radius:28px;background:#ffffff13}
+.search input{background:none;border:0;min-width:0;flex:1;outline:0}.search input::placeholder{color:#c6c6c6}
+.search:focus-within,:focus-visible{outline:2px solid #e8e8e8;outline-offset:3px}
+svg.icon{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+.iconbtn{display:grid;place-items:center;width:36px;height:36px;border:0;border-radius:50%;background:none}.iconbtn:hover,.tile:hover .glyph{background:#383838}
+.launchpad{padding:18px 12px 24px}nav{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+.tile{display:grid;justify-items:center;gap:6px;min-width:60px;padding:3px;background:none;border:0;text-decoration:none;color:#ccc;font-size:13px}.tile span:last-child{max-width:76px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.glyph{width:43px;height:43px;border-radius:15px;border:1px solid var(--border);background:var(--surface);display:grid;place-items:center}
+dialog{width:min(440px,calc(100vw - 32px));background:#151515;color:#f5f5f5;border:1px solid var(--border);border-radius:20px;padding:22px}dialog::backdrop{background:#090909cc}
+dialog header,.saved{display:flex;align-items:center;justify-content:space-between;gap:8px}h2{font-size:22px;margin:0}dialog form{display:grid;gap:12px;margin-top:16px}
+label{text-align:left;font-size:13px;color:var(--muted)}label input{display:block;width:100%;padding:8px 12px;margin-top:4px;border:1px solid var(--border);border-radius:10px;background:#090909}.action{border:0;background:#eee;color:#151515;padding:10px;border-radius:12px}.saved{border-bottom:1px solid var(--border)}#rows{max-height:28vh;overflow:auto}#feedback{font-size:13px}#defs{display:none}
+@media(forced-colors:active){.fabric{display:none}.hero{background:Canvas}.search,.glyph{border:1px solid CanvasText}}
 </style>
 <svg id="defs" xmlns="http://www.w3.org/2000/svg"><defs>
 <symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></symbol>
@@ -24,8 +37,13 @@ nav{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}.tile{background:
 <symbol id="link" viewBox="0 0 24 24"><path d="m10 14 4-4m-5 2-2 2a3 3 0 0 0 4 4l2-2m2-4 2-2a3 3 0 0 0-4-4l-2 2"/></symbol>
 <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
 </defs></svg>
-<main><div class="mark">@NORT_COMPASS@</div><h1>NORT</h1><p>More speed. Less waste.</p>
+<main><section class="hero">
+<svg class="fabric" viewBox="0 0 1000 400" preserveAspectRatio="none" aria-hidden="true">
+<defs><linearGradient id="silk" x2="1" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#161616"/><stop offset=".46" stop-color="#515151"/><stop offset=".66" stop-color="#232323"/><stop offset="1" stop-color="#0b0b0b"/></linearGradient></defs>
+<path d="M0 0H319C503 161 108 216 247 400H0Z" fill="url(#silk)"/>
+<path d="M1000 18C692 76 884 234 610 400H1000Z" fill="url(#silk)"/>
+</svg><div class="mark">@NORT_COMPASS@</div><h1>NORT</h1><p>More speed. Less waste.</p>
 <form class="search" action="https://duckduckgo.com/" method="get" role="search"><svg class="icon" aria-hidden="true"><use href="#search"/></svg><input id="query" name="q" type="search" required maxlength="512" aria-label="Search the web" placeholder="Search the web"><button class="iconbtn" id="submit" aria-label="Search"><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></button></form>
-<nav id="shortcuts" aria-label="Shortcuts"></nav></main>
+</section><section class="launchpad"><nav id="shortcuts" aria-label="Shortcuts"></nav></section></main>
 <dialog id="editor"><header><h2 id="heading">Shortcuts</h2><button class="iconbtn" id="close" aria-label="Close">×</button></header><div id="rows"></div><form id="add"><label><span id="nameLabel">Name</span><input id="label" maxlength="40" required></label><label>URL<input id="address" type="url" maxlength="2048" placeholder="https://" required></label><button class="action" id="save">Add shortcut</button><p id="feedback" role="status"></p></form></dialog>
 <script src="/home.js" defer></script></html>

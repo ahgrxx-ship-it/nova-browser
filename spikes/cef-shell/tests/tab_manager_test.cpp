@@ -10,6 +10,28 @@ bool Check(bool success, const char* operation) {
 }  // namespace
 
 int main() {
+  {
+    TabManager queue;
+    queue.Add(1); queue.Find(1)->pending = true;
+    queue.Add(2); queue.Find(2)->pending = true;
+    queue.Add(3); queue.Find(3)->pending = true; queue.Find(3)->optimized = true;
+    queue.Add(4);
+    if (!Check(queue.NextPendingRestore({99,3,2},false)==2 &&
+               queue.NextPendingRestore({},false)==0 &&
+               queue.NextPendingRestore({},true)==1,
+               "preferred restore before one optional neighbor; no manual-unload wake")) return 1;
+    queue.Find(4)->loading=true;
+    if (!Check(queue.NextPendingRestore({2},true)==0,"active navigation vetoes preloads")) return 1;
+    queue.Find(4)->loading=false;
+    if (!Check(queue.BindPending(2,5) && queue.NextPendingRestore({1},true)==0 &&
+               queue.ActiveId()==4,"one background restore in flight; selection retained")) return 1;
+    queue.Find(5)->restoring=false; queue.Find(5)->loading=true;
+    if (!Check(queue.NextPendingRestore({1},true)==0,"HTTP load still blocks next creation")) return 1;
+    queue.Find(5)->loading=false;
+    if (!Check(queue.NextPendingRestore({2,1},false)==1 &&
+               queue.Remove(1) && queue.NextPendingRestore({1,3},true)==0,
+               "completed restore advances; stale and manually unloaded slots stay untouched")) return 1;
+  }
   for (int count : {5, 10, 20}) {
     TabManager restored;
     for (int i = 0; i < count; ++i) {

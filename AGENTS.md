@@ -7,4 +7,4 @@
 - Keep credentials, personal browsing data, and local profiles out of Git and test artifacts. Use BENCHMARKS.md for repeatable measurements and SECURITY.md for security gates.
 - Use the focused skills in `.agents/skills/` when the task matches their descriptions.
 
-- Feather: pending restore metadata may have no CEF browser; never discard a loaded page when user activity is unknown. Keep process metrics distinct from per-tab attribution. Preserve semantic URL queries/fragments subject to the Rust persistence filter.
+- Feather: pending restore metadata may have no CEF browser; never automatically discard a loaded page when user activity is unknown. Manual unload requires a per-tab warning and explicit one-shot consent, all known vetoes, and CloseBrowser(false); a beforeunload warning must cancel optimization. Keep process metrics distinct from per-tab attribution. Preserve semantic URL queries/fragments subject to the Rust persistence filter.

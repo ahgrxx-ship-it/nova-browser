@@ -11,7 +11,7 @@
 namespace slate {
 inline constexpr COLORREF background = nort::slate::kBackground;
 inline constexpr COLORREF surface = nort::slate::kSurface;
-inline constexpr COLORREF selected = nort::slate::kElevated;
+inline constexpr COLORREF selected = nort::slate::kSelection;
 inline constexpr COLORREF ink = nort::slate::kText;
 inline constexpr COLORREF secondary = nort::slate::kMuted;
 inline constexpr COLORREF border = nort::slate::kBorder;
@@ -154,14 +154,14 @@ struct Theme {
     const bool hot = GetPropW(w,L"NortSlateHover") || (draw.itemState & ODS_SELECTED);
     const auto bg = contrast ? GetSysColor(COLOR_BTNFACE) : background;
     const auto fill = contrast ? GetSysColor(hot ? COLOR_HIGHLIGHT : COLOR_BTNFACE) :
-        (action && enabled ? (hot ? RGB(211,214,225) : ink) : (hot ? selected : surface));
+        (action && enabled ? (hot ? ink : nort::slate::kAccent) : (hot ? selected : surface));
     const auto fg = contrast ? GetSysColor(enabled ? (hot ? COLOR_HIGHLIGHTTEXT : COLOR_BTNTEXT) : COLOR_GRAYTEXT) :
         (enabled ? (action ? background : ink) : secondary);
     auto dc = draw.hDC;
     const auto saved = SaveDC(dc);
     SetDCBrushColor(dc,bg);
     FillRect(dc,&r,static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
-    Rounded(dc,r,fill,contrast ? fg : (focused ? secondary : (action ? fill : border)),Px(w,12));
+    Rounded(dc,r,fill,contrast ? fg : (focused ? nort::slate::kAccent : (action ? fill : border)),Px(w,16));
     wchar_t caption[120]{};
     GetWindowTextW(w,caption,120);
     Text(dc,caption,r,fg,DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
@@ -186,6 +186,11 @@ struct Theme {
     FillRect(dc,&r,static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
     InflateRect(&r,-Px(w,2),-Px(w,2));
     Rounded(dc,r,fill,contrast ? fill : (chosen ? border : fill),Px(w,8));
+    if(chosen && !contrast) {
+      RECT indicator{r.left,r.top+Px(w,7),r.left+Px(w,3),r.bottom-Px(w,7)};
+      SetDCBrushColor(dc,nort::slate::kAccent);
+      FillRect(dc,&indicator,static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+    }
     RECT text = r;
     text.left += Px(w,10); text.right -= Px(w,10);
     if (avatar) {

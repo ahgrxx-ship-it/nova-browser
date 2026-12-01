@@ -45,7 +45,7 @@ string(REPLACE "<html lang=\"en\">" "<html lang=\"es\">" NORT_ES_GOOGLE_TAB_HTML
 configure_file(resources/new_tab.h.in "${CMAKE_CURRENT_BINARY_DIR}/new_tab_html.h" @ONLY)
 add_library(nort-spike SHARED src/cef_host.cpp src/native_shell.cpp src/site_icons.cpp src/tab_manager.cpp
   src/temporary_profile.cpp src/browser_data.cpp src/profiles.cpp src/package_access.cpp src/bookmark_import.cpp
-  src/download_manager.cpp src/feather_engine.cpp src/library_panel.cpp src/main_menu.cpp resources/main_menu.rc resources/library.rc resources/downloads.rc resources/profiles.rc resources/feather.rc)
+  src/download_manager.cpp src/feather_engine.cpp src/trace_probe.cpp src/library_panel.cpp src/main_menu.cpp resources/main_menu.rc resources/library.rc resources/downloads.rc resources/profiles.rc resources/feather.rc)
 SET_LIBRARY_TARGET_PROPERTIES(nort-spike)
 target_compile_features(nort-spike PRIVATE cxx_std_20)
 set_target_properties(nort-spike PROPERTIES
@@ -55,7 +55,7 @@ target_include_directories(nort-spike PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 add_dependencies(nort-spike nort_policy libcef_dll_wrapper)
 target_link_libraries(nort-spike PRIVATE
   libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS} "${policy_lib}"
-  psapi userenv ntdll dbghelp synchronization ole32 dwmapi shell32 uuid comdlg32 advapi32)
+  psapi userenv ntdll dbghelp synchronization ole32 dwmapi d2d1 shell32 uuid comdlg32 advapi32)
 
 find_program(POWERSHELL_EXECUTABLE pwsh REQUIRED)
 set(nort_executable "${CEF_TARGET_OUT_DIR}/NORT.exe")
@@ -95,3 +95,25 @@ target_compile_features(tab_manager_test PRIVATE cxx_std_20)
 target_include_directories(tab_manager_test PRIVATE src)
 add_test(NAME tab_manager COMMAND tab_manager_test)
 set_tests_properties(tab_manager PROPERTIES TIMEOUT 15)
+
+add_executable(nort-connected WIN32 src/connected_main.cpp resources/connected.rc)
+target_compile_features(nort-connected PRIVATE cxx_std_20)
+target_include_directories(nort-connected PRIVATE resources)
+target_link_libraries(nort-connected PRIVATE user32)
+set_target_properties(nort-connected PROPERTIES OUTPUT_NAME NORT-Connected
+  RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CEF_TARGET_OUT_DIR}" MSVC_RUNTIME_LIBRARY MultiThreaded)
+
+# Security prototype only; deliberately absent from the browser and page APIs.
+add_executable(credential_vault_test tests/credential_vault_test.cpp src/credential_vault.cpp)
+target_compile_features(credential_vault_test PRIVATE cxx_std_20)
+target_include_directories(credential_vault_test PRIVATE src)
+target_compile_definitions(credential_vault_test PRIVATE NOMINMAX)
+target_link_libraries(credential_vault_test PRIVATE crypt32 winhttp)
+add_test(NAME credential_vault COMMAND credential_vault_test)
+set_tests_properties(credential_vault PROPERTIES TIMEOUT 15)
+
+add_executable(package_members_test tests/package_members_test.cpp)
+target_compile_features(package_members_test PRIVATE cxx_std_20)
+target_link_libraries(package_members_test PRIVATE advapi32)
+add_test(NAME package_members COMMAND package_members_test)
+set_tests_properties(package_members PROPERTIES TIMEOUT 15)

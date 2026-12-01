@@ -27,7 +27,7 @@ jobs:
         uses: actions/github-script@v7
         with:
           script: |
-            const source = '6690d9126b2cc6ff8002b13a01cb0d0beeb19ff8';
+            const source = '6dbd5554e2996fb33a13e6996892da932b2b9732';
             try {
               require('node:child_process').execFileSync('git', [
                 'diff', '--exit-code', source, 'HEAD', '--',
@@ -37,7 +37,7 @@ jobs:
                 'spikes/cef-shell/distribution'
               ]);
               const result = await github.rest.actions.listWorkflowRunArtifacts({
-                ...context.repo, run_id: 45908543111
+                ...context.repo, run_id: 45911994555
               });
               const artifact = result.data.artifacts.find(a => !a.expired &&
                 a.workflow_run?.head_sha === source &&
@@ -51,10 +51,18 @@ jobs:
         if: steps.reuse.outputs.result == 'true'
         uses: actions/download-artifact@v4
         with:
-          run-id: 45908543111
+          run-id: 45911994555
           github-token: ${{ github.token }}
           name: ${{ steps.reuse.outputs.artifact }}
           path: ${{ runner.temp }}/distribution
+      - name: Prepare identical runtime for targeted validation
+        if: steps.reuse.outputs.result == 'true'
+        shell: pwsh
+        run: Expand-Archive -LiteralPath "${{ runner.temp }}/distribution/NORT-Portable-x64.zip" -DestinationPath "${{ runner.temp }}/nort-reused"
+      - name: Diagnose persistent restart using the identical compiled application
+        if: steps.reuse.outputs.result == 'true'
+        shell: pwsh
+        run: ./spikes/cef-shell/tests/smoke.ps1 -Persistent -Package "${{ runner.temp }}/nort-reused" -FixtureRoot "${{ runner.temp }}/nort-reused-persistent"
       - name: Select Rust for the Windows ABI
         if: steps.reuse.outputs.result != 'true'
         uses: dtolnay/rust-toolchain@stable
@@ -76,10 +84,22 @@ jobs:
         if: steps.reuse.outputs.result != 'true'
         shell: pwsh
         run: ./spikes/cef-shell/tests/smoke.ps1 -Persistent -Package "${{ runner.temp }}/nort-cef/build/package" -FixtureRoot "${{ runner.temp }}/nort-permanent"
+      - name: Check Connected runtime and permanent profile separately
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: ./spikes/cef-shell/tests/smoke.ps1 -Connected -Persistent -Package "${{ runner.temp }}/nort-cef/build/package" -FixtureRoot "${{ runner.temp }}/nort-connected-permanent"
       - name: Check progressive restore without eager renderers
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: pwsh
         run: python ./spikes/cef-shell/tests/benchmark_tree.py --exe "${{ runner.temp }}/nort-cef/build/package/NORT.exe" --kind nort --root "${{ runner.temp }}/nort-lazy-restore" --tabs 20 --repeats 1 --mode memory --verify-lazy
+      - name: Check bounded background restore with delayed owned fixtures
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: python ./spikes/cef-shell/tests/restore_serial.py --exe "${{ runner.temp }}/nort-cef/build/package/NORT.exe" --root "${{ runner.temp }}/nort-serial-restore"
+      - name: Check restored HTTP error pages complete and remain navigable
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: python ./spikes/cef-shell/tests/restore_http_error.py --exe "${{ runner.temp }}/nort-cef/build/package/NORT.exe" --root "${{ runner.temp }}/nort-restore-http-error"
       - name: Check confirmed unload and URL-only recovery of owned blank fixtures
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: pwsh
@@ -99,7 +119,7 @@ jobs:
         run: ./spikes/cef-shell/distribution/package.ps1 -Package "${{ runner.temp }}/nort-cef/build/package" -Output "${{ runner.temp }}/distribution"
       - name: Locate validated 0.12 upgrade fixture
         id: previous
-        if: ${{ !cancelled() && (steps.package.outcome == 'success' || steps.prebuilt.outcome == 'success') && (startsWith(github.head_ref, 'mission-011/') || startsWith(github.head_ref, 'mission-012/') || startsWith(github.head_ref, 'mission-013/')) }}
+        if: ${{ !cancelled() && (steps.package.outcome == 'success' || steps.prebuilt.outcome == 'success') && (startsWith(github.head_ref, 'mission-011/') || startsWith(github.head_ref, 'mission-012/') || startsWith(github.head_ref, 'mission-013/') || startsWith(github.head_ref, 'mission-014/')) }}
         uses: actions/github-script@v7
         with:
           script: |
@@ -130,15 +150,17 @@ jobs:
         if: failure() && steps.build.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: NORT-0.13.0-diagnostic-candidate
+          name: NORT-0.20.0-preview.5-diagnostic-candidate
           path: "${{ runner.temp }}/nort-cef/build/package"
           if-no-files-found: error
           retention-days: 1
+      # Test-only reuse already has an immutable artifact; do not upload the same
+      # 414 MB distribution again or consume storage for unchanged application bits.
       - name: Upload Windows test package
-        if: ${{ !cancelled() && (steps.package.outcome == 'success' || steps.prebuilt.outcome == 'success') }}
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ job.status == 'success' && 'NORT-0.13.0-windows-x64' || 'NORT-0.13.0-windows-x64-candidate' }}
+          name: ${{ job.status == 'success' && 'NORT-0.20.0-preview.5-windows-x64' || 'NORT-0.20.0-preview.5-windows-x64-candidate' }}
           path: "${{ runner.temp }}/distribution"
           if-no-files-found: error
           retention-days: 3

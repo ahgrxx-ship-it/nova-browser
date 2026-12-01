@@ -86,3 +86,39 @@ conflictos visibles; preferencias por versión; visitas con ids únicos; borrado
 con tombstones y horizonte de retención. Nunca volver a introducir datos borrados
 sin decisión del usuario. No hay servidores desplegados, facturación ni sincronía
 activa. Chrome Sync continúa restringido y no es una función de NORT.
+
+
+## Misión 013 · comprobación manual de cuentas preparada
+
+No hay cuenta de prueba autorizada disponible al agente. No se solicitan
+contraseñas ni se automatizan formularios de autenticación. La matriz pública
+0.12 no se convierte en prueba de sesión 0.13. Accounts, Gmail, Drive, Docs,
+Sheets, Calendar y Meet autenticados siguen pendientes del propietario.
+
+Procedimiento del propietario en un perfil NORT de prueba separado:
+1. Abrir los servicios mediante sus dominios oficiales e iniciar sesión en la
+   página Google, sin copiar contraseñas/tokens a NORT ni al informe.
+2. Anotar solo éxito o mensaje de rechazo de navegador, sin capturar correo,
+   documentos, identificadores, QR, cookies ni la URL OAuth completa.
+3. Probar Gmail, un documento/hoja descartable, Calendar y Maps; luego una llamada
+   de prueba solo con permiso explícito de cámara/micrófono si el adaptador lo
+   ofrece. No abrir documentos reales durante capturas.
+4. Cerrar normalmente, reabrir el mismo perfil, y comprobar la sesión. Usar un
+   segundo perfil para confirmar que no hereda la cuenta. Actualizar usando
+   perfiles de prueba; un reinicio de Windows queda a cargo del propietario.
+5. Si aparece una restricción CEF, conservar el texto de error sin datos de cuenta.
+   Respetarla: no falsificar UA, no desactivar TLS/sandbox ni extraer cookies.
+
+El cliente bloquea popups y no dispone todavía de un panel de permisos multimedia
+completo. Son límites de NORT que requieren integración oficial de los handlers
+CEF, gestos de usuario y decisiones por origen; no se elimina el bloqueo de forma
+global para declarar compatibilidad. Tampoco se intenta eludir las políticas de
+OAuth con un navegador incrustado o transferir sesiones del navegador del sistema.
+
+Media Engine conserva el mismo CEF. [Google documenta](https://support.google.com/webdesigner/answer/10043691)
+los argumentos de compilación de códecs propietarios y la necesidad de acuerdos
+con sus titulares. [Chromium Audio/Video](https://www.chromium.org/audio-video/)
+distingue el branding y los códecs adicionales de Chrome. Tener H.264 en la GPU
+no hace que el CEF actual pueda reproducirlo. No se copian DLL de Chrome ni se
+redistribuyen componentes propietarios; una futura distribución compatible
+requiere proveedor autorizado y revisión de licencias. No se recompila Chromium.

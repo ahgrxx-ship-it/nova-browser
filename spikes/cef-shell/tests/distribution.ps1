@@ -1,6 +1,16 @@
-param([Parameter(Mandatory)][string]$Distribution,[Parameter(Mandatory)][string]$Root,[string]$PreviousSetup)
+param([Parameter(Mandatory)][string]$Distribution,[Parameter(Mandatory)][string]$Root,[string]$PreviousSetup,[string]$LocalFixtureManifest)
 $ErrorActionPreference='Stop'
-if ($env:GITHUB_ACTIONS -ne 'true' -or (Test-Path -LiteralPath $Root)) { throw 'A fresh CI fixture is required.' }
+$localFixture=$null
+if ($LocalFixtureManifest) {
+    $localFixture=Get-Content -LiteralPath $LocalFixtureManifest -Raw | ConvertFrom-Json
+    if ($localFixture.app_id -notmatch '^NORT\.Browser\.Fixture\.[a-f0-9]{32}$' -or
+        [IO.Path]::GetFullPath($Root) -ne [IO.Path]::GetFullPath($localFixture.root) -or
+        (Get-FileHash -LiteralPath (Join-Path $Distribution 'NORT-Setup-x64.exe')).Hash -ne $localFixture.setup_sha256 -or
+        !$PreviousSetup -or (Get-FileHash -LiteralPath $PreviousSetup).Hash -ne $localFixture.previous_sha256) {
+        throw 'Local distribution tests require the exact generated isolated installers.'
+    }
+}
+if (($env:GITHUB_ACTIONS -ne 'true' -and !$localFixture) -or (Test-Path -LiteralPath $Root)) { throw 'A fresh CI or generated local fixture is required.' }
 New-Item -ItemType Directory -Path $Root | Out-Null
 $installed=Join-Path $Root 'installed'
 $setup=Join-Path $Distribution 'NORT-Setup-x64.exe'
@@ -11,7 +21,7 @@ function Run-Installer($File,$Arguments) {
 }
 if ($PreviousSetup) {
     $previousHash = (Get-FileHash -LiteralPath $PreviousSetup).Hash
-    if ($previousHash -notin @('3614d8ebe1462e487a9933402c76cabab62dbae1f2f376e621345a014b03d901','46a5b039c21da4cd14c96c2a7e57cb18b2d826ccf9c4fb6b7b850047a1dcc4e0')) {
+    if (!$localFixture -and $previousHash -notin @('3614d8ebe1462e487a9933402c76cabab62dbae1f2f376e621345a014b03d901','46a5b039c21da4cd14c96c2a7e57cb18b2d826ccf9c4fb6b7b850047a1dcc4e0')) {
         throw 'Unexpected pinned previous installer checksum.'
     }
     Run-Installer $PreviousSetup $flags
