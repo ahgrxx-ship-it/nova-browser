@@ -4,6 +4,7 @@ param(
     [Parameter(Mandatory)]
     [string] $FixtureRoot,
     [switch] $Persistent,
+    [switch] $Connected,
     [ValidateRange(1,2)][int] $Cycles = 2,
     [switch] $LegacyStartup
 )
@@ -18,6 +19,7 @@ public static class NortTabSmoke {
     [DllImport("user32.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]
     public static extern IntPtr GetPropW(IntPtr hwnd, string name);
     [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr hwnd);
+    [DllImport("user32.dll")] public static extern IntPtr GetParent(IntPtr hwnd);
     [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access,bool inherit,int id);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
     [DllImport("advapi32.dll")] static extern bool OpenProcessToken(IntPtr process,uint access,out IntPtr token);
@@ -61,7 +63,8 @@ function Wait-TabCount([IntPtr] $Strip, [int] $Expected) {
         if ($sent -ne [IntPtr]::Zero -and $count.ToUInt64() -eq $Expected) { return }
         Start-Sleep -Milliseconds 75
     } while ([DateTime]::UtcNow -lt $deadline)
-    throw "Tab count did not reach $Expected"
+    $stage=[NortTabSmoke]::GetPropW($script:mainWindow,'NORT.TestCreateTab').ToInt64()
+    throw "Tab count did not reach $Expected (last create stage $stage)"
 }
 
 function Wait-ButtonLabel([IntPtr] $Button, [string] $Label) {
@@ -124,11 +127,15 @@ $env:NORT_TEST_TEMPORARY_CEF = if ($Persistent) { "0" } else { "1" }
 $oldTemp = $env:TEMP
 $oldTmp = $env:TMP
 $oldStorage = $env:NORT_TEST_STORAGE_ROOT
+$oldConnected = $env:NORT_CONNECTED
+if ($Connected) { $env:NORT_CONNECTED = '1' } else { $env:NORT_CONNECTED = $null }
 New-Item -ItemType Directory -Path $FixtureRoot | Out-Null
 $FixtureRoot = (Resolve-Path -LiteralPath $FixtureRoot).Path
 $env:TEMP = $env:TMP = $FixtureRoot
 $env:NORT_TEST_STORAGE_ROOT = Join-Path $FixtureRoot 'persistent'
-$database = Join-Path $env:NORT_TEST_STORAGE_ROOT 'NORT Browser/browser.sqlite3'
+$profileName = if ($Connected) { 'NORT Connected' } else { 'NORT Browser' }
+$engineName = if ($Connected) { 'WebConnected' } else { 'Web' }
+$database = Join-Path $env:NORT_TEST_STORAGE_ROOT "$profileName/browser.sqlite3"
 $profileRoot = Split-Path -Parent $database
 New-Item -ItemType Directory -Path $profileRoot -Force | Out-Null
 Set-Content -LiteralPath (Join-Path $profileRoot 'profiles.ini') -Encoding Unicode -Value "[Language]`r`ndefault=en"
@@ -153,6 +160,7 @@ try {
             if ($LegacyStartup -and $Persistent) { Wait-WindowTitle $process 'Fixture fresh' }
             else { Wait-WindowTitle $process 'NORT Home' }
             $window = $process.MainWindowHandle
+            $script:mainWindow = $window
             if ([NortTabSmoke]::GetClassLongPtrW($window, -14) -eq [IntPtr]::Zero -or
                 [NortTabSmoke]::GetClassLongPtrW($window, -34) -eq [IntPtr]::Zero) {
                 throw 'The window is missing its large or small icon'
@@ -237,7 +245,7 @@ try {
             $profiles = @(Get-ChildItem -LiteralPath $FixtureRoot -Directory -Filter 'nort-cef-*')
             $expectedTemporary = if ($Persistent) { 0 } else { 1 }
             if ($profiles.Count -ne $expectedTemporary) { throw 'Unexpected temporary profile count' }
-            if ($Persistent -and !(Test-Path "$env:NORT_TEST_STORAGE_ROOT/NORT Browser/Web/Default")) {
+            if ($Persistent -and !(Test-Path "$env:NORT_TEST_STORAGE_ROOT/$profileName/$engineName/Default")) {
                 throw 'Missing persistent Chromium profile'
             }
             if (-not $process.CloseMainWindow() -or -not $process.WaitForExit(15000)) {
@@ -280,4 +288,5 @@ finally {
     $env:TEMP = $oldTemp
     $env:TMP = $oldTmp
     $env:NORT_TEST_STORAGE_ROOT = $oldStorage
+    $env:NORT_CONNECTED = $oldConnected
 }
