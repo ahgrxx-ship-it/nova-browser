@@ -50,6 +50,15 @@ def run(args):
         # Maximize via ShowWindow (user-equivalent action)
         s.u.ShowWindow(home_h, s.SW_MAXIMIZE)
         s.wait(lambda: is_maximized(home_h), 10, 0.1, "maximize")
+        # IsZoomed alone misses a shell which grows while its controls/CEF
+        # retain their old bounds (swallowed WM_WINDOWPOSCHANGED).
+        menu = s.u.GetDlgItem(home_h, 108)
+        try:
+            s.wait(lambda: menu and abs(s.rect(home_h)[2] - s.rect(menu)[2]) < 100,
+                   5, 0.05, "navigation controls resized with maximized shell")
+            report.case("window.maximize_child_layout", "pass", "Menu follows right edge")
+        except TimeoutError:
+            report.case("window.maximize_child_layout", "fail", "Navigation retained old width")
         r = s.rect(home_h)
         # Maximized windows intentionally overhang the screen by ~8px per edge.
         if s.inside(r, (screen.left - 10, screen.top - 10,

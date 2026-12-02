@@ -46,6 +46,9 @@ u.GetWindowDC.argtypes = [w.HWND]
 u.GetWindowDC.restype = w.HDC
 u.ReleaseDC.argtypes = [w.HWND, w.HDC]
 k.OpenProcess.restype = w.HANDLE
+k.OpenProcess.argtypes = [w.DWORD, w.BOOL, w.DWORD]
+k.CreateToolhelp32Snapshot.argtypes = [w.DWORD, w.DWORD]
+k.CreateToolhelp32Snapshot.restype = w.HANDLE
 k.CloseHandle.argtypes = [w.HANDLE]
 ps.GetProcessMemoryInfo.argtypes = [w.HANDLE, c.c_void_p, w.DWORD]
 
@@ -228,7 +231,7 @@ def wait(predicate, timeout=15, interval=0.05, message="condition"):
 
 def _exe_path(pid):
     """Return the image path of a PID using psapi.GetModuleFileNameExW."""
-    hproc = k.OpenProcess(0x1010, False, pid)  # PROCESS_QUERY_LIMITED_INFO | PROCESS_VM_READ
+    hproc = k.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
     if not hproc:
         return None
     try:
@@ -256,14 +259,17 @@ def process_tree_root(exe_path):
     if snap == c.c_void_p(-1).value:
         raise c.WinError(c.get_last_error())
     e = PE(); e.size = c.sizeof(e)
+    k.Process32FirstW.argtypes = k.Process32NextW.argtypes = [w.HANDLE, c.POINTER(PE)]
     result = None
     try:
         valid = k.Process32FirstW(snap, c.byref(e))
         while valid:
             try:
-                if e.exe and Path(e.exe).resolve() == exe:
-                    result = e.pid
-                    break
+                if e.exe and e.exe.casefold() == exe.name.casefold():
+                    image = _exe_path(e.pid)
+                    if image is None or Path(image).resolve() == exe:
+                        result = e.pid
+                        break
             except Exception:
                 pass
             valid = k.Process32NextW(snap, c.byref(e))

@@ -1,5 +1,5 @@
 """Loopback-only synthetic storage probe. Prints the chosen port once."""
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import argparse, json
 JOURNAL = None
@@ -46,6 +46,6 @@ if __name__ == "__main__":
     parser.add_argument('--journal',type=Path)
     JOURNAL=parser.parse_args().journal
     if JOURNAL and JOURNAL.exists():raise SystemExit('Preserve an existing diagnostic journal')
-    with HTTPServer(("127.0.0.1", 0), Probe) as server:
+    with ThreadingHTTPServer(("127.0.0.1", 0), Probe) as server:
         print(server.server_port, flush=True)
         server.serve_forever()

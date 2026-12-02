@@ -9,7 +9,7 @@ if (!(Test-Path -LiteralPath $compiler)) { throw 'Inno Setup 6 is required on th
 foreach ($name in 'NORT.exe','NORT.dll','libcef.dll','CEF-LICENSE.txt','CEF-CREDITS.html') {
     if (!(Test-Path -LiteralPath (Join-Path $Package $name))) { throw "Missing package component $name" }
 }
-$metadata = cargo metadata --offline --locked --format-version 1 --manifest-path "$PSScriptRoot/../policy/Cargo.toml" | ConvertFrom-Json
+$metadata = cargo metadata --locked --filter-platform x86_64-pc-windows-msvc --format-version 1 --manifest-path "$PSScriptRoot/../policy/Cargo.toml" | ConvertFrom-Json
 if ($LASTEXITCODE) { throw 'Could not identify Rust dependency licenses.' }
 $notices=New-Item -ItemType Directory -Path "$Package/Rust-licenses" -Force
 foreach ($crate in $metadata.packages | Where-Object source -Like 'registry+*') {
