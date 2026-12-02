@@ -10,7 +10,7 @@ producto.
 | Menú Liquid por secciones | Horizon/Verde | 9bdd967, 159b825 | INTEGRADO | ✔ | ✔ | — | ✔ geometría | ✘ | Compilar/ver en Windows |
 | Sidebar eliminada | Horizon | 9bdd967 | VERIFICADO (guard) | ✔ | — | — | ✔ CMake | ✘ | Guard impide regresión |
 | Navegación/omnibox | Atlas | base | INTEGRADO | ✔ | ✔ | historial | ✔ Rust | ✘ | Validación real pendiente |
-| Zoom | Atlas/Verde | base + menú | INTEGRADO | ✔ | ✔ | ✘ | ✔ page_commands | ✘ | Sin persistencia por sitio ni atajo global en chrome |
+| Zoom | Atlas/Verde | base + bdda850 | INTEGRADO | ✔ | ✔ menú/palette | ✔ por host | ✔ Rust 56 + page_commands | ✘ | Falta atajo global con foco en chrome runtime |
 | Pestañas fijadas/dup/reopen/búsqueda | Horizon | base | VERIFICADO (modelo) | ✔ | ✔ | sesión | ✔ C++ | ✘ | — |
 | Grupos | Horizon | base | PARCIAL | ✔ | metadato | ✘ | ✔ | ✘ | Plegado visual no implementado |
 | Espacios | Horizon | base | PARCIAL | ✔ | menú/palette | ✘ | ✔ | ✘ | Sin SQLite |
@@ -18,13 +18,13 @@ producto.
 | Descargas | Atlas | base | INTEGRADO | ✔ | panel | ✔ | probes | ✘ | — |
 | Perfiles | Atlas | base | INTEGRADO | ✔ | diálogo | ✔ | ✘ | ✘ | — |
 | Feather | Phantom/Horizon | deed4b4, 04777f4 | INTEGRADO | ✔ | panel | ajustes | ✔ Rust 55/55 | ✘ | PID reuse en cache; métricas por proceso |
-| GameSense | Phantom | base | PARCIAL | ✔ | panel | ✔ | ✘ | ✘ | Sin medición propia |
+| GameSense | Phantom | base | PARCIAL | ✔ EcoQoS + veto de restauración | panel | ✔ | ✘ | ✘ | Consumido en el motor; sin medición propia |
 | CORE-X | OpenCode | bfa70c9 | EXPERIMENTAL | tools | CLI | — | ✘ | parcial | Sin consumidor en navegador |
 | Connected/Chromium | Nexus | base | PARCIAL | ✔ | chrome:// lab | perfiles | ✘ | ✘ | MV3 sin verificar |
 | Extensiones | Connected | base | EXPERIMENTAL | Chrome Runtime | solo abrir | CEF | ✘ | ✘ | Sin instalar/desactivar |
-| Privacy Center | Nexus | 91454b6 | IMPLEMENTADO | ✔ Rust | ✘ | ✔ SQLite | ✔ 55/55 | ✔ Rust | Sin FFI C++ ni pantalla |
-| Recovery Engine | Nexus | 91454b6 | IMPLEMENTADO | ✔ Rust | ✘ | ✔ archivos | ✔ | ✔ Rust | Sin UI ni política de retención visible |
-| Mantenimiento SQLite | Fortress M0049 | 0a58595 | IMPLEMENTADO | ✔ Rust | ✘ | ✔ | ✔ 3 tests | ✔ Rust | Sin FFI ni programación |
+| Privacy Center | Nexus/UNITY | 91454b6, dd11f09 | INTEGRADO | ✔ Rust | ✔ panel | ✔ SQLite | ✔ 56/56 + contrato | ✘ | Sin compilar ni ver en Windows |
+| Recovery Engine | Nexus/UNITY | 91454b6, dd11f09 | INTEGRADO | ✔ Rust | ✔ panel (copia) | ✔ archivos | ✔ 56/56 | ✘ | Restauración automática al abrir; sin restaurar en caliente |
+| Mantenimiento SQLite | Fortress/UNITY | 0a58595, dd11f09 | INTEGRADO | ✔ Rust | ✔ panel | ✔ | ✔ 56/56 | ✘ | Poda/compactación manuales; sin programación automática |
 | Command Center | Horizon | base | INTEGRADO | ✔ | palette | recientes memoria | ✔ | ✘ | No busca historial/favoritos |
 | Focus Mode / Smart Actions / Time Machine | Horizon | — | NO IMPLEMENTADO | ✘ | ✘ | ✘ | ✘ | ✘ | Dependen de persistencia |
 | NORT Shield | Spectre | — | NO PUBLICADO | ✘ | ✘ | ✘ | ✘ | ✘ | Rama inexistente al integrar |

@@ -5,7 +5,7 @@
 | ID | Problema | Evidencia | Siguiente paso |
 |---|---|---|---|
 | U-001 | El candidato no se ha compilado ni ejecutado en Windows/CEF. | Sin MSVC/SDK/CEF en Cloud; CI Windows no legible sin token. | `build.ps1` + `ctest` + Sentinel P0 en el host autorizado. |
-| U-002 | Privacy Center, Recovery y Maintenance no tienen consumidor C++/UI. | `privacy.rs`, `recovery.rs`, `maintenance.rs` solo expuestos por FFI; `browser_data` no los llama. | Añadir operaciones tipadas y panel; compilar; probar permisos por sitio y backup/restore. |
+| U-002 | *(conectado, pendiente de compilar)* Privacy, Recovery y Maintenance ya tienen FFI 21-28 y panel real; falta la compilación Windows. | `dd11f09`, contrato `privacy_panel_contract` en verde. | Compilar en Windows y probar permisos/backup en el host autorizado. |
 | U-003 | Cache `known_own` de Phantom indexaba solo PID: uno reutilizado se contaba como propio un tick. | Corregido a `map<pid, creation_time>`; la imagen solo se omite si la creación coincide. | Compilar/verificar en Windows; no se pudo aquí. |
 
 ## P1
@@ -16,10 +16,10 @@
 | U-102 | Command Center no busca historial ni favoritos. | Consulta asíncrona con serial y cancelación; límite de filas. |
 | U-103 | Grupos plegables bloqueados por índices de `TabCtrl`. | Migrar la tira a identificadores antes de ocultar filas. |
 | U-104 | Espacios/fijadas/grupos no persisten. | Esquema SQLite y migración con pruebas de reapertura. |
-| U-105 | Zoom sin persistencia por sitio y sin atajo global con foco en chrome. | Guardar por origen; manejar `PageShortcut` también en `NativeShell::PostShortcut`. |
-| U-106 | Maintenance sin programación ni FFI. | Operación `Maintenance` con umbral de freelist y poda acotada; ejecutar al cerrar o cada N días. |
+| U-105 | *(mitad hecha)* Zoom persistente por host con reaplicación al cargar (`bdda850`); falta el atajo global con foco en Chrome runtime. | Manejar `PageShortcut` también en `NativeShell::PostShortcut`. |
+| U-106 | *(mitad hecha)* Maintenance tiene FFI 26-28 y panel manual (`dd11f09`); falta programación automática. | Ejecutar poda/compactación al cerrar o cada N días con umbral, y probar reapertura. |
 | U-107 | Home: no se pueden borrar accesos existentes. | Renderizar `#rows` con borrado confirmado y test de datos. |
-| U-108 | El workflow Linux nuevo no se ha observado en GitHub. | Revisar primera ejecución y corregir si falla. |
+| U-108 | *(disparador resuelto)* El workflow Linux cubre `mission-**` (`98a8031`), pero su ejecución no se puede observar sin token. | Abrir Actions en GitHub y corregir el primer fallo real. |
 
 ## P2
 
@@ -30,6 +30,12 @@
 | U-203 | FFI de storage: `ApplyImport` conserva preview, pero no hay prueba específica. |
 | U-204 | Extensiones: solo apertura de chrome://extensions; sin instalación/persistencia MV3. |
 | U-205 | CORE-X (`tools/*`) sin consumidor en el navegador; no eliminar, marcar experimental. |
+
+## Resuelto en UNITY-2
+
+| ID | Qué quedó hecho |
+|---|---|
+| U-002 | FFI y panel de privacidad, copia y mantenimiento; además dos defectos de backend (`clear_site` por subcadena y cámara imposible de guardar). |
 
 ## P3
 

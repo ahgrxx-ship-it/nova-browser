@@ -4,7 +4,7 @@ Rama: `mission-050/project-unity`, desde `mission-044/project-leviathan`
 (`760bc1b`). No se modificó `main` ni ramas de otros agentes. Cambios locales
 ajenos (Sync) siguen sin commit.
 
-## Integrado en este bloque
+## Integrado: bloque UNITY-1
 
 | Commit | Origen | Contenido | Prueba |
 |---|---|---|---|
@@ -14,34 +14,63 @@ ajenos (Sync) siguen sin commit.
 | `5e629c8` | Phantom `04777f4` | backoff del observador al minimizar | policy 55/55 |
 | `b3fd3ce` | Fortress `0a58595` | `maintenance.rs` (stats, poda, compactación) | policy 55/55 |
 | `cbf4149` / `1d04d30` | Fortress/Phantom | handoff y ownership | — |
-| docs | Nexus/Fortress | `CHROMIUM-NEXUS-MATRIX.md`, `integrity_bench.rs` | `check --examples` OK |
+| `88624fd` | Phantom | cache `(pid, creation_time)` en Feather | policy 55/55 |
 
 Conservado de LEVIATHAN: Home con wallpaper persistente y CSP correcta, guards
 de sidebar/CSP, Feather en menú/palette, overflow de espacios y preview de
-importación. `88624fd` corrige el cache de PIDs de Feather para exigir
-`creation_time`, evitando contar un PID reutilizado.
+importación.
 
-## Verificación ejecutada
+## Integrado: bloque UNITY-2 (consumer real)
 
-- `cargo fmt --check` (policy): OK.
-- `cargo check --locked --examples` (policy): OK.
-- `cargo test --locked` (policy): **55/55**.
+| Commit | Contenido | Prueba |
+|---|---|---|
+| `dd11f09` | FFI 26-28 (mantenimiento), `BrowserData::Op` 21-28 y panel **Privacy and storage** en menú (41) y palette (Ctrl+K): permisos por sitio, inventario, borrado selectivo, copia, estadísticas, poda y compactación | policy 55/55, contrato FFI 28 ops |
+| `bdda850` | Zoom por sitio persistente (esquema v7, operaciones 29-30, guardado tras Ctrl +/- y reaplicación al terminar la carga) | policy 56/56, contrato FFI 30 ops |
+| `98a8031` | CI Linux dispara en `mission-**`; retirado un acceso público de Feather sin consumidor | YAML válido |
+| docs | este informe, matriz y backlog | — |
+
+Correcciones de backend encontradas al conectar la UI:
+
+- `PrivacySet` nunca podía escribir cámara: la validación rechazaba `key=0`
+  antes de llegar a `privacy::set`. Ahora cámara/micrófono/ubicación/
+  notificaciones usan 0-3 y `set` rechaza tipos fuera de rango.
+- `clear_site` borraba por subcadena: una URL con el host en su query perdía
+  datos. Ahora compara la autoridad parseada y borra por `id`.
+- `GameSense()` era un acceso público sin llamadas; su comportamiento (EcoQoS y
+  veto de restauración) ya se consume dentro del motor.
+
+## Verificación ejecutada en este host (Linux)
+
+- `cargo fmt --check` y `cargo check --locked --examples` (policy): OK.
+- `cargo test --locked` (policy): **56/56**.
 - `cargo test --locked` (raíz): **29/29**.
 - `tab_manager`, `menu_layout`, `page_commands`: OK con `-Werror`.
 - `home_settings`, `no_sidebar`, `home_csp`: OK.
-- Sin compilación ni ejecución Windows/CEF. Sin CI observada. Sin paquete.
+- `ffi_operations_test.py`: 30 operaciones C++/Rust idénticas.
+- `privacy_panel_contract_test.py`: ids, recurso y operaciones coherentes.
+- **Sin compilación ni ejecución Windows/CEF.** Sin MSVC/SDK/CEF y sin `sudo`
+  en este host. Los workflows `cef-prototype.yml`, `windows.yml` y
+  `leviathan.yml` están disparados por el push a `mission-050`, pero **no se
+  observaron** sus resultados: no hay token de GitHub en este entorno. No hay
+  evidencia de compilación hasta que el fundador abra Actions.
 
 ## UNITY Quality Gate
 
-**NO SUPERADO.** Faltan compilación del navegador completo, CTest Windows,
-Sentinel P0/P1 sobre este candidato y validación funcional de Home/menú/
-navegación. El candidato es una base de integración, no una estable.
+**NO SUPERADO.** Faltan:
+
+1. Compilación Windows del candidato (`build.ps1`), CTest y smoke de CI.
+2. Sentinel P0/P1 sobre este candidato.
+3. Revisión visual del panel de privacidad, del menú y de Home en Windows.
+
+El candidato sigue siendo una base de integración, no una estable.
 
 ## Clasificación global
 
-- INTEGRADO y PROBADO: backend Rust (storage, privacy, recovery, maintenance,
-  Feather), TabManager y Home como contenido.
-- INTEGRADO sin compilar: shell C++ y cambios de menú.
-- EXPERIMENTAL: CORE-X tools, extensiones, Connected lab, GameSense sin medición.
-- NO PUBLICADO: NORT Shield (ramas de Spectre ausentes).
-- BLOQUEADO: build Windows, CI, mediciones reales, instalador.
+- **INTEGRADO y PROBADO (Rust/Linux):** storage, privacy, recovery,
+  maintenance, zoom por host, Feather backend, TabManager, Home como contenido.
+- **INTEGRADO sin compilar:** panel de privacidad, zoom en el shell, fila 41 del
+  menú, GameSense/EcoQoS, CSP de Home.
+- **EXPERIMENTAL:** CORE-X tools, extensiones, Connected lab.
+- **NO PUBLICADO:** NORT Shield (ramas de Spectre ausentes).
+- **BLOQUEADO:** build/CTest Windows, Sentinel, CI observada, paquete propio con
+  SHA256 y acceso directo.
