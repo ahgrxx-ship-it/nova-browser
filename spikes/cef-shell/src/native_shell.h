@@ -16,6 +16,7 @@ class BrowserCommands {
   virtual bool SearchPage(const std::wstring& text, bool forward,
                           bool match_case, bool next) = 0;
   virtual void StopPageSearch() = 0;
+  virtual std::optional<int> PageZoomPercent() const = 0;
   virtual ~BrowserCommands() = default;
   virtual void NewTab() = 0;
   virtual void CloseActiveTab() = 0;

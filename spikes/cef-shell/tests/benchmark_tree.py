@@ -177,7 +177,7 @@ def run(args):
             if usable is None:close(proc);raise RuntimeError("First fixture did not become usable")
             if args.load_all:
                 if args.kind=="nort":
-                    hwnd=windows(proc.pid)[0]
+                    hwnd=windows(proc.pid, True)[0]
                     for step in range(args.tabs):
                         selected=(args.tabs//2+step+1)%args.tabs
                         if not u.PostMessageW(hwnd,0x8001,2,0):raise RuntimeError("Cycle failed")
@@ -216,7 +216,7 @@ def run(args):
             if args.verify_lazy:
                 if args.kind != "nort" or args.tabs < 5:raise RuntimeError("Lazy check requires NORT 5/10/20")
                 if len(Page.hits)!=1:raise RuntimeError(f"Expected one loaded page, observed {len(Page.hits)} in {args.mode} mode")
-                hwnd=windows(proc.pid)[0];strip=u.GetDlgItem(hwnd,105);count=c.c_size_t()
+                hwnd=windows(proc.pid, True)[0];strip=u.GetDlgItem(hwnd,105);count=c.c_size_t()
                 if not u.SendMessageTimeoutW(strip,0x1304,0,0,2,1000,c.byref(count)) or count.value!=args.tabs:
                     raise RuntimeError("Pending tab metadata missing from strip")
                 active=args.tabs//2;selected=(active+1)%args.tabs

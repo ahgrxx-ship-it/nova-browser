@@ -204,7 +204,8 @@ enum ControlId { kBack = 100, kForward, kReload, kAddress, kGo, kTabs, kNewTab,
                  kSidebarHome, kSidebarFavorites, kSidebarHistory, kSidebarDownloads,
                  kSidebarExtensions, kSidebarPerformance, kSidebarSync, kSidebarProfile, kSidebarSettings };
 constexpr UINT_PTR kSuggestionTimer=1;
-enum Shortcut { kOpen, kClose, kNext, kPrevious, kLocation, kShowDownloads };
+enum Shortcut { kOpen, kClose, kNext, kPrevious, kLocation, kShowDownloads,
+                kZoomIn, kZoomOut, kZoomReset };
 constexpr UINT kShortcutMessage = WM_APP + 1;
 constexpr UINT kFinishTabCloseMessage = WM_APP + 2;
 constexpr UINT kContinueWindowCloseMessage = WM_APP + 3;
@@ -1080,7 +1081,11 @@ void NativeShell::PostAddressFocus() {
 bool NativeShell::PostShortcut(int key, bool control, bool shift, bool alt, bool repeat) {
   if (!control || alt) return false;
   int shortcut;
-  if (key == 'T' && !shift) shortcut = kOpen;
+  const auto page_command = nort::atlas::PageShortcut(key, control, shift, alt);
+  if (page_command == nort::atlas::PageCommand::ZoomIn) shortcut = kZoomIn;
+  else if (page_command == nort::atlas::PageCommand::ZoomOut) shortcut = kZoomOut;
+  else if (page_command == nort::atlas::PageCommand::ZoomReset) shortcut = kZoomReset;
+  else if (key == 'T' && !shift) shortcut = kOpen;
   else if (key == 'W' && !shift) shortcut = kClose;
   else if (key == 'L' && !shift) shortcut = kLocation;
   else if (key == 'J' && !shift) shortcut = kShowDownloads;
@@ -1382,6 +1387,9 @@ LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
         case kClose: browser_.CloseActiveTab(); return 0;
         case kNext: browser_.CycleTab(false); return 0;
         case kPrevious: browser_.CycleTab(true); return 0;
+        case kZoomIn: browser_.ExecutePageCommand(nort::atlas::PageCommand::ZoomIn); return 0;
+        case kZoomOut: browser_.ExecutePageCommand(nort::atlas::PageCommand::ZoomOut); return 0;
+        case kZoomReset: browser_.ExecutePageCommand(nort::atlas::PageCommand::ZoomReset); return 0;
       }
       return 0;
     case kFinishTabCloseMessage:

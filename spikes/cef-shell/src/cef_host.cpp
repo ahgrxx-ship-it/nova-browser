@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -213,7 +214,22 @@ class CefHost final : public BrowserCommands,
   void OpenDownloads() override { downloads_.Show(); }
 
   bool ExecutePageCommand(nort::atlas::PageCommand command) override {
-    return !shutting_down_ && nort::atlas::ExecutePageCommand(ActiveBrowser(), command);
+    const bool executed = !shutting_down_ &&
+        nort::atlas::ExecutePageCommand(ActiveBrowser(), command);
+    if (executed && GetEnvironmentVariableW(L"NORT_TEST_STORAGE_ROOT", nullptr, 0) > 1) {
+      if (const auto percent = PageZoomPercent())
+        SetPropW(shell_.Window(), L"NORT.TestZoomPercent",
+                 reinterpret_cast<HANDLE>(static_cast<INT_PTR>(*percent)));
+    }
+    return executed;
+  }
+
+  std::optional<int> PageZoomPercent() const override {
+    const auto browser = ActiveBrowser();
+    if (!browser || !browser->IsValid() || shutting_down_) return std::nullopt;
+    const double percent = 100.0 * std::pow(1.2, browser->GetHost()->GetZoomLevel());
+    if (!std::isfinite(percent) || percent < 1 || percent > 10000) return std::nullopt;
+    return static_cast<int>(std::lround(percent));
   }
 
   bool SearchPage(const std::wstring& text, bool forward,
