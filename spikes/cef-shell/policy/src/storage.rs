@@ -9,7 +9,7 @@ pub struct Store(pub(crate) Connection);
 
 #[derive(Serialize)]
 pub struct Row {
-    id: String,
+    pub(crate) id: String,
     url: String,
     title: String,
     date: String,
