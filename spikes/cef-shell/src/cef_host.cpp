@@ -271,8 +271,22 @@ class CefHost final : public BrowserCommands,
   }
 
   void OpenLibrary() override {
-    const auto selected = ShowNortMenu(shell_.Window(), restored_previous_, restore_on_start_,UseChromeRuntime());
+    const auto* menu_tab = tabs_.Find(tabs_.ActiveId());
+    std::vector<std::wstring> workspace_names;
+    for (const auto& workspace : tabs_.Workspaces()) workspace_names.push_back(workspace.name);
+    const auto selected = ShowNortMenu(shell_.Window(), restored_previous_, restore_on_start_,UseChromeRuntime(),
+        tabs_.ClosedCount() > 0, menu_tab && menu_tab->pinned, menu_tab && menu_tab->muted,
+        workspace_names);
     if(selected==9 && UseChromeRuntime()){Navigate(L"chrome://extensions/");return;}
+    if (selected == 10) { ReopenClosedTab(); return; }
+    if (selected == 11) { DuplicateTab(); return; }
+    if (selected == 12) { TogglePinnedTab(); return; }
+    if (selected == 13) { ToggleMuteTab(); return; }
+    if (selected == 14) { SaveWorkspace(); return; }
+    if (selected >= 20 && selected < 20 + static_cast<int>(std::min<std::size_t>(3, workspace_names.size()))) {
+      OpenWorkspace(workspace_names[static_cast<std::size_t>(selected - 20)]);
+      return;
+    }
     if (selected == 7) OpenSettings();
     if (selected == 8) OpenDownloads();
     if (selected == 6) ChooseBookmarkFile(shell_.Window(), data_);
@@ -400,6 +414,16 @@ class CefHost final : public BrowserCommands,
     if (!shutting_down_ && tabs_.Cycle(backwards)) RefreshActive(true);
   }
 
+  void ReopenClosedTab() override {
+    if (shutting_down_) return;
+    if (!tabs_.ReopenClosed(next_pending_id_)) {
+      shell_.SetStatus(NortText(L"No closed tab to reopen", L"No hay pesta\u00f1as cerradas"));
+      return;
+    }
+    ++next_pending_id_;
+    RefreshTabs();  // Materializes the restored tab as the active pending tab.
+  }
+
   void FinishTabClose(int browser_id) override {
     auto entry = browsers_.find(browser_id);
     if (entry == browsers_.end() || !entry->second.container) return;
@@ -517,6 +541,61 @@ class CefHost final : public BrowserCommands,
       return;
     }
     downloads_.CancelAndThen(id, std::move(close));
+  }
+
+  void DuplicateTab() {
+    const int source = tabs_.ActiveId();
+    if (shutting_down_ || !tabs_.Find(source)) return;
+    if (!tabs_.Duplicate(source, next_pending_id_)) {
+      shell_.SetStatus(NortText(L"Could not duplicate this tab", L"No se pudo duplicar la pesta\u00f1a"));
+      return;
+    }
+    ++next_pending_id_;
+    RefreshTabs();
+  }
+
+  void TogglePinnedTab() {
+    auto* tab = tabs_.Find(tabs_.ActiveId());
+    if (!tab) return;
+    tabs_.SetPinned(tab->id, !tab->pinned);
+    RefreshTabs();
+    SaveSession();
+  }
+
+  void ToggleMuteTab() {
+    auto* tab = tabs_.Find(tabs_.ActiveId());
+    const auto browser = ActiveBrowser();
+    if (!tab || !browser) return;
+    const bool muted = !tab->muted;
+    browser->GetHost()->SetAudioMuted(muted);
+    tabs_.SetMuted(tab->id, muted);
+    RefreshTabs();
+    shell_.SetStatus(muted ? NortText(L"Tab muted", L"Pesta\u00f1a silenciada")
+                           : NortText(L"Tab unmuted", L"Pesta\u00f1a con sonido"));
+  }
+
+  void SaveWorkspace() {
+    for (int index = 1; index <= 99; ++index) {
+      const std::wstring name = L"Workspace " + std::to_wstring(index);
+      const auto& spaces = tabs_.Workspaces();
+      const bool taken = std::any_of(spaces.begin(), spaces.end(),
+          [&name](const Workspace& workspace) { return workspace.name == name; });
+      if (taken) continue;
+      if (!tabs_.SaveWorkspace(name)) break;
+      shell_.SetStatus(NortText(L"Workspace saved", L"Espacio guardado"));
+      return;
+    }
+    shell_.SetStatus(NortText(L"Could not save this workspace", L"No se pudo guardar el espacio"));
+  }
+
+  void OpenWorkspace(const std::wstring& name) {
+    std::vector<int> added;
+    if (!tabs_.OpenWorkspace(name, next_pending_id_, &added)) {
+      shell_.SetStatus(NortText(L"Could not open this workspace", L"No se pudo abrir el espacio"));
+      return;
+    }
+    next_pending_id_ += static_cast<int>(added.size());
+    RefreshTabs();
   }
 
   void CloseBrowserTab(int id) {
@@ -1083,7 +1162,13 @@ class CefHost final : public BrowserCommands,
     std::vector<int> ids;
     ids.reserve(tabs_.Tabs().size());
     for (const auto& tab : tabs_.Tabs()) {
-      titles.push_back(tab.pending ? (tab.optimized ? L"◇ " : L"○ ")+tab.title : tab.title);
+      std::wstring title;
+      if (tab.pinned) title += L"\u2022 ";
+      if (tab.group > 0) title += L"\u25a3 ";
+      if (tab.muted) title += L"\u00d7 ";
+      if (tab.pending) title += tab.optimized ? L"\u25c7 " : L"\u25cb ";
+      title += tab.title;
+      titles.push_back(std::move(title));
       ids.push_back(tab.id);
     }
     shell_.SetTabs(titles, ids);

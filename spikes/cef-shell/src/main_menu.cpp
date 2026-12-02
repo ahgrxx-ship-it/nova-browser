@@ -387,7 +387,9 @@ POINT Anchor(HWND owner, int width, int height) {
 
 }  // namespace
 
-int ShowNortMenu(HWND owner, bool previous_restored, bool restore_at_start, bool chrome_lab) {
+int ShowNortMenu(HWND owner, bool previous_restored, bool restore_at_start, bool chrome_lab,
+                 bool can_reopen, bool tab_pinned, bool tab_muted,
+                 const std::vector<std::wstring>& workspaces) {
   Trace("enter");
   if (!owner) { Trace("no-owner"); return 0; }
   if (!Register()) { Trace("register-failed"); return 0; }
@@ -425,6 +427,26 @@ int ShowNortMenu(HWND owner, bool previous_restored, bool restore_at_start, bool
       restore_at_start ? NortText(L"Startup: restore tabs", L"Inicio: restaurar pesta\u00f1as")
                        : NortText(L"Startup: NORT Home", L"Inicio: NORT Home"),
       NortText(L"Change", L"Cambiar"));
+  section(NortText(L"TABS", L"PESTA\u00d1AS"));
+  add(10, nort::Glyph::Restore, NortText(L"Reopen closed tab", L"Reabrir pesta\u00f1a cerrada"),
+      L"Ctrl+Shift+T", can_reopen);
+  add(11, nort::Glyph::Plus, NortText(L"Duplicate tab", L"Duplicar pesta\u00f1a"));
+  add(12, nort::Glyph::Star,
+      tab_pinned ? NortText(L"Unpin tab", L"Desfijar pesta\u00f1a")
+                 : NortText(L"Pin tab", L"Fijar pesta\u00f1a"));
+  add(13, nort::Glyph::Info,
+      tab_muted ? NortText(L"Unmute tab", L"Activar sonido")
+                : NortText(L"Mute tab", L"Silenciar pesta\u00f1a"));
+  add(14, nort::Glyph::Import, NortText(L"Save workspace", L"Guardar espacio"));
+  if (!workspaces.empty()) {
+    section(NortText(L"WORKSPACES", L"ESPACIOS"));
+    std::size_t shown = 0;
+    for (const auto& name : workspaces) {
+      if (shown++ == 3) break;
+      add(20 + static_cast<int>(shown) - 1, nort::Glyph::Globe, name,
+          NortText(L"Open", L"Abrir"));
+    }
+  }
   section(NortText(L"ACCOUNT", L"CUENTA"));
   add(5, nort::Glyph::Profile, NortText(L"Profiles", L"Perfiles"));
   add(6, nort::Glyph::Import, NortText(L"Import favorites (HTML)", L"Importar favoritos (HTML)"));
