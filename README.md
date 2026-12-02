@@ -24,6 +24,12 @@ NORT is a Windows-first browser built around a simple idea: keep browsing respon
 
 <a id="performance"></a>
 
+### Real-world preview
+
+![ChatGPT browsing snapshot: NORT 521 MB, Chrome 1,580.8 MB](docs/img/chatgpt-preview-en.svg)
+
+December 2, 2026 — ChatGPT open in both browsers on the same PC. NORT was observed using 67% less Task Manager memory in this single snapshot. Browser profiles, pages and process counts differ; CPU readings are instantaneous. Build identity was not recorded. This is a compatibility observation, not a controlled benchmark.
+
 ### Performance, measured.
 
 [![NORT and prepared Chrome: private committed memory for five loaded synthetic pages](docs/img/performance-en.svg)](https://github.com/ahgrxx-ship-it/nova-browser/blob/bc09c6d6ea65d82a21b8727706ca7ffecb4bf5cb/BENCHMARKS-013.md)
@@ -67,6 +73,12 @@ Private unsigned Preview 5, with a known persistent-profile restart failure. Use
 ### Un navegador que deja espacio para todo lo demás.
 
 NORT nace con una idea sencilla: navegar con fluidez sin desperdiciar recursos. Chromium impulsa la web y Rust coordina la gestión de recursos y las políticas propias del navegador.
+
+### NORT en uso real
+
+![ChatGPT abierto: NORT 521 MB, Chrome 1.580,8 MB](docs/img/chatgpt-preview-es.svg)
+
+2 de diciembre de 2026 — ChatGPT abierto en ambos navegadores en el mismo equipo. NORT mostró un 67 % menos de memoria en esta captura puntual del Administrador de tareas. Los perfiles, páginas y procesos difieren; la CPU es una lectura instantánea. No se registró la compilación exacta. Es una observación de compatibilidad, no una prueba controlada.
 
 ### Rendimiento con datos reales
 
