@@ -1,12 +1,12 @@
 // Liquid palette - centralized color definitions.
 
-use crate::liquid::{c_float, LiquidTheme, ColorF, RectF, SizeF, PointF};
+use crate::liquid::{c_float, ColorF, LiquidTheme, PointF, RectF, SizeF};
 
 impl ColorF {
     pub const fn new(r: c_float, g: c_float, b: c_float, a: c_float) -> Self {
         Self { r, g, b, a }
     }
-    
+
     pub fn from_hex(hex: u32) -> Self {
         let r = ((hex >> 24) & 0xFF) as f32 / 255.0;
         let g = ((hex >> 16) & 0xFF) as f32 / 255.0;
@@ -26,7 +26,12 @@ pub fn theme_palette(theme: LiquidTheme) -> Palette {
             silver: ColorF::from_hex(0xD6D6D8FF),
             text: ColorF::from_hex(0xF5F5F5FF),
             muted: ColorF::from_hex(0xA7A7ABFF),
-            border: ColorF { r: 1.0, g: 1.0, b: 1.0, a: 0.07 },
+            border: ColorF {
+                r: 1.0,
+                g: 1.0,
+                b: 1.0,
+                a: 0.07,
+            },
             surface_glass: true,
         },
         LiquidTheme::Obsidian => Palette {
@@ -37,7 +42,12 @@ pub fn theme_palette(theme: LiquidTheme) -> Palette {
             silver: ColorF::from_hex(0x707070FF),
             text: ColorF::from_hex(0xF0F0F0FF),
             muted: ColorF::from_hex(0x888888FF),
-            border: ColorF { r: 1.0, g: 1.0, b: 1.0, a: 0.05 },
+            border: ColorF {
+                r: 1.0,
+                g: 1.0,
+                b: 1.0,
+                a: 0.05,
+            },
             surface_glass: false,
         },
         LiquidTheme::Silver => Palette {
@@ -48,7 +58,12 @@ pub fn theme_palette(theme: LiquidTheme) -> Palette {
             silver: ColorF::from_hex(0x808080FF),
             text: ColorF::from_hex(0x1A1A1AFF),
             muted: ColorF::from_hex(0x666666FF),
-            border: ColorF { r: 0.0, g: 0.0, b: 0.0, a: 0.10 },
+            border: ColorF {
+                r: 0.0,
+                g: 0.0,
+                b: 0.0,
+                a: 0.10,
+            },
             surface_glass: false,
         },
         LiquidTheme::Lite => Palette {
@@ -59,7 +74,12 @@ pub fn theme_palette(theme: LiquidTheme) -> Palette {
             silver: ColorF::from_hex(0xD6D6D8FF),
             text: ColorF::from_hex(0xF5F5F5FF),
             muted: ColorF::from_hex(0xA7A7ABFF),
-            border: ColorF { r: 1.0, g: 1.0, b: 1.0, a: 0.07 },
+            border: ColorF {
+                r: 1.0,
+                g: 1.0,
+                b: 1.0,
+                a: 0.07,
+            },
             surface_glass: false,
         },
     }
@@ -87,8 +107,13 @@ impl Palette {
             a: a.a + (b.a - a.a) * t,
         }
     }
-    
+
     pub fn alpha(&self, color: ColorF, alpha: f32) -> ColorF {
-        ColorF { r: color.r, g: color.g, b: color.b, a: alpha }
+        ColorF {
+            r: color.r,
+            g: color.g,
+            b: color.b,
+            a: alpha,
+        }
     }
 }

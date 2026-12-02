@@ -1,7 +1,7 @@
 // Liquid accessibility - stub for compilation.
 // WCAG 2.1 AA compliance, UI Automation support, high contrast, reduced motion.
 
-use crate::liquid::{c_int, c_float};
+use crate::liquid::{c_float, c_int};
 
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]

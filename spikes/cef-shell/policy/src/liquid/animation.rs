@@ -72,7 +72,7 @@ impl Easing {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct Animation {
-    pub start_time: u64,      // milliseconds since epoch
+    pub start_time: u64, // milliseconds since epoch
     pub duration_ms: c_int,
     pub easing: Easing,
     pub from_value: c_float,
