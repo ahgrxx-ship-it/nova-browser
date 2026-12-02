@@ -242,11 +242,13 @@ pub fn apply(store: &mut Store, preview: &Preview, selection: &[usize]) -> Resul
     for index in selection {
         let b = preview.items.get(*index).ok_or(Error::InvalidQuery)?;
         added += tx.execute(
-            "INSERT INTO bookmarks(url,title,folder) VALUES(?1,?2,?3) ON CONFLICT(url) DO NOTHING",
+            "INSERT INTO bookmarks(url,title,folder,host)
+             VALUES(?1,?2,?3,?4) ON CONFLICT(url) DO NOTHING",
             params![
                 b.url,
                 b.title,
-                serde_json::to_string(&b.folder).map_err(|_| Error::InvalidQuery)?
+                serde_json::to_string(&b.folder).map_err(|_| Error::InvalidQuery)?,
+                crate::privacy::host_of(&b.url).unwrap_or_default()
             ],
         )?;
     }
@@ -297,7 +299,9 @@ mod tests {
             let mut store = Store(rusqlite::Connection::open(&path).unwrap());
             store
                 .0
-                .execute_batch("CREATE TABLE bookmarks(url TEXT UNIQUE,title TEXT,folder TEXT)")
+                .execute_batch(
+                "CREATE TABLE bookmarks(url TEXT UNIQUE,title TEXT,folder TEXT,host TEXT NOT NULL DEFAULT '')",
+            )
                 .unwrap();
             assert!(apply(&mut store, &preview, &[0, 5]).is_err());
             assert_eq!(
@@ -346,7 +350,9 @@ mod tests {
         let mut store = Store(rusqlite::Connection::open_in_memory().unwrap());
         store
             .0
-            .execute_batch("CREATE TABLE bookmarks(url TEXT UNIQUE,title TEXT,folder TEXT)")
+            .execute_batch(
+                "CREATE TABLE bookmarks(url TEXT UNIQUE,title TEXT,folder TEXT,host TEXT NOT NULL DEFAULT '')",
+            )
             .unwrap();
         let p = parse(HTML).unwrap();
         assert_eq!(apply(&mut store, &p, &[]).unwrap(), 0);

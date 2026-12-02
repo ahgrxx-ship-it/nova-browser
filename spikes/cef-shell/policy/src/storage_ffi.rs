@@ -270,8 +270,10 @@ impl Worker {
                             .map(|p| reply["permissions"] = serde_json::json!(p)),
                             PrivacyInventory => crate::privacy::inventory(&store.0)
                                 .map(|rows| reply["sites"] = serde_json::json!(rows)),
-                            PrivacyClear => crate::privacy::clear_site(&store.0, &request.url)
-                                .map(|removed| reply["removed"] = removed.into()),
+                            PrivacyClear => {
+                                { crate::privacy::clear_site(&mut store.0, &request.url) }
+                                    .map(|removed| reply["removed"] = removed.into())
+                            }
                             PrivacyList => crate::privacy::all(&store.0)
                                 .map(|rows| reply["permissions_list"] = serde_json::json!(rows)),
                             Backup => crate::recovery::create(store, &directory).map(|path| {
