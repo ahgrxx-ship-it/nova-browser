@@ -29,6 +29,8 @@
 
 ## Pendiente
 
-- Home Obsidiana (fase 5) con fallback.
+- Home Obsidiana: **ya compliant** (brújula, buscador centrado, isla de accesos,
+  wallpaper, sin sidebar, paleta obsidiana) — sin cambios necesarios; fallback = actual.
+- Settings agrupado por secciones (recurso `profiles.rc` id 160): pendiente, requiere GUI.
 - Capturas reales GUI (requieren sesión interactiva).
 - Enlazar Privacy/Performance cuando Verde tenga backend.
