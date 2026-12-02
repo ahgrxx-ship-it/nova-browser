@@ -5,6 +5,7 @@ pub mod credentials;
 mod downloads;
 mod feather;
 mod liquid;
+mod maintenance;
 mod migration;
 mod privacy;
 mod recovery;
