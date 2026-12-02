@@ -124,6 +124,10 @@ if(PYTHON_EXECUTABLE)
     COMMAND "${PYTHON_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/ffi_operations_test.py"
       "${CMAKE_CURRENT_SOURCE_DIR}")
   set_tests_properties(ffi_operations PROPERTIES TIMEOUT 15)
+  add_test(NAME privacy_panel_contract
+    COMMAND "${PYTHON_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/privacy_panel_contract_test.py"
+      "${CMAKE_CURRENT_SOURCE_DIR}")
+  set_tests_properties(privacy_panel_contract PROPERTIES TIMEOUT 15)
 endif()
 
 find_program(NODE_EXECUTABLE NAMES node)
