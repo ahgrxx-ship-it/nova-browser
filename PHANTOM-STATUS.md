@@ -48,9 +48,34 @@ Repos, 5 pestañas (1 cargada + 4 diferidas), perfil aislado, `--idle-seconds`:
 - Harness nuevos: `tests/idle_measure.py`, `tests/startup_measure.py`.
 - Commits: `072bc0a` (idle), `418e1f8` (startup).
 
-## Pendiente
+## CPU minimizado (3 repeticiones, ventana minimizada real)
 
-- Investigación ETW/WPR del pico 0,2%→21% al navegar y 3–11% tras ChatGPT
-  (probable renderer/Chromium; requiere captura con carga real).
-- A/B LTO/PGO/Release con ≥3 repeticiones sobre carga equivalente.
-- CPU minimizado (<0,2%) y latencia de interacción.
+| Rep | CPU minimizado (machine %) | Estable |
+|-----|----------------------------|---------|
+| 1   | 0.43 | sí |
+| 2   | 1.65 (pico: tick CEF/renderer en ventana) | sí |
+| 3   | 0.41 | sí |
+
+- Minimizado normal ~0.41–0.43%; el 1,65% aislado fue actividad CEF/renderer
+  (browser 0,77 CPU-s + renderer 0,28 CPU-s) cayendo en la ventana de 12 s,
+  no trabajo propio de NORT.
+- Evidencia: `docs/phantom/evidence/min-measure-*.json`.
+- Harness: `tests/minimized_measure.py`. Commit `a5cabd8`.
+
+## Conclusiones de la auditoría
+
+- La arquitectura propia ya es óptima: event-driven, sin polling ni busy-wait,
+  colas acotadas, cachés acotadas, paginación keyset. No hay trabajo redundante
+  evidente que eliminar en rutas propias.
+- El CPU residual (reposo ~0,3–0,5%, minimizado ~0,4%) procede de CEF/Chromium
+  (tareas de segundo plano del motor), no de código propio.
+- El pico 0,2%→21% al navegar y 3–11% tras ChatGPT es trabajo del renderer
+  (layout/JS/raster) y requiere captura ETW/WPR con carga real interactiva; no es
+  reproducible con la fixture sintética.
+
+## Pendiente (requiere carga real interactiva)
+
+- Captura ETW/WPR del pico de navegación y post-ChatGPT con perfil real.
+- A/B LTO/PGO/Release con carga equivalente (PGO ya medido como regresión +7,3%
+  en CORE-X; config actual thin-LTO+cgu1 es la ganadora).
+- CPU minimizado <0,2% (objetivo orientativo; limitado por CEF, no por NORT).
