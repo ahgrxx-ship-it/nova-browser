@@ -1,4 +1,4 @@
-NORT Browser 0.51.0 Unity Final Preview — Windows x64 — edición privada de pruebas
+NORT Browser 0.58.0 Rebirth Preview — Windows x64 — edición privada de pruebas
 
 Para instalar, abre NORT-Setup-x64.exe. Puedes elegir la carpeta y crear un
 acceso directo. La desinstalación desde Aplicaciones conserva los datos.

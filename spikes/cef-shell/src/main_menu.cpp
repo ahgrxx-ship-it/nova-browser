@@ -535,9 +535,9 @@ int ShowNortMenu(HWND owner, bool previous_restored, bool restore_at_start, bool
       L"Ctrl+K");
   add(14, nort::Glyph::Import, NortText(L"Save workspace", L"Guardar espacio"));
   section(NortText(L"ZOOM", L"ZOOM"));
-  add(30, nort::Glyph::Plus, NortText(L"Zoom in", L"Acercar"), L"Ctrl++");
-  add(31, nort::Glyph::Close, NortText(L"Zoom out", L"Alejar"), L"Ctrl+-");
-  add(32, nort::Glyph::Reload, NortText(L"Reset zoom", L"Restablecer zoom"), L"Ctrl+0");
+  add(30, nort::Glyph::ZoomIn, NortText(L"Zoom in", L"Acercar"), L"Ctrl++");
+  add(31, nort::Glyph::ZoomOut, NortText(L"Zoom out", L"Alejar"), L"Ctrl+-");
+  add(32, nort::Glyph::ZoomReset, NortText(L"Reset zoom", L"Restablecer zoom"), L"Ctrl+0");
   if (!workspaces.empty() || can_restore_workspace) {
     section(NortText(L"WORKSPACES", L"ESPACIOS"));
     std::size_t shown = 0;

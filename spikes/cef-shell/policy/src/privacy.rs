@@ -196,12 +196,13 @@ pub fn migrate_hosts(tx: &rusqlite::Transaction<'_>) -> rusqlite::Result<()> {
         let mut after = None::<i64>;
         loop {
             let rows: Vec<(i64, String)> = {
-                let sql = format!(
-                    "SELECT id,url FROM {table} WHERE (?1 IS NULL OR id>?1) ORDER BY id LIMIT 256"
-                );
+                let predicate = if after.is_some() { "WHERE id>?1" } else { "" };
+                let sql = format!("SELECT id,url FROM {table} {predicate} ORDER BY id LIMIT 256");
                 let mut statement = tx.prepare(&sql)?;
                 let collected = statement
-                    .query_map([after], |r| Ok((r.get(0)?, r.get(1)?)))?
+                    .query_map(rusqlite::params_from_iter(after), |r| {
+                        Ok((r.get(0)?, r.get(1)?))
+                    })?
                     .collect::<rusqlite::Result<Vec<_>>>()?;
                 collected
             };
@@ -308,6 +309,51 @@ pub(crate) fn normalize_host(host: &str) -> rusqlite::Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn host_backfill_spans_pages_and_rolls_back_atomically() {
+        let mut db = Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            "CREATE TABLE visits(id INTEGER PRIMARY KEY,url TEXT); PRAGMA user_version=9;",
+        )
+        .unwrap();
+        for id in 0..600 {
+            db.execute(
+                "INSERT INTO visits VALUES(?1,'https://example.com/path')",
+                [id],
+            )
+            .unwrap();
+        }
+        {
+            let tx = db.transaction().unwrap();
+            migrate_hosts(&tx).unwrap();
+            assert_eq!(
+                tx.query_row(
+                    "SELECT count(*) FROM visits WHERE host='example.com'",
+                    [],
+                    |r| r.get::<_, i64>(0)
+                )
+                .unwrap(),
+                600
+            );
+        }
+        assert_eq!(
+            db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            9
+        );
+        let tx = db.transaction().unwrap();
+        migrate_hosts(&tx).unwrap();
+        tx.commit().unwrap();
+        assert_eq!(
+            db.query_row(
+                "SELECT count(*) FROM visits WHERE host='example.com'",
+                [],
+                |r| r.get::<_, i64>(0)
+            )
+            .unwrap(),
+            600
+        );
+    }
     use crate::storage::Store;
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicU32, Ordering};
