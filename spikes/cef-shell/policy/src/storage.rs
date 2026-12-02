@@ -77,7 +77,7 @@ impl Store {
                  ) STRICT;
                  PRAGMA user_version=1;",
             )?,
-            1..=5 => (),
+            1..=6 => (),
             _ => return Err(rusqlite::Error::InvalidQuery),
         }
         if version < 2 {
@@ -92,6 +92,22 @@ impl Store {
         if version < 5 {
             crate::feather::migrate(&tx)?;
         }
+        if version < 6 {
+            crate::privacy::migrate(&tx)?;
+            // M0027/FORTRESS: index for the frequent url lookup. `bookmarks.url`
+            // is already UNIQUE; history/suggest read visits by descending id
+            // (the primary key). A minimal profile may predate the visits table,
+            // so only index when it exists.
+            let has_visits: bool = tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='visits')",
+                [],
+                |r| r.get(0),
+            )?;
+            if has_visits {
+                tx.execute_batch("CREATE INDEX IF NOT EXISTS idx_visits_url ON visits(url);")?;
+            }
+            tx.execute_batch("PRAGMA user_version=6;")?;
+        }
         tx.commit()?;
         Ok(Self(db))
     }
@@ -103,7 +119,7 @@ impl Store {
     }
 
     #[cfg(test)]
-    fn bookmark(&self, url: &str, title: &str) -> rusqlite::Result<()> {
+    pub(crate) fn bookmark(&self, url: &str, title: &str) -> rusqlite::Result<()> {
         self.0.execute(
             "INSERT INTO bookmarks(url, title) VALUES (?1, ?2)
              ON CONFLICT(url) DO NOTHING",

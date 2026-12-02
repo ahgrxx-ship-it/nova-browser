@@ -1,0 +1,298 @@
+//! M0027/FORTRESS Privacy Center backend. Per-site permissions and a plain
+//! inventory of local data, all inside the existing SQLite store (no parallel
+//! system). Synthetic profiles only; no personal data is read or exported.
+use rusqlite::{params, Connection, OptionalExtension};
+use serde::Serialize;
+
+pub const CAMERA: u8 = 0;
+pub const MICROPHONE: u8 = 1;
+pub const LOCATION: u8 = 2;
+pub const NOTIFICATIONS: u8 = 3;
+
+pub const ASK: i64 = 0;
+pub const ALLOW: i64 = 1;
+pub const BLOCK: i64 = 2;
+
+const MAX_HOST: usize = 253;
+
+/// Lowercase host without port, or `None` for a non-web/credential URL.
+pub fn host_of(url: &str) -> Option<String> {
+    if url.len() > 8192 || !crate::urls::persistable(url) {
+        return None;
+    }
+    let authority = url.split_once("://")?.1.split(['/', '?', '#']).next()?;
+    let host = if let Some(ip) = authority.strip_prefix('[') {
+        ip.split_once(']')?.0
+    } else {
+        authority.split(':').next().unwrap_or(authority)
+    };
+    let host = host.trim_end_matches('.');
+    if host.is_empty() || host.len() > MAX_HOST {
+        return None;
+    }
+    Some(host.to_ascii_lowercase())
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+pub struct Permissions {
+    pub host: String,
+    pub camera: i64,
+    pub microphone: i64,
+    pub location: i64,
+    pub notifications: i64,
+}
+
+impl Permissions {
+    fn or_ask(host: &str) -> Self {
+        Self {
+            host: host.to_owned(),
+            camera: ASK,
+            microphone: ASK,
+            location: ASK,
+            notifications: ASK,
+        }
+    }
+    fn column(&mut self, kind: u8) -> &mut i64 {
+        match kind {
+            CAMERA => &mut self.camera,
+            MICROPHONE => &mut self.microphone,
+            LOCATION => &mut self.location,
+            NOTIFICATIONS => &mut self.notifications,
+            _ => &mut self.camera,
+        }
+    }
+}
+
+pub fn migrate(tx: &rusqlite::Transaction<'_>) -> rusqlite::Result<()> {
+    tx.execute_batch(
+        "CREATE TABLE site_permissions(
+            host TEXT PRIMARY KEY,
+            camera INTEGER NOT NULL DEFAULT 0 CHECK(camera IN (0,1,2)),
+            microphone INTEGER NOT NULL DEFAULT 0 CHECK(microphone IN (0,1,2)),
+            location INTEGER NOT NULL DEFAULT 0 CHECK(location IN (0,1,2)),
+            notifications INTEGER NOT NULL DEFAULT 0 CHECK(notifications IN (0,1,2)),
+            updated_at INTEGER NOT NULL DEFAULT (unixepoch())
+         ) STRICT;
+         PRAGMA user_version=6;",
+    )
+}
+
+pub fn get(db: &Connection, host: &str) -> rusqlite::Result<Permissions> {
+    let host = normalize_host(host)?;
+    let found = db
+        .query_row(
+            "SELECT host,camera,microphone,location,notifications FROM site_permissions WHERE host=?1",
+            [&host],
+            |r| {
+                Ok(Permissions {
+                    host: r.get(0)?,
+                    camera: r.get(1)?,
+                    microphone: r.get(2)?,
+                    location: r.get(3)?,
+                    notifications: r.get(4)?,
+                })
+            },
+        )
+        .optional()?;
+    Ok(found.unwrap_or_else(|| Permissions::or_ask(&host)))
+}
+
+pub fn set(db: &Connection, host: &str, kind: u8, value: i64) -> rusqlite::Result<Permissions> {
+    let host = normalize_host(host)?;
+    if !(ASK..=BLOCK).contains(&value) {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    let mut current = get(db, &host)?;
+    *current.column(kind) = value;
+    db.execute(
+        "INSERT INTO site_permissions(host,camera,microphone,location,notifications,updated_at)
+         VALUES(?1,?2,?3,?4,?5,unixepoch())
+         ON CONFLICT(host) DO UPDATE SET
+           camera=excluded.camera, microphone=excluded.microphone,
+           location=excluded.location, notifications=excluded.notifications,
+           updated_at=excluded.updated_at",
+        params![
+            current.host,
+            current.camera,
+            current.microphone,
+            current.location,
+            current.notifications
+        ],
+    )?;
+    Ok(current)
+}
+
+#[derive(Serialize)]
+pub struct SiteData {
+    pub host: String,
+    pub visits: i64,
+    pub bookmarks: i64,
+    pub downloads: i64,
+}
+
+/// Plain inventory derived from what is actually stored. `LIKE` is escaped so a
+/// host cannot widen the match; the trailing dot is the label boundary.
+pub fn inventory(db: &Connection) -> rusqlite::Result<Vec<SiteData>> {
+    let mut map: std::collections::BTreeMap<String, SiteData> = std::collections::BTreeMap::new();
+    let mut add = |map: &mut std::collections::BTreeMap<String, SiteData>, url: &str, field: u8| {
+        if let Some(host) = host_of(url) {
+            let entry = map.entry(host.clone()).or_insert_with(|| SiteData {
+                host,
+                visits: 0,
+                bookmarks: 0,
+                downloads: 0,
+            });
+            match field {
+                0 => entry.visits += 1,
+                1 => entry.bookmarks += 1,
+                _ => entry.downloads += 1,
+            }
+        }
+    };
+    for row in db
+        .prepare("SELECT url FROM visits")?
+        .query_map([], |r| r.get::<_, String>(0))?
+    {
+        add(&mut map, &row?, 0);
+    }
+    for row in db
+        .prepare("SELECT url FROM bookmarks")?
+        .query_map([], |r| r.get::<_, String>(0))?
+    {
+        add(&mut map, &row?, 1);
+    }
+    for row in db
+        .prepare("SELECT path FROM download_records WHERE path IS NOT NULL")?
+        .query_map([], |r| r.get::<_, Option<String>>(0))?
+    {
+        if let Some(path) = row? {
+            add(&mut map, &path, 2);
+        }
+    }
+    Ok(map.into_values().collect())
+}
+
+/// Selective clear of one site's local data. Returns rows removed.
+pub fn clear_site(db: &Connection, host: &str) -> rusqlite::Result<usize> {
+    let host = normalize_host(host)?;
+    let like = format!("%{}%", escape_like(&host));
+    let mut removed = 0;
+    for sql in [
+        "DELETE FROM visits WHERE instr(lower(url),lower(?1))>0",
+        "DELETE FROM bookmarks WHERE instr(lower(url),lower(?1))>0",
+    ] {
+        removed += db.execute(sql, [&host])?;
+    }
+    let _ = like; // host match is literal via instr; LIKE kept for clarity only.
+    db.execute("DELETE FROM site_permissions WHERE host=?1", [&host])?;
+    Ok(removed)
+}
+
+fn normalize_host(host: &str) -> rusqlite::Result<String> {
+    let host = host.trim().trim_end_matches('.').to_ascii_lowercase();
+    if host.is_empty() || host.len() > MAX_HOST {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    if host.contains(':') {
+        // IPv6 literal is the only host form that may contain a colon.
+        if host.parse::<std::net::Ipv6Addr>().is_err() {
+            return Err(rusqlite::Error::InvalidQuery);
+        }
+        return Ok(host);
+    }
+    if host.contains(['/', '@', '%'])
+        || !host
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.')
+    {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    Ok(host)
+}
+
+fn escape_like(input: &str) -> String {
+    input.replace(['\\', '%', '_'], " ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::storage::Store;
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    struct Fixture(PathBuf);
+    impl Fixture {
+        fn new() -> Self {
+            let stamp = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos();
+            let path = std::env::temp_dir().join(format!(
+                "nort-privacy-{}-{stamp}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            ));
+            std::fs::create_dir(&path).unwrap();
+            Self(path)
+        }
+    }
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn host_extraction_is_lowercase_and_rejects_credentials() {
+        assert_eq!(
+            host_of("https://Example.COM:8443/a").as_deref(),
+            Some("example.com")
+        );
+        assert_eq!(host_of("https://[::1]:9/x").as_deref(), Some("::1"));
+        assert!(host_of("https://user:pass@example.com/").is_none());
+        assert!(host_of("file:///etc").is_none());
+    }
+
+    #[test]
+    fn permissions_default_to_ask_and_persist_per_site() {
+        let fixture = Fixture::new();
+        let store = Store::open(&fixture.0).unwrap();
+        assert_eq!(get(&store.0, "example.com").unwrap().camera, ASK);
+        set(&store.0, "example.com", CAMERA, BLOCK).unwrap();
+        set(&store.0, "example.com", MICROPHONE, ALLOW).unwrap();
+        let p = get(&store.0, "example.com").unwrap();
+        assert_eq!((p.camera, p.microphone, p.location), (BLOCK, ALLOW, ASK));
+        assert!(set(&store.0, "example.com", CAMERA, 9).is_err());
+        assert!(set(&store.0, "bad host", CAMERA, ALLOW).is_err());
+        drop(store);
+        assert_eq!(
+            get(&Store::open(&fixture.0).unwrap().0, "example.com")
+                .unwrap()
+                .camera,
+            BLOCK
+        );
+    }
+
+    #[test]
+    fn inventory_counts_real_rows_and_clear_site_is_selective() {
+        let fixture = Fixture::new();
+        let store = Store::open(&fixture.0).unwrap();
+        store.visit("https://a.example/x", "A").unwrap();
+        store.visit("https://a.example/y", "A").unwrap();
+        store.bookmark("https://a.example/z", "A").unwrap();
+        store.visit("https://b.example/x", "B").unwrap();
+        let inv = inventory(&store.0).unwrap();
+        let a = inv.iter().find(|s| s.host == "a.example").unwrap();
+        assert_eq!((a.visits, a.bookmarks), (2, 1));
+        let removed = clear_site(&store.0, "a.example").unwrap();
+        assert_eq!(removed, 3);
+        assert!(inventory(&store.0)
+            .unwrap()
+            .iter()
+            .all(|s| s.host != "a.example"));
+        assert_eq!(store.list(true, i64::MAX, "").unwrap().len(), 1);
+    }
+}

@@ -6,6 +6,8 @@ mod downloads;
 mod feather;
 mod liquid;
 mod migration;
+mod privacy;
+mod recovery;
 mod scheduler;
 mod sessions;
 mod storage;

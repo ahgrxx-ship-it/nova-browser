@@ -12,7 +12,7 @@ use std::{
     thread::{self, JoinHandle},
 };
 
-use crate::storage::{safe_title, web_address, Store};
+use crate::storage::{safe_title, web_address};
 
 type Notify = extern "C" fn(usize);
 type ReadReply = extern "C" fn(*mut c_void, *const u8, usize);
@@ -40,6 +40,11 @@ enum Operation {
     Feather,
     ExportBookmarks,
     Suggest,
+    PrivacyGet,
+    PrivacySet,
+    PrivacyInventory,
+    PrivacyClear,
+    Backup,
 }
 
 impl Operation {
@@ -65,6 +70,11 @@ impl Operation {
             18 => Self::Feather,
             19 => Self::ExportBookmarks,
             20 => Self::Suggest,
+            21 => Self::PrivacyGet,
+            22 => Self::PrivacySet,
+            23 => Self::PrivacyInventory,
+            24 => Self::PrivacyClear,
+            25 => Self::Backup,
             _ => return None,
         })
     }
@@ -134,12 +144,12 @@ impl Worker {
         let thread = thread::Builder::new()
             .name("nort-storage".into())
             .spawn(move || {
-                let mut database = Store::open(&directory);
+                let mut database = crate::recovery::open_or_recover(&directory);
                 let mut pending = None;
                 let mut transfers = crate::downloads::Transfers::default();
                 while let Some(request) = requests.recv() {
                     if database.is_err() {
-                        database = Store::open(&directory);
+                        database = crate::recovery::open_or_recover(&directory);
                     }
                     let mut reply = serde_json::json!({"serial":request.serial, "ok":false});
                     if matches!(request.operation, Operation::Suggest) {
@@ -235,6 +245,22 @@ impl Worker {
                                 Ok(())
                             }
                             SetRestore => crate::sessions::set_restore(&store.0, request.key == 1),
+                            PrivacyGet => crate::privacy::get(&store.0, &request.url)
+                                .map(|p| reply["permissions"] = serde_json::json!(p)),
+                            PrivacySet => crate::privacy::set(
+                                &store.0,
+                                &request.url,
+                                request.key as u8,
+                                request.title.parse::<i64>().unwrap_or(-1),
+                            )
+                            .map(|p| reply["permissions"] = serde_json::json!(p)),
+                            PrivacyInventory => crate::privacy::inventory(&store.0)
+                                .map(|rows| reply["sites"] = serde_json::json!(rows)),
+                            PrivacyClear => crate::privacy::clear_site(&store.0, &request.url)
+                                .map(|removed| reply["removed"] = removed.into()),
+                            Backup => crate::recovery::create(store, &directory).map(|path| {
+                                reply["backup"] = path.to_string_lossy().to_string().into()
+                            }),
                         };
                         if outcome.is_ok() {
                             if matches!(request.operation, Visit | SaveSession) {
