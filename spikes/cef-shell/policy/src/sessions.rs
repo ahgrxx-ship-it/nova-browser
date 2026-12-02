@@ -104,7 +104,6 @@ impl Session {
                 safe_label(&workspace.name, 80)
                     && !workspace.tabs.is_empty()
                     && workspace.tabs.len() <= MAX_TABS
-                    && workspace.name != ""
                     && workspace.tabs.iter().all(|tab| {
                         safe_url(&tab.url)
                             && tab.title.chars().count() <= 240
