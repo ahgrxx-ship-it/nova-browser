@@ -41,11 +41,12 @@ file(READ "${nort_resources}/compass.svg" NORT_COMPASS)
 string(CONFIGURE "${NORT_NEW_TAB_TEMPLATE}" NORT_NEW_TAB_HTML @ONLY)
 string(REPLACE "action=\"https://duckduckgo.com/\"" "action=\"https://www.google.com/search\"" NORT_GOOGLE_TAB_HTML "${NORT_NEW_TAB_HTML}")
 string(REPLACE "<html lang=\"en\">" "<html lang=\"es\">" NORT_ES_TAB_HTML "${NORT_NEW_TAB_HTML}")
-string(REPLACE "<html lang=\"en\">" "<html lang=\"es\">" NORT_ES_GOOGLE_TAB_HTML "${NORT_GOOGLE_TAB_HTML}")
+string(REPLACE "<html lang=\"en\">" "<html lang=\"es\">" NORT_ES_GOOGLE_TAB_HTML "${NORT_NEW_TAB_HTML}")
 configure_file(resources/new_tab.h.in "${CMAKE_CURRENT_BINARY_DIR}/new_tab_html.h" @ONLY)
 add_library(nort-spike SHARED src/cef_host.cpp src/native_shell.cpp src/site_icons.cpp src/tab_manager.cpp
   src/temporary_profile.cpp src/browser_data.cpp src/profiles.cpp src/package_access.cpp src/bookmark_import.cpp
-  src/download_manager.cpp src/feather_engine.cpp src/trace_probe.cpp src/library_panel.cpp src/main_menu.cpp resources/main_menu.rc resources/library.rc resources/downloads.rc resources/profiles.rc resources/feather.rc)
+  src/download_manager.cpp src/feather_engine.cpp src/trace_probe.cpp src/library_panel.cpp src/main_menu.cpp
+  src/liquid_paint.cpp src/liquid_material.cpp resources/main_menu.rc resources/library.rc resources/downloads.rc resources/profiles.rc resources/feather.rc)
 SET_LIBRARY_TARGET_PROPERTIES(nort-spike)
 target_compile_features(nort-spike PRIVATE cxx_std_20)
 set_target_properties(nort-spike PROPERTIES
@@ -57,7 +58,7 @@ target_link_libraries(nort-spike PRIVATE
   libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS} "${policy_lib}"
   psapi userenv ntdll dbghelp synchronization ole32 dwmapi d2d1 shell32 uuid comdlg32 advapi32)
 
-find_program(POWERSHELL_EXECUTABLE pwsh REQUIRED)
+find_program(POWERSHELL_EXECUTABLE NAMES pwsh powershell.exe REQUIRED)
 set(nort_executable "${CEF_TARGET_OUT_DIR}/NORT.exe")
 set(nort_icon "${nort_resources}/nort.ico")
 set(nort_icon_script "${nort_resources}/set-bootstrap-icon.ps1")

@@ -5,6 +5,9 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# Avoid C# compiler picking up invalid LIB paths from MSBuild (missing ATL in BuildTools)
+$oldLib = $env:LIB
+$env:LIB = ''
 Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
@@ -49,7 +52,7 @@ $images = @(
         }
         $groupEntry = 6 + 14 * $index
         [Array]::Copy($data, $entry, $group, $groupEntry, 12)
-        [BitConverter]::GetBytes([ushort] ($index + 1)).CopyTo($group, $groupEntry + 12)
+        [BitConverter]::GetBytes([UInt16] ($index + 1)).CopyTo($group, $groupEntry + 12)
         $image = [byte[]]::new($length)
         [Array]::Copy($data, $offset, $image, 0, $length)
         ,$image
@@ -85,4 +88,5 @@ try {
     if (-not [NortIconResources]::EndUpdateResource($update, $discard) -and -not $discard) {
         throw [ComponentModel.Win32Exception]::new([Runtime.InteropServices.Marshal]::GetLastWin32Error())
     }
+    $env:LIB = $oldLib
 }

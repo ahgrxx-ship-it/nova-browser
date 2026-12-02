@@ -3,6 +3,9 @@
 #include "browser_data.h"
 #include "slate_tokens.h"
 #include "profiles.h"
+#include "liquid_material.h"
+#include "liquid_paint.h"
+#include "liquid_tokens.h"
 
 #include <commctrl.h>
 #include <dwmapi.h>
@@ -15,9 +18,11 @@
 namespace {
 constexpr wchar_t kWindowClass[] = L"NortCefPrototype";
 constexpr wchar_t kWindowTitle[] = L"NORT Browser";
+constexpr wchar_t kVeilClass[] = L"NortLiquidVeil";
+constexpr int kVeilHeight = 44;
 using namespace nort::slate;
-constexpr int kTabRowHeight = 40;
-constexpr int kToolbarHeight = kTabRowHeight + 44;
+constexpr int kTabRowHeight = 38;
+constexpr int kToolbarHeight = kTabRowHeight + 42;
 constexpr WORD kBootstrapIcon = 32512;
 
 void PaintRect(HDC dc, const RECT& bounds, COLORREF color) {
@@ -40,6 +45,146 @@ void PaintRounded(HDC dc, const RECT& bounds, int roundness, COLORREF fill, COLO
   SetDCBrushColor(dc, old_fill);
 }
 
+// The floating chrome layer. It is painted over the canvas so it can fade to
+// nothing at the bottom edge: the content below then reads as if it continues
+// behind the glass, without claiming per-pixel desktop transparency that the
+// Win32/CEF surface cannot provide.
+D2D1_COLOR_F ChromeColorAt(float y, UINT dpi) {
+  const float height =
+      std::max(1.0f, static_cast<float>(MulDiv(kToolbarHeight, static_cast<int>(dpi), 96)));
+  const float t = std::clamp(y / height, 0.0f, 1.0f);
+  const float eased = t * t * (3.0f - 2.0f * t);
+  return nort::liquid::Mix(
+      nort::liquid::Mix(nort::liquid::kGraphite, nort::liquid::kCarbon, 0.10f),
+      nort::liquid::kObsidian, eased * 0.96f);
+}
+
+// Paints the slice of the chrome gradient that a child control covers, using
+// the control's absolute position so owner-drawn buttons blend seamlessly into
+// the floating layer instead of showing flat rectangles.
+void PaintChromeSlice(HDC dc, const RECT& local, float absolute_top,
+                      float absolute_bottom, UINT dpi) {
+  nort::liquid::SurfaceStyle style;
+  style.top = ChromeColorAt(absolute_top, dpi);
+  style.bottom = ChromeColorAt(absolute_bottom, dpi);
+  style.border = {0.0f, 0.0f, 0.0f, 0.0f};
+  style.border_width = 0.0f;
+  style.sheen = {0.0f, 0.0f, 0.0f, 0.0f};
+  style.radius = 0.0f;
+  style.inner_highlight = false;
+  nort::liquid::PaintSurface(dc, local, style);
+}
+
+void PaintChrome(HDC dc, const RECT& bounds, UINT dpi) {
+  if (nort::liquid::HighContrast() || !nort::liquid::GlassEnabled()) {
+    PaintRect(dc, bounds, kBackground);
+    return;
+  }
+  PaintChromeSlice(dc, bounds, static_cast<float>(bounds.top),
+                   static_cast<float>(bounds.bottom), dpi);
+}
+
+// ---------------------------------------------------------------------------
+// Liquid veil
+//
+// The web content lives in an opaque CEF child window, so the toolbar cannot
+// be literally translucent over it with GDI. A tiny layered overlay paints a
+// static alpha gradient over the first rows of the page: the glass then fades
+// into the content instead of ending in a hard band. It is mouse-transparent,
+// never activates, repaints only on resize/DPI/theme changes and uses a 1-pixel
+// source bitmap stretched by the compositor, so its cost is negligible.
+// ---------------------------------------------------------------------------
+LRESULT CALLBACK VeilProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
+  if (message == WM_NCHITTEST) return HTTRANSPARENT;
+  if (message == WM_MOUSEACTIVATE) return MA_NOACTIVATE;
+  if (message == WM_ERASEBKGND) return 1;
+  if (message == WM_PAINT) {
+    ValidateRect(window, nullptr);
+    return 0;
+  }
+  return DefWindowProcW(window, message, wparam, lparam);
+}
+
+bool RegisterVeil() {
+  static const bool registered = [] {
+    WNDCLASSEXW veil_class{};
+    veil_class.cbSize = sizeof(veil_class);
+    veil_class.lpfnWndProc = VeilProc;
+    veil_class.hInstance = GetModuleHandleW(nullptr);
+    veil_class.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    veil_class.lpszClassName = kVeilClass;
+    if (RegisterClassExW(&veil_class)) return true;
+    return GetLastError() == ERROR_CLASS_ALREADY_EXISTS;
+  }();
+  return registered;
+}
+
+void UpdateVeil(HWND main, HWND veil, UINT dpi) {
+  if (!main || !veil) return;
+  if (!nort::liquid::GlassEnabled() || nort::liquid::HighContrast() ||
+      IsIconic(main) || !IsWindowVisible(main)) {
+    ShowWindow(veil, SW_HIDE);
+    return;
+  }
+  RECT client{};
+  GetClientRect(main, &client);
+  POINT origin{0, MulDiv(kToolbarHeight, static_cast<int>(dpi), 96)};
+  ClientToScreen(main, &origin);
+  const int width = client.right;
+  const int height = MulDiv(kVeilHeight, static_cast<int>(dpi), 96);
+  if (width <= 0 || height <= 0) {
+    ShowWindow(veil, SW_HIDE);
+    return;
+  }
+
+  BITMAPINFO info{};
+  info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+  info.bmiHeader.biWidth = width;
+  info.bmiHeader.biHeight = -height;
+  info.bmiHeader.biPlanes = 1;
+  info.bmiHeader.biBitCount = 32;
+  info.bmiHeader.biCompression = BI_RGB;
+  void* bits = nullptr;
+  const auto screen = GetDC(nullptr);
+  const auto memory = CreateCompatibleDC(screen);
+  const auto bitmap = CreateDIBSection(screen, &info, DIB_RGB_COLORS, &bits, nullptr, 0);
+  if (!screen || !memory || !bitmap || !bits) {
+    if (bitmap) DeleteObject(bitmap);
+    if (memory) DeleteDC(memory);
+    if (screen) ReleaseDC(nullptr, screen);
+    return;
+  }
+  const auto old = SelectObject(memory, bitmap);
+  const auto& canvas = nort::liquid::kCanvas;
+  const int r = static_cast<int>(canvas.r * 255.0f + 0.5f);
+  const int g = static_cast<int>(canvas.g * 255.0f + 0.5f);
+  const int b = static_cast<int>(canvas.b * 255.0f + 0.5f);
+  auto* pixels = static_cast<uint32_t*>(bits);
+  for (int y = 0; y < height; ++y) {
+    const float t = static_cast<float>(y) / static_cast<float>(height - 1);
+    const float alpha = 0.94f * (1.0f - t) * (1.0f - t);
+    const auto a = static_cast<uint32_t>(alpha * 255.0f + 0.5f);
+    const auto pr = static_cast<uint32_t>(r * alpha + 0.5f);
+    const auto pg = static_cast<uint32_t>(g * alpha + 0.5f);
+    const auto pb = static_cast<uint32_t>(b * alpha + 0.5f);
+    const uint32_t pixel = (a << 24) | (pr << 16) | (pg << 8) | pb;
+    for (int x = 0; x < width; ++x) pixels[y * width + x] = pixel;
+  }
+  POINT source{0, 0};
+  SIZE size{width, height};
+  BLENDFUNCTION blend{AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
+  SetWindowPos(veil, nullptr, origin.x, origin.y, width, height,
+               SWP_NOACTIVATE | SWP_NOZORDER | SWP_SHOWWINDOW);
+  UpdateLayeredWindow(veil, screen, &origin, &size, memory, &source, 0, &blend, ULW_ALPHA);
+  SelectObject(memory, old);
+  DeleteObject(bitmap);
+  DeleteDC(memory);
+  ReleaseDC(nullptr, screen);
+}
+
+// The chrome paints itself; owner-drawn buttons sample the same gradient so
+// their hit areas are invisible until hovered.
+
 HPEN IconPen(int width, COLORREF ink) {
   const LOGBRUSH brush{BS_SOLID, ink, 0};
   return ExtCreatePen(PS_GEOMETRIC | PS_SOLID | PS_ENDCAP_ROUND | PS_JOIN_ROUND,
@@ -55,13 +200,16 @@ const wchar_t* AddressPrompt() {
   return NortText(L"Search or enter an address", L"Busca o introduce una direcci\u00f3n");
 }
 enum ControlId { kBack = 100, kForward, kReload, kAddress, kGo, kTabs, kNewTab,
-                 kFavorite, kLibrary, kDownloads, kSettings, kOverflow, kSuggestions };
+                 kFavorite, kLibrary, kDownloads, kSettings, kOverflow, kSuggestions,
+                 kSidebarHome, kSidebarFavorites, kSidebarHistory, kSidebarDownloads,
+                 kSidebarExtensions, kSidebarPerformance, kSidebarSync, kSidebarProfile, kSidebarSettings };
 constexpr UINT_PTR kSuggestionTimer=1;
 enum Shortcut { kOpen, kClose, kNext, kPrevious, kLocation, kShowDownloads };
 constexpr UINT kShortcutMessage = WM_APP + 1;
 constexpr UINT kFinishTabCloseMessage = WM_APP + 2;
 constexpr UINT kContinueWindowCloseMessage = WM_APP + 3;
 constexpr UINT kAddressFocusMessage = WM_APP + 4;
+constexpr UINT kSidebarToggleMessage = WM_APP + 5;
 thread_local NativeShell* active_shell = nullptr;
 }  // namespace
 
@@ -88,6 +236,15 @@ bool NativeShell::Create(HINSTANCE instance) {
                             CW_USEDEFAULT, CW_USEDEFAULT, 1000, 720,
                             nullptr, nullptr, instance, this);
   if (!window_) return false;
+  // Ask the compositor for the Liquid material. Degrades silently to the solid
+  // Slate surface when Mica is unavailable (old build, high contrast, saver).
+  nort::liquid::ApplyMainWindow(window_);
+  if (RegisterVeil()) {
+    veil_ = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW |
+                                WS_EX_NOACTIVATE,
+                            kVeilClass, L"", WS_POPUP, 0, 0, 0, 0, window_, nullptr,
+                            instance, nullptr);
+  }
   active_shell = this;
   key_hook_ = SetWindowsHookExW(WH_GETMESSAGE, MessageHook, nullptr, GetCurrentThreadId());
   if (!key_hook_) {
@@ -159,8 +316,75 @@ bool NativeShell::CreateControls() {
   UpdateTheme();
   UpdateFont();
   SetHistory(false, false);
+  if (!CreateSidebar()) return false;
   Layout();
   return original_address_proc_ != nullptr;
+}
+
+bool NativeShell::CreateSidebar() {
+  const auto instance = GetModuleHandleW(nullptr);
+  WNDCLASSEXW sidebar_class{};
+  sidebar_class.cbSize = sizeof(sidebar_class);
+  sidebar_class.hInstance = instance;
+  sidebar_class.lpszClassName = L"NortSidebar";
+  sidebar_class.lpfnWndProc = [](HWND w, UINT m, WPARAM wp, LPARAM lp) -> LRESULT {
+    return DefWindowProcW(w, m, wp, lp);
+  };
+  sidebar_class.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+  sidebar_class.hbrBackground = nullptr;
+  if (!RegisterClassExW(&sidebar_class)) return false;
+
+  // Create as child window so it moves with main window and shares Z-order
+  sidebar_ = CreateWindowExW(0,
+                             L"NortSidebar", L"", WS_CHILD | WS_VISIBLE,
+                             0, 0, Px(kSidebarWidth), 400,
+                             window_, nullptr, instance, this);
+  if (!sidebar_) return false;
+  SetWindowSubclass(sidebar_, SidebarProc, 1, reinterpret_cast<DWORD_PTR>(this));
+
+  const auto add = [this, instance](const wchar_t* label, ControlId id, nort::Glyph glyph) -> HWND {
+    const auto btn = CreateWindowExW(0, L"BUTTON", label,
+                                     WS_CHILD | WS_VISIBLE | BS_OWNERDRAW,
+                                     0, 0, Px(kSidebarWidth), Px(36),
+                                     sidebar_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
+                                     instance, nullptr);
+    if (btn) {
+      SetWindowLongPtrW(btn, GWLP_USERDATA, static_cast<LONG_PTR>(glyph));
+      sidebar_buttons_.push_back(btn);
+      if (!SetWindowSubclass(btn, SurfaceProc, 1, reinterpret_cast<DWORD_PTR>(this))) {
+        return nullptr;
+      }
+    }
+    return btn;
+  };
+
+  add(NortText(L"Home", L"Inicio"), kSidebarHome, nort::Glyph::Home);
+  add(NortText(L"Favorites", L"Favoritos"), kSidebarFavorites, nort::Glyph::Star);
+  add(NortText(L"History", L"Historial"), kSidebarHistory, nort::Glyph::History);
+  add(NortText(L"Downloads", L"Descargas"), kSidebarDownloads, nort::Glyph::Download);
+  add(NortText(L"Extensions", L"Extensiones"), kSidebarExtensions, nort::Glyph::Extensions);
+  add(NortText(L"Performance", L"Rendimiento"), kSidebarPerformance, nort::Glyph::Feather);
+  add(NortText(L"Sync", L"Sincronizaci\u00f3n"), kSidebarSync, nort::Glyph::Globe);
+  add(NortText(L"Profile", L"Perfil"), kSidebarProfile, nort::Glyph::Profile);
+  add(NortText(L"Settings", L"Ajustes"), kSidebarSettings, nort::Glyph::Settings);
+
+  // Add tooltips
+  if (tips_) {
+    for (auto btn : sidebar_buttons_) {
+      TTTOOLINFOW tip{};
+      tip.cbSize = sizeof(tip);
+      tip.uFlags = TTF_IDISHWND | TTF_SUBCLASS;
+      tip.hwnd = sidebar_;
+      tip.uId = reinterpret_cast<UINT_PTR>(btn);
+      tip.lpszText = LPSTR_TEXTCALLBACKW;
+      SendMessageW(tips_, TTM_ADDTOOLW, 0, reinterpret_cast<LPARAM>(&tip));
+    }
+  }
+
+  if (!sidebar_visible_) {
+    ShowWindow(sidebar_, SW_HIDE);
+  }
+  return true;
 }
 
 RECT NativeShell::ContentBounds() const {
@@ -181,11 +405,9 @@ void NativeShell::UpdateTheme() {
                    (contrast.dwFlags & HCF_HIGHCONTRASTON) != 0;
   const BOOL dark = !high_contrast_;
   DwmSetWindowAttribute(window_, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof(dark));
-  const COLORREF caption = high_contrast_ ? DWMWA_COLOR_DEFAULT : kBackground;
-  const COLORREF ink = high_contrast_ ? DWMWA_COLOR_DEFAULT : kText;
-  DwmSetWindowAttribute(window_, DWMWA_CAPTION_COLOR, &caption, sizeof(caption));
-  DwmSetWindowAttribute(window_, DWMWA_TEXT_COLOR, &ink, sizeof(ink));
-  if (!field_brush_) field_brush_ = CreateSolidBrush(kSurface);
+  nort::liquid::ApplyMainWindow(window_);
+  if (field_brush_) DeleteObject(field_brush_);
+  field_brush_ = CreateSolidBrush(high_contrast_ ? kSurface : nort::liquid::kCrystalRef);
   RedrawWindow(window_, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
 }
 
@@ -207,7 +429,8 @@ void NativeShell::UpdateFont() {
 RECT NativeShell::AddressBounds() const {
   RECT bounds{};
   GetClientRect(window_, &bounds);
-  return {Px(120), Px(kTabRowHeight + 4), bounds.right - Px(128), Px(kToolbarHeight - 8)};
+  return {Px(120), Px(kTabRowHeight + 3), bounds.right - Px(128),
+          Px(kToolbarHeight - 6)};
 }
 
 void NativeShell::Layout() {
@@ -221,30 +444,52 @@ void NativeShell::Layout() {
   const int width = std::clamp((strip_space - Px(6)) / count, Px(108), Px(216));
   const int strip_width = std::min(strip_space, width * count + Px(6));
   TabCtrl_SetItemSize(tabs_, width, Px(32));
-  MoveWindow(tabs_, Px(40), Px(4), strip_width, Px(38), TRUE);
+  MoveWindow(tabs_, Px(40), Px(3), strip_width, Px(38), TRUE);
   if(const auto arrows=FindWindowExW(tabs_,nullptr,UPDOWN_CLASSW,nullptr))ShowWindow(arrows,SW_HIDE);
-  MoveWindow(new_tab_, Px(44) + strip_width, Px(6), Px(32), Px(32), TRUE);
+  MoveWindow(new_tab_, Px(44) + strip_width, Px(3), Px(32), Px(32), TRUE);
   ShowWindow(overflow_, overflow ? SW_SHOWNA : SW_HIDE);
-  if (overflow) MoveWindow(overflow_, bounds.right - Px(40), Px(6), Px(32), Px(32), TRUE);
+  if (overflow) MoveWindow(overflow_, bounds.right - Px(40), Px(3), Px(32), Px(32), TRUE);
 
   const RECT field = AddressBounds();
-  MoveWindow(back_, Px(8), row + Px(6), Px(32), Px(32), TRUE);
-  MoveWindow(forward_, Px(44), row + Px(6), Px(32), Px(32), TRUE);
-  MoveWindow(reload_, Px(80), row + Px(6), Px(32), Px(32), TRUE);
-  MoveWindow(go_, field.left + Px(6), row + Px(8), Px(28), Px(28), TRUE);
+  MoveWindow(back_, Px(8), row + Px(3), Px(32), Px(32), TRUE);
+  MoveWindow(forward_, Px(44), row + Px(3), Px(32), Px(32), TRUE);
+  MoveWindow(reload_, Px(80), row + Px(3), Px(32), Px(32), TRUE);
+  MoveWindow(go_, field.left + Px(6), row + Px(6), Px(28), Px(28), TRUE);
   LayoutAddressEdit(field);
-  MoveWindow(favorite_, field.right - Px(34), row + Px(8), Px(28), Px(28), TRUE);
-  MoveWindow(downloads_, field.right + Px(8), row + Px(6), Px(32), Px(32), TRUE);
-  MoveWindow(settings_, field.right + Px(48), row + Px(6), Px(32), Px(32), TRUE);
-  MoveWindow(library_, field.right + Px(88), row + Px(6), Px(32), Px(32), TRUE);
+  MoveWindow(favorite_, field.right - Px(34), row + Px(6), Px(28), Px(28), TRUE);
+  // Move toolbar actions to sidebar; keep only compact window controls
+  MoveWindow(library_, field.right + Px(10), row + Px(3), Px(32), Px(32), TRUE);
   InvalidateRect(window_, nullptr, FALSE);
   browser_.Resize(bounds);
+  UpdateVeil(window_, veil_, dpi_);
+  LayoutSidebar();
+}
+
+void NativeShell::LayoutSidebar() {
+  if (!sidebar_ || !sidebar_visible_) return;
+  RECT client{};
+  GetClientRect(window_, &client);
+  const int sidebar_w = Px(kSidebarWidth);
+  const int x = sidebar_right_ ? client.right - sidebar_w : 0;
+  const int y = Px(kToolbarHeight);
+  const int h = client.bottom - y;
+  SetWindowPos(sidebar_, HWND_TOP, x, y, sidebar_w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+
+  const int btn_w = sidebar_w - Px(8);
+  const int btn_h = Px(36);
+  const int gap = Px(4);
+  int y_pos = Px(12);
+  for (size_t i = 0; i < sidebar_buttons_.size(); ++i) {
+    MoveWindow(sidebar_buttons_[i], Px(4), y_pos, btn_w, btn_h, TRUE);
+    y_pos += btn_h + gap;
+  }
+  InvalidateRect(sidebar_, nullptr, FALSE);
 }
 
 void NativeShell::LayoutAddressEdit(const RECT& field) {
   const int left = field.left + Px(36);
   const int badge = transport_ != Transport::Unknown && field.right - field.left >= Px(280) ? Px(48) : 0;
-  MoveWindow(address_, left, Px(kTabRowHeight) + Px(12),
+  MoveWindow(address_, left, Px(kTabRowHeight) + Px(7),
              std::max(1, static_cast<int>(field.right) - Px(40) - badge - left), Px(22), TRUE);
 }
 
@@ -340,7 +585,7 @@ void NativeShell::DrawTabs(HWND window) {
   const auto dc = BeginPaint(window, &paint);
   RECT area{};
   GetClientRect(window, &area);
-  PaintRect(dc, area, kBackground);
+  PaintChrome(dc, area, dpi_);
   SetBkMode(dc, TRANSPARENT);
   if (font_) SelectObject(dc, font_);
   const int selected = TabCtrl_GetCurSel(window);
@@ -354,10 +599,28 @@ void NativeShell::DrawTabs(HWND window) {
     InflateRect(&tab, -Px(2), 0);
     const bool active = index == selected;
     const bool hover = PtInRect(&tab, cursor) != FALSE;
-    if (active || hover) PaintRounded(dc, tab, Px(16), active ? kSelection : kSurface, active ? kBorder : kSurface);
-    if(active) {
-      const RECT accent{tab.left+Px(18),tab.bottom-Px(3),tab.right-Px(18),tab.bottom-Px(1)};
-      PaintRect(dc,accent,kAccent);
+    if (active || hover) {
+      const auto radius = static_cast<float>(Px(12));
+      nort::liquid::SurfaceStyle style =
+          active ? nort::liquid::CrystalSurface(radius)
+                 : nort::liquid::InsetSurface(radius);
+      if (!active) {
+        style.top = D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.05f);
+        style.bottom = D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.018f);
+        style.border = D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.04f);
+        style.inner_highlight = false;
+      } else {
+        // Active tab sits a hair above the strip: a static shadow lift.
+        nort::liquid::PaintShadow(dc, tab, radius, 4, 0.16f);
+      }
+      nort::liquid::PaintSurface(dc, tab, style);
+    }
+    if (active) {
+      RECT accent{tab.left + Px(18), tab.bottom - Px(3), tab.right - Px(18),
+                  tab.bottom - Px(1)};
+      nort::liquid::PaintSurface(dc, accent,
+                                 nort::liquid::AccentSurface(
+                                     static_cast<float>(Px(1))));
     }
     wchar_t label[128]{};
     TCITEMW item{};
@@ -423,9 +686,22 @@ void NativeShell::DrawButton(const DRAWITEMSTRUCT& item) {
     PaintRect(dc, item.rcItem, GetSysColor(active ? COLOR_HIGHLIGHT : COLOR_BTNFACE));
   } else {
     const bool in_field = item.CtlID == kFavorite || item.CtlID == kGo;
-    PaintRect(dc, item.rcItem, in_field ? kSurface : kBackground);
-    if ((hover || active) && !disabled) {
-      PaintRounded(dc, item.rcItem, Px(12), active || in_field ? kElevated : kSurface, kBorder);
+    RECT parent = item.rcItem;
+    MapWindowPoints(item.hwndItem, window_, reinterpret_cast<POINT*>(&parent), 2);
+    PaintChromeSlice(dc, item.rcItem, static_cast<float>(parent.top),
+                     static_cast<float>(parent.bottom), dpi_);
+    if (hover || active || in_field) {
+      const auto radius = static_cast<float>(Px(10));
+      nort::liquid::SurfaceStyle style = in_field
+                                             ? nort::liquid::InsetSurface(radius)
+                                             : nort::liquid::CrystalSurface(radius);
+      if (!in_field && !active) {
+        style.top = D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.07f);
+        style.bottom = D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.03f);
+        style.border = D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.07f);
+      }
+      if (active && !in_field) style = nort::liquid::AccentSurface(radius);
+      nort::liquid::PaintSurface(dc, item.rcItem, style);
     }
   }
   const auto glyph = [&] {
@@ -567,6 +843,75 @@ LRESULT CALLBACK NativeShell::SurfaceProc(HWND window, UINT message, WPARAM wpar
     InvalidateRect(window, nullptr, FALSE);
   }
   return DefSubclassProc(window, message, wparam, lparam);
+}
+
+LRESULT CALLBACK NativeShell::SidebarProc(HWND window, UINT message, WPARAM wparam,
+    LPARAM lparam, UINT_PTR, DWORD_PTR data) {
+  auto* shell = reinterpret_cast<NativeShell*>(data);
+  if (message == WM_PAINT) {
+    PAINTSTRUCT ps{};
+    BeginPaint(window, &ps);
+    shell->DrawSidebar(ps.hdc);
+    EndPaint(window, &ps);
+    return 0;
+  }
+  if (message == WM_ERASEBKGND) return 1;
+  if (message == WM_MOUSEMOVE || message == WM_MOUSELEAVE ||
+      message == WM_SETFOCUS || message == WM_KILLFOCUS) {
+    InvalidateRect(window, nullptr, FALSE);
+  }
+  if (message == WM_SIZE) {
+    // Invalidate to repaint with new size
+    InvalidateRect(window, nullptr, FALSE);
+  }
+  if (message == WM_WINDOWPOSCHANGED) {
+    // Ensure sidebar stays properly positioned within parent
+    shell->LayoutSidebar();
+  }
+  return DefSubclassProc(window, message, wparam, lparam);
+}
+
+void NativeShell::DrawSidebar(HDC dc) {
+  if (!sidebar_) return;
+  RECT bounds{};
+  GetClientRect(sidebar_, &bounds);
+  if (bounds.right <= bounds.left || bounds.bottom <= bounds.top) return;
+
+  if (high_contrast_) {
+    PaintRect(dc, bounds, kBackground);
+    return;
+  }
+  if (!nort::liquid::GlassEnabled() || !nort::liquid::CompositionAvailable()) {
+    PaintRect(dc, bounds, nort::liquid::kCrystalRef);
+    return;
+  }
+  const auto style = nort::liquid::PanelSurface(12.0f);
+  nort::liquid::PaintSurface(dc, bounds, style);
+}
+
+void NativeShell::ToggleSidebar() {
+  SetSidebarVisible(!sidebar_visible_);
+}
+
+void NativeShell::SetSidebarVisible(bool visible) {
+  if (sidebar_visible_ == visible) return;
+  sidebar_visible_ = visible;
+  if (sidebar_) {
+    if (visible) {
+      ShowWindow(sidebar_, SW_SHOWNA);
+    } else {
+      ShowWindow(sidebar_, SW_HIDE);
+    }
+    LayoutSidebar();
+    InvalidateRect(window_, nullptr, FALSE);
+  }
+}
+
+void NativeShell::SetSidebarPosition(bool right) {
+  if (sidebar_right_ == right) return;
+  sidebar_right_ = right;
+  LayoutSidebar();
+  InvalidateRect(window_, nullptr, FALSE);
 }
 
 void NativeShell::SetTabs(const std::vector<std::wstring>& titles, const std::vector<int>& ids) {
@@ -889,8 +1234,13 @@ LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
     }
     case WM_SETTINGCHANGE:
     case WM_SYSCOLORCHANGE:
+    case WM_THEMECHANGED:
       UpdateTheme();
       break;
+    case WM_DWMCOMPOSITIONCHANGED:
+      nort::liquid::ApplyMainWindow(window_);
+      RedrawWindow(window_, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
+      return 0;
     case WM_ERASEBKGND:
       if (!high_contrast_) return 1;
       break;
@@ -900,15 +1250,29 @@ LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
       RECT toolbar = ContentBounds();
       toolbar.bottom = toolbar.top;
       toolbar.top = 0;
-      PaintRect(dc, toolbar, high_contrast_ ? GetSysColor(COLOR_BTNFACE) : kBackground);
-      if (!high_contrast_) {
+      if (high_contrast_) {
+        PaintRect(dc, toolbar, GetSysColor(COLOR_BTNFACE));
+      } else {
+        // The chrome fades into the canvas at its lower edge, so the page reads
+        // as a continuous plane behind a floating pane of glass.
+        PaintChrome(dc, toolbar, dpi_);
         const auto icon = reinterpret_cast<HICON>(GetClassLongPtrW(window_, GCLP_HICONSM));
-        if (icon) DrawIconEx(dc, Px(10), Px(12), icon, Px(20), Px(20), 0, nullptr, DI_NORMAL);
+        if (icon) DrawIconEx(dc, Px(10), Px(9), icon, Px(20), Px(20), 0, nullptr, DI_NORMAL);
         const RECT field = AddressBounds();
-        PaintRounded(dc, field, Px(20), kSurface, GetFocus() == address_ ? kAccent : kBorder);
+        nort::liquid::SurfaceStyle capsule =
+            nort::liquid::CrystalSurface(static_cast<float>(Px(16)));
+        capsule.top = nort::liquid::Mix(nort::liquid::kCanvas, nort::liquid::kCrystal, 0.55f);
+        capsule.bottom = nort::liquid::Mix(nort::liquid::kCrystal, nort::liquid::kCanvas, 0.25f);
+        if (GetFocus() == address_) {
+          nort::liquid::PaintFocusGlow(dc, field, static_cast<float>(Px(16)), 0.45f);
+        }
+        nort::liquid::PaintSurface(dc, field, capsule);
         PaintTransport(dc, field);
-        const RECT line{0, toolbar.bottom - Px(2), toolbar.right, toolbar.bottom};
-        PaintRect(dc, line, loading_ ? kAccent : kBorder);
+        if (loading_) {
+          const RECT line{Px(12), toolbar.bottom - Px(2), toolbar.right - Px(12),
+                          toolbar.bottom};
+          nort::liquid::PaintDivider(dc, line, nort::liquid::kAccentSoft);
+        }
       }
       EndPaint(window_, &paint);
       return 0;
@@ -917,7 +1281,7 @@ LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
       if (!high_contrast_ && field_brush_ && reinterpret_cast<HWND>(lparam) == address_) {
         const auto dc = reinterpret_cast<HDC>(wparam);
         SetTextColor(dc, kText);
-        SetBkColor(dc, kSurface);
+        SetBkColor(dc, nort::liquid::kCrystalRef);
         return reinterpret_cast<LRESULT>(field_brush_);
       }
       break;
@@ -954,6 +1318,15 @@ LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
       break;
     case WM_SIZE:
       if (address_) Layout();
+      if (sidebar_) LayoutSidebar();
+      return 0;
+    case WM_MOVE:
+    case WM_WINDOWPOSCHANGED:
+      UpdateVeil(window_, veil_, dpi_);
+      if (sidebar_) LayoutSidebar();
+      return 0;
+    case WM_SHOWWINDOW:
+      UpdateVeil(window_, veil_, dpi_);
       return 0;
     case WM_GETMINMAXINFO:
       reinterpret_cast<MINMAXINFO*>(lparam)->ptMinTrackSize = {Px(424), Px(265)};
