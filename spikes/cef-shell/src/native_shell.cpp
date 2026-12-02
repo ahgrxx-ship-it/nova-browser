@@ -1,4 +1,5 @@
 #include "native_shell.h"
+#include "page_commands.h"
 #include "vector_icons.h"
 #include "browser_data.h"
 #include "slate_tokens.h"
@@ -204,7 +205,7 @@ enum ControlId { kBack = 100, kForward, kReload, kAddress, kGo, kTabs, kNewTab,
                  kSidebarHome, kSidebarFavorites, kSidebarHistory, kSidebarDownloads,
                  kSidebarExtensions, kSidebarPerformance, kSidebarSync, kSidebarProfile, kSidebarSettings };
 constexpr UINT_PTR kSuggestionTimer=1;
-enum Shortcut { kOpen, kClose, kNext, kPrevious, kLocation, kShowDownloads };
+enum Shortcut { kOpen, kClose, kNext, kPrevious, kLocation, kShowDownloads, kReopen };
 constexpr UINT kShortcutMessage = WM_APP + 1;
 constexpr UINT kFinishTabCloseMessage = WM_APP + 2;
 constexpr UINT kContinueWindowCloseMessage = WM_APP + 3;
@@ -1080,12 +1081,20 @@ void NativeShell::PostAddressFocus() {
 bool NativeShell::PostShortcut(int key, bool control, bool shift, bool alt, bool repeat) {
   if (!control || alt) return false;
   int shortcut;
-  if (key == 'T' && !shift) shortcut = kOpen;
-  else if (key == 'W' && !shift) shortcut = kClose;
-  else if (key == 'L' && !shift) shortcut = kLocation;
+  if (key == 'L' && !shift) shortcut = kLocation;
   else if (key == 'J' && !shift) shortcut = kShowDownloads;
-  else if (key == VK_TAB) shortcut = shift ? kPrevious : kNext;
-  else return false;
+  else {
+    const auto command = nort::atlas::TabShortcut(key, control, shift, alt);
+    if (!command) return false;
+    switch (*command) {
+      case nort::atlas::TabCommand::NewTab: shortcut = kOpen; break;
+      case nort::atlas::TabCommand::CloseTab: shortcut = kClose; break;
+      case nort::atlas::TabCommand::NextTab: shortcut = kNext; break;
+      case nort::atlas::TabCommand::PreviousTab: shortcut = kPrevious; break;
+      case nort::atlas::TabCommand::ReopenClosed: shortcut = kReopen; break;
+      default: return false;
+    }
+  }
   if (!repeat || shortcut == kNext || shortcut == kPrevious) {
     PostMessageW(window_, kShortcutMessage, shortcut, 0);
   }
@@ -1382,6 +1391,7 @@ LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
         case kClose: browser_.CloseActiveTab(); return 0;
         case kNext: browser_.CycleTab(false); return 0;
         case kPrevious: browser_.CycleTab(true); return 0;
+        case kReopen: browser_.ReopenClosedTab(); return 0;
       }
       return 0;
     case kFinishTabCloseMessage:
