@@ -61,3 +61,6 @@ nort-trace-*/
 # Local agent/tool config
 opencode.json
 build-ascension/
+
+# CPU Oblivion local evidence
+reports/
