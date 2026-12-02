@@ -77,7 +77,7 @@ impl Store {
                  ) STRICT;
                  PRAGMA user_version=1;",
             )?,
-            1..=9 => (),
+            1..=10 => (),
             _ => return Err(rusqlite::Error::InvalidQuery),
         }
         if version < 2 {
@@ -117,6 +117,9 @@ impl Store {
         if version < 9 {
             crate::maintenance::migrate(&tx)?;
         }
+        if version < 10 {
+            crate::privacy::migrate_hosts(&tx)?;
+        }
         tx.commit()?;
         Ok(Self(db))
     }
@@ -130,17 +133,20 @@ impl Store {
     #[cfg(test)]
     pub(crate) fn bookmark(&self, url: &str, title: &str) -> rusqlite::Result<()> {
         self.0.execute(
-            "INSERT INTO bookmarks(url, title) VALUES (?1, ?2)
+            "INSERT INTO bookmarks(url, title, host) VALUES (?1, ?2, ?3)
              ON CONFLICT(url) DO NOTHING",
-            params![url, title],
+            params![url, title, crate::privacy::host_of(url).unwrap_or_default()],
         )?;
         Ok(())
     }
 
     pub fn visit(&self, url: &str, title: &str) -> rusqlite::Result<i64> {
+        // The host is parsed once on write so the inventory and a selective
+        // clear can use an index instead of re-reading every URL.
+        let host = crate::privacy::host_of(url).unwrap_or_default();
         self.0
-            .prepare_cached("INSERT INTO visits(url, title) VALUES (?1, ?2)")?
-            .execute(params![url, title])?;
+            .prepare_cached("INSERT INTO visits(url, title, host) VALUES (?1, ?2, ?3)")?
+            .execute(params![url, title, host])?;
         Ok(self.0.last_insert_rowid())
     }
 
@@ -151,8 +157,8 @@ impl Store {
         let removed = tx.execute("DELETE FROM bookmarks WHERE url = ?1", [url])? != 0;
         if !removed {
             tx.execute(
-                "INSERT INTO bookmarks(url, title) VALUES (?1, ?2)",
-                params![url, title],
+                "INSERT INTO bookmarks(url, title, host) VALUES (?1, ?2, ?3)",
+                params![url, title, crate::privacy::host_of(url).unwrap_or_default()],
             )?;
         }
         tx.commit()?;
