@@ -91,7 +91,8 @@ dialog .actions {
 .saved .iconbtn { width: 32px; height: 32px; border-radius: 10px; }
 #rows { max-height: 30vh; overflow: auto; margin-top: 10px; padding-right: 4px; }
 #rows .saved-row { display: flex; align-items: center; justify-content: space-between; padding: 8px 4px; gap: 10px; }
-#rows .saved-row .iconbtn:hover { background: rgba(237,96,104,0.15); color: #ED6068; }
+#rows .saved-row .iconbtn:hover, #rows .saved-row .iconbtn.armed { background: rgba(237,96,104,0.15); color: #ED6068; }
+#rows .saved-row .iconbtn.armed { background: rgba(237,96,104,0.28); }
 #feedback { font-size: 12px; color: var(--muted); min-height: 16px; }
 
 svg.icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }

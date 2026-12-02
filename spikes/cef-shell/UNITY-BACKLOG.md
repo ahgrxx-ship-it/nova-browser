@@ -18,7 +18,7 @@
 | U-104 | Espacios/fijadas/grupos no persisten. | Esquema SQLite y migración con pruebas de reapertura. |
 | U-105 | *(mitad hecha)* Zoom persistente por host con reaplicación al cargar (`bdda850`); falta el atajo global con foco en Chrome runtime. | Manejar `PageShortcut` también en `NativeShell::PostShortcut`. |
 | U-106 | *(mitad hecha)* Maintenance tiene FFI 26-28 y panel manual (`dd11f09`); falta programación automática. | Ejecutar poda/compactación al cerrar o cada N días con umbral, y probar reapertura. |
-| U-107 | Home: no se pueden borrar accesos existentes. | Renderizar `#rows` con borrado confirmado y test de datos. |
+| U-107 | *(resuelto)* Home renderiza `#rows` con borrado en dos pasos; el test Node cubre la lista vacía persistida, URLs, límites y no mutación. | Ver la pantalla en Windows sigue pendiente. |
 | U-108 | *(disparador resuelto)* El workflow Linux cubre `mission-**` (`98a8031`), pero su ejecución no se puede observar sin token. | Abrir Actions en GitHub y corregir el primer fallo real. |
 
 ## P2

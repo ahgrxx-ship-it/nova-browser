@@ -6,7 +6,7 @@ producto.
 
 | Función | Agente | Commit | Estado | B | I | P | T | C | Limitaciones |
 |---|---|---|---|---|---|---|---|---|---|
-| Home (logo, buscador, accesos, wallpaper) | Horizon/Verde | 6fd111e, f0e8e8d | PROBADO (contenido) | ✔ | ✔ | ✔ local | ✔ Node | ✘ CEF | Sin render verificado en Windows |
+| Home (logo, buscador, accesos borrables, wallpaper) | Horizon/Verde/UNITY | 6fd111e, f0e8e8d | PROBADO (contenido) | ✔ | ✔ | ✔ local | ✔ Node | ✘ CEF | Borrado en dos pasos; sin render verificado en Windows |
 | Menú Liquid por secciones | Horizon/Verde | 9bdd967, 159b825 | INTEGRADO | ✔ | ✔ | — | ✔ geometría | ✘ | Compilar/ver en Windows |
 | Sidebar eliminada | Horizon | 9bdd967 | VERIFICADO (guard) | ✔ | — | — | ✔ CMake | ✘ | Guard impide regresión |
 | Navegación/omnibox | Atlas | base | INTEGRADO | ✔ | ✔ | historial | ✔ Rust | ✘ | Validación real pendiente |

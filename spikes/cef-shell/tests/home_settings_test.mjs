@@ -74,4 +74,35 @@ for (const source of ["", "image", null, 7]) {
   assert.equal(sanitizeWallpaper({ source }).source, "default");
 }
 
+// Shortcut management: removal must persist, including the empty list.
+const { sanitizeShortcuts, removeShortcut } = context.__nortHomeSettings;
+assert.ok(sanitizeShortcuts && removeShortcut, "home.js must expose shortcut helpers");
+const stored = [
+  { label: "  Google  ", url: "https://www.google.com/" },
+  { label: "GitHub", url: "https://github.com/" },
+];
+const normalized = sanitizeShortcuts(stored);
+assert.deepEqual(normalized.map(x => x.label), ["Google", "GitHub"]);
+assert.notEqual(normalized[0], stored[0], "sanitizing must not alias stored rows");
+assert.equal(stored[0].label, "  Google  ", "stored rows must not be mutated");
+
+// An explicit empty list is valid: the user removed every shortcut and the
+// defaults must not return on the next start.
+assert.deepEqual([...sanitizeShortcuts([])], []);
+assert.equal(sanitizeShortcuts(null), null);
+assert.equal(sanitizeShortcuts({ length: 0 }), null);
+assert.equal(sanitizeShortcuts([{ label: "x", url: "javascript:alert(1)" }]), null);
+assert.equal(sanitizeShortcuts([{ label: "   ", url: "https://a.example/" }]), null);
+assert.equal(sanitizeShortcuts([{ label: "x".repeat(41), url: "https://a.example/" }]), null);
+assert.equal(sanitizeShortcuts(Array.from({ length: 13 }, (_, i) =>
+  ({ label: "x" + i, url: "https://a.example/" + i }))), null);
+
+const withoutGitHub = removeShortcut(normalized, "https://github.com/");
+assert.deepEqual(withoutGitHub.map(x => x.url), ["https://www.google.com/"]);
+assert.equal(normalized.length, 2, "removal must return a new list");
+assert.equal(removeShortcut(normalized, "https://unknown.example/").length, 2);
+assert.deepEqual([...sanitizeShortcuts(removeShortcut(normalized, "https://www.google.com/"))]
+  .map(x => x.label), ["GitHub"]);
+assert.deepEqual([...sanitizeShortcuts(removeShortcut(withoutGitHub, "https://www.google.com/"))], []);
+
 console.log("home_settings: ok");

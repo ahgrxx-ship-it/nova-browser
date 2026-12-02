@@ -52,12 +52,25 @@
         u.hostname.toLowerCase().replace(/\.$/, "") !== "nort.invalid";
     } catch { return false; }
   }
+  function validShortcut(value) {
+    return Boolean(value) && safe(value.url) && typeof value.label === "string" &&
+      value.label.trim().length > 0 && value.label.length <= 40;
+  }
+  // An empty list is valid and intentional: it means the user removed every
+  // shortcut and the defaults must not come back on the next start.
+  function sanitizeShortcuts(list) {
+    if (!Array.isArray(list) || list.length > 12 || !list.every(validShortcut)) return null;
+    return list.map(({label, url}) => ({label: label.trim(), url}));
+  }
+  function removeShortcut(list, url) {
+    return list.filter(item => item.url !== url);
+  }
   let items = defaults.map(([label, url]) => ({label, url}));
   try {
     const raw = localStorage.getItem(key);
     const list = raw && raw.length <= 32768 && JSON.parse(raw);
-    if (Array.isArray(list) && list.length <= 12 && list.every(x => x && safe(x.url) &&
-        typeof x.label === "string" && x.label.trim() && x.label.length <= 40)) items = list;
+    const stored = sanitizeShortcuts(list);
+    if (stored) items = stored;
   } catch { }
   let wpSettings = sanitizeWallpaper(null);
   try {
@@ -65,7 +78,7 @@
     wpSettings = sanitizeWallpaper(raw && JSON.parse(raw));
   } catch { }
   // Exposed for tests and diagnostics only; no DOM is touched above this guard.
-  globalThis.__nortHomeSettings = {sanitizeWallpaper, validWallpaperUrl};
+  globalThis.__nortHomeSettings = {sanitizeWallpaper, validWallpaperUrl, sanitizeShortcuts, removeShortcut};
   if (typeof document === "undefined") return;
   const container = el("shortcuts-island");
   const title = t("Shortcuts", "Accesos directos");
@@ -101,6 +114,48 @@
     catch { el("feedback").textContent = t("Could not save shortcuts.", "No se pudieron guardar los accesos."); return false; }
     items = next; render(); return true;
   }
+  function renderManager() {
+    const rows = el("rows");
+    rows.replaceChildren();
+    for (const item of items) {
+      const row = document.createElement("div");
+      row.className = "saved-row";
+      const name = document.createElement("span");
+      name.textContent = item.label;
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "iconbtn";
+      remove.setAttribute("aria-label", t("Remove " + item.label, "Quitar " + item.label));
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.classList.add("icon");
+      svg.setAttribute("aria-hidden", "true");
+      const use = document.createElementNS(svg.namespaceURI, "use");
+      use.setAttribute("href", "#x");
+      svg.append(use);
+      remove.append(svg);
+      // Two-step confirmation without a native dialog: a blocked or suppressed
+      // confirm() must never make removal impossible.
+      let armed = false;
+      remove.onclick = () => {
+        if (!armed) {
+          armed = true;
+          remove.classList.add("armed");
+          remove.setAttribute("aria-label",
+            t("Confirm removing " + item.label, "Confirmar quitar " + item.label));
+          el("feedback").textContent = t(
+            "Press the same button again to remove this shortcut.",
+            "Pulsa otra vez el mismo botón para quitar este acceso.");
+          return;
+        }
+        if (persist(removeShortcut(items, item.url))) {
+          el("feedback").textContent = t("Shortcut removed.", "Acceso eliminado.");
+        }
+      };
+      row.append(name, remove);
+      rows.append(row);
+    }
+    rows.hidden = items.length === 0;
+  }
   function render() {
     container.replaceChildren();
     for (const item of items) {
@@ -108,7 +163,7 @@
     }
     const edit = document.createElement("button");
     edit.className = "tile add-tile";
-    edit.onclick = () => el("editor").showModal();
+    edit.onclick = () => { renderManager(); el("editor").showModal(); };
     const glyph = document.createElement("span");
     glyph.className = "glyph";
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -121,6 +176,7 @@
     container.append(edit);
     el("save").disabled = items.length >= 12;
     el("feedback").textContent = items.length >= 12 ? t("12 shortcuts maximum.", "Máximo 12 accesos.") : "";
+    renderManager();
   }
   el("close").onclick = () => el("editor").close();
   el("add").onsubmit = event => {
