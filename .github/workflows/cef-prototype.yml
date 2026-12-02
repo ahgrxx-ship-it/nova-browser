@@ -1,6 +1,13 @@
 name: Windows CEF prototype
 
 on:
+  push:
+    branches: [main, 'mission-**']
+    paths:
+      - '.github/workflows/cef-prototype.yml'
+      - 'spikes/cef-shell/**'
+      - 'src/**'
+      - 'Cargo.*'
   pull_request:
     paths:
       - '.github/workflows/cef-prototype.yml'
