@@ -113,6 +113,15 @@ en `policy/src/liquid/geometry.rs`/`events.rs` son stubs conocidos
 (`get_key_state` devuelve 0, `star(_, filled)` ignora el relleno): anotados en
 U-207 en vez de cambiar el dibujo sin poder verlo.
 
+## Integrado: bloque UNITY-3
+
+| Cambio | Contenido | Prueba |
+|---|---|---|
+| Descargas atribuidas (U-206) | Esquema **v8**: `download_records.source` guarda solo el host normalizado del origen que inició la descarga (nunca ruta ni query). El panel de descargas envía `origin` y el trabajador lo valida con la misma función que el historial. El inventario de privacidad cuenta descargas por sitio y el borrado selectivo elimina únicamente los registros atribuidos al host; los archivos descargados y las filas antiguas sin origen se conservan | policy 57/57; compila Windows |
+| Zoom global (U-105) | `NativeShell::PostShortcut` resuelve `Ctrl +`, `Ctrl -` y `Ctrl 0` con `PageShortcut` antes que el contenido, y los reenvía a `BrowserHost::ZoomIn/Out/Reset` (zoom persistido por host ya existente). Find, Print y Save siguen siendo del documento | `page_commands` con `-Werror`; compila Windows |
+| Altura mínima del panel (U-202) | `menu::Measure` no permite que el límite recorte cabecera y pie: la altura mínima es su suma, así la banda de contenido nunca se invierte y las filas siguen alcanzables por scroll | `menu_layout` con `-Werror` (caso degenerado actualizado) |
+| Limpieza de avisos (U-207, parcial) | Retirados avisos reales fuera de `liquid/`: import sin usar y `map(|n| n)`/`== false` en `maintenance.rs`, comparación de longitud en `recovery.rs`, y accesores `as_str()` para `ProfileId`/`CanonicalOrigin` (el valor validado ya es legible). Los avisos de `policy/src/liquid/` siguen pendientes de revisión visual | `cargo clippy` sin avisos en esos archivos |
+
 ## Compilación Windows sin MSVC (Zig 0.17.1 + cabeceras CEF 156)
 
 Sin `sudo` no hay MinGW del sistema, pero Zig trae cabeceras MinGW-w64 y el
@@ -130,7 +139,7 @@ compilación de traducción, no de enlace ni de ejecución.
 ## Verificación ejecutada en este host (Linux)
 
 - `cargo fmt --check` y `cargo check --locked --examples` (policy): OK.
-- `cargo test --locked` (policy): **56/56**.
+- `cargo test --locked` (policy): **57/57** (incluye origen de descarga solo-host).
 - `cargo test --locked` (raíz): **29/29**.
 - `tab_manager`, `menu_layout`, `page_commands`: OK con `-Werror`.
 - `home_settings`, `no_sidebar`, `home_csp`: OK.
