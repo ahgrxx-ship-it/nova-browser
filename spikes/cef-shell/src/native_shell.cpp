@@ -1216,9 +1216,13 @@ LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
       if (address_) Layout();
       return 0;
     case WM_MOVE:
-    case WM_WINDOWPOSCHANGED:
       UpdateVeil(window_, veil_, dpi_);
       return 0;
+    case WM_WINDOWPOSCHANGED:
+      UpdateVeil(window_, veil_, dpi_);
+      // DefWindowProc synthesizes WM_SIZE/WM_MOVE from this notification.
+      // Swallowing it leaves child controls and CEF at the old client size.
+      break;
     case WM_SHOWWINDOW:
       UpdateVeil(window_, veil_, dpi_);
       return 0;

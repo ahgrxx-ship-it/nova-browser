@@ -35,9 +35,27 @@ Fortress, CoreX and original nova-browser trees remain intact. No branch merges.
 ## Evidence and gate
 
 - Windows Rust policy: 58 passed, zero failed.
-- Release CEF build running; Windows runtime, visual QA, package and benchmark
-  results must be recorded before promoting the desktop shortcut.
-- Existing desktop shortcut and every previous build/profile retained.
+- Release CEF build passed after fixing UTF-16 zoom integration. CTest 12/12.
+- Persistent smoke passed two cross-origin cycles and subsequent package cycles:
+  HTTPS, favorites, sessions, tabs, shutdown and cleanup.
+- Sentinel P0: 5 passed. P1: 4 passed, zero failed, two informational cases
+  (foreground focus and synthetic Ctrl+F are not claimed verified).
+- Visual execution exposed a maximize regression: WM_WINDOWPOSCHANGED swallowed
+  DefWindowProc and prevented generated WM_SIZE. Fixed normal dispatch while
+  preserving Liquid veil updates. Rebuild and visual recheck required.
+- Review-integrated Verde 7f43bf9: bounded asynchronous history/bookmarks in
+  Command Center, compiled successfully on MSVC.
+- Installer/portable generated; unsigned. Installation/update tests remain pending.
+
+## Measured comparison (three runs, five loaded synthetic pages)
+
+Previous desktop Atlas vs Unity, isolated profiles, same harness and pages:
+private commit median 354.3 -> 359.1 MiB; settled machine CPU median
+0.052 -> 0.104 percent; first usable fixture median 884 -> 860 ms.
+All five pages loaded and idle process cohorts stable in all six runs.
+Five-second idle samples are noisy; no memory/CPU improvement is demonstrated.
+Measurements precede the final WM_WINDOWPOSCHANGED dispatch correction.
+Raw results remain outside Git; no personal profiles were inspected.
 
 Next: resolve compiler errors, run CTest and isolated persistent smoke, then
 Sentinel and equivalent before/after measurements. Connected and authenticated
