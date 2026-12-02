@@ -606,14 +606,24 @@ class CefHost final : public BrowserCommands,
   bool OnOpenURLFromTab(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>,
                         const CefString& target_url,
                         CefRequestHandler::WindowOpenDisposition disposition, bool user_gesture) override {
+    if (shutting_down_ || !browser || !browsers_.count(browser->GetIdentifier())) return true;
+    if (disposition == CEF_WOD_CURRENT_TAB) {
+      // CEF also reports automatic cross-origin navigation here. Let the
+      // existing browser perform it, preserving POST/opener/history semantics.
+      // A user gesture is required for new tabs, not ordinary redirects.
+      if (target_url == "about:blank") return false;
+      CefURLParts target;
+      const auto input = target_url.ToString();
+      return !nort_navigation_input_valid(
+                 reinterpret_cast<const std::uint8_t*>(input.data()), input.size()) ||
+          !CefParseURL(target_url, target) || !IsWebUrl(target) ||
+          CefString(&target.host) == "nort.invalid";
+    }
     // Keep user-requested links inside this profile and its navigation policy.
     // Script-created windows still use the separate popup permission path.
     if (user_gesture && !shutting_down_ && browser &&
         browsers_.count(browser->GetIdentifier())) {
       switch (disposition) {
-        case CEF_WOD_CURRENT_TAB:
-          OpenExternal(target_url.ToWString(), false);
-          break;
         case CEF_WOD_NEW_BACKGROUND_TAB:
           OpenExternal(target_url.ToWString(), true, false);
           break;
