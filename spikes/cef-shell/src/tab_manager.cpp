@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cwctype>
+#include <limits>
 #include <unordered_map>
 
 namespace {
@@ -423,6 +424,10 @@ bool TabManager::OpenWorkspace(const std::wstring& name, int first_id,
       [&name](const Workspace& workspace) { return workspace.name == name; });
   if (found == workspaces_.end() || found->tabs.empty() ||
       found->tabs.size() > kWorkspaceTabLimit || first_id <= 0) {
+    return false;
+  }
+  // Identifiers are assigned as first_id + index; refuse to wrap into negatives.
+  if (first_id > std::numeric_limits<int>::max() - static_cast<int>(found->tabs.size())) {
     return false;
   }
   for (std::size_t index = 0; index < found->tabs.size(); ++index) {

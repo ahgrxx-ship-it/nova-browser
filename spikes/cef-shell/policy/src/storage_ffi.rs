@@ -217,6 +217,9 @@ impl Worker {
                                 let (id, preview) =
                                     pending.take().ok_or(rusqlite::Error::InvalidQuery)?;
                                 if request.key != i64::from(id) {
+                                    // A stale key must not discard the preview: the UI
+                                    // can retry the apply with the right serial.
+                                    pending = Some((id, preview));
                                     return Err(rusqlite::Error::InvalidQuery);
                                 }
                                 let selected: Vec<usize> = serde_json::from_str(&request.url)

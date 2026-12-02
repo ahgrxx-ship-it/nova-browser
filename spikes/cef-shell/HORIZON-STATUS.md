@@ -1,4 +1,27 @@
-# HORIZON — estado de integración (M0029 + M0031 + M0037 + M0040)
+# HORIZON — estado de integración (M0029 + M0031 + M0037 + M0040 + M0044)
+
+## M0044 — Project Leviathan (rama `mission-044/project-leviathan`)
+
+- Auditoría en `LEVIATHAN-BACKLOG.md`, estado en `LEVIATHAN-STATUS.md`,
+  mediciones en `LEVIATHAN-BENCHMARKS.md`, entrega en
+  `LEVIATHAN-INTEGRATION.md`.
+- **Home · fondo persistente**: la imagen local se guardaba como `blob:` y
+  desaparecía al recargar; ahora se reduce a ≤2560 px, se codifica WebP y se
+  guarda como data URL acotada. Ajustes y URL se sanean al cargar (listas
+  blancas, límites, rechazo de `javascript:`, `blob:`, `nort.invalid` y
+  comillas/ángulos). Probado con `home_settings_test` (Node).
+- **Feather accesible**: sección RENDIMIENTO en el menú (fila 40) y comando
+  en Ctrl+K; el lambda de estadísticas se extrajo a `ShowFeather()` sin
+  duplicarlo.
+- **Regresión de sidebar**: `tests/no_sidebar.cmake` falla si vuelve cualquier
+  símbolo del panel eliminado; probado con CMake 4.5.1, incluido un fallo
+  inducido.
+- **TabManager**: `OpenWorkspace` rechaza el desbordamiento de ids y tiene
+  regresión. Storage FFI conserva el preview de importación si la clave no
+  coincide.
+- CTest suma `home_settings` (si hay Node) y `no_sidebar`.
+- Sin compilación Windows/CEF ni CI en este host: los cambios de
+  `cef_host.cpp`/`main_menu.cpp` quedan INTEGRADOS, no verificados.
 
 ## Base y rama
 

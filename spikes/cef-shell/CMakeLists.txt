@@ -118,6 +118,18 @@ target_include_directories(menu_layout_test PRIVATE src)
 add_test(NAME menu_layout COMMAND menu_layout_test)
 set_tests_properties(menu_layout PROPERTIES TIMEOUT 15)
 
+find_program(NODE_EXECUTABLE NAMES node)
+if(NODE_EXECUTABLE)
+  add_test(NAME home_settings
+    COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/home_settings_test.mjs")
+  set_tests_properties(home_settings PROPERTIES TIMEOUT 15)
+endif()
+
+# The sidebar was removed in M0040; its symbols must never return.
+add_test(NAME no_sidebar COMMAND "${CMAKE_COMMAND}"
+  -DNORT_ROOT=${CMAKE_CURRENT_SOURCE_DIR} -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/no_sidebar.cmake")
+set_tests_properties(no_sidebar PROPERTIES TIMEOUT 15)
+
 add_executable(tab_manager_perf_test tests/tab_manager_perf_test.cpp src/tab_manager.cpp)
 target_compile_features(tab_manager_perf_test PRIVATE cxx_std_20)
 target_include_directories(tab_manager_perf_test PRIVATE src)

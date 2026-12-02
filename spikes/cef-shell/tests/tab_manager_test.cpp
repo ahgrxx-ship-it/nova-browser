@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <iostream>
+#include <limits>
 
 namespace {
 bool Check(bool success, const char* operation) {
@@ -202,6 +203,10 @@ int main() {
                !spaces.OpenWorkspace(L"Research", 101, &added) &&
                !spaces.OpenWorkspace(L"Research", 0, &added) &&
                !spaces.SaveWorkspace(L""), "workspace rejects clashes and empty names")) return 1;
+    const auto tabs_before_overflow = spaces.Tabs().size();
+    if (!Check(!spaces.OpenWorkspace(L"Research", std::numeric_limits<int>::max(), &added) &&
+               spaces.Tabs().size() == tabs_before_overflow,
+               "workspace rejects identifier overflow")) return 1;
     spaces.Find(1)->address = L"https://changed.example/";
     if (!Check(spaces.SaveWorkspace(L"Research") &&
                spaces.Workspaces().size() == 1,

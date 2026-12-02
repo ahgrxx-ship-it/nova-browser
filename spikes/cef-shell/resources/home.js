@@ -1,7 +1,7 @@
 "use strict";
 (() => {
   const el = id => document.getElementById(id);
-  const es = document.documentElement.lang === "es";
+  const es = typeof document !== "undefined" && document.documentElement.lang === "es";
   const t = (english, spanish) => es ? spanish : english;
   const defaults = [
     ["Google", "https://www.google.com/", "google"],
@@ -11,6 +11,45 @@
   ];
   const key = "nort.home.shortcuts.v1";
   const wpKey = "nort.home.wallpaper.v1";
+  // A local image used to live only as a blob: URL, which dies with the tab and
+  // left the next session with an empty background. Custom wallpapers are now
+  // downscaled and stored as data URLs bounded by the settings quota.
+  const MAX_WALLPAPER_CHARS = 3000000;
+  const WALLPAPER_SOURCES = ["default", "solid", "abstract", "custom"];
+  const WALLPAPER_FITS = ["cover", "contain", "fill"];
+  const WALLPAPER_POSITIONS = ["center", "top", "bottom", "left", "right"];
+  const DATA_IMAGE = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+  function numberIn(value, min, max, fallback) {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? Math.min(max, Math.max(min, Math.round(parsed))) : fallback;
+  }
+  function validWallpaperUrl(value) {
+    if (typeof value !== "string" || value.length > MAX_WALLPAPER_CHARS) return false;
+    if (DATA_IMAGE.test(value)) return true;
+    // The value reaches a CSS url("...") and an img src, so quotes, angle
+    // brackets, backslashes, spaces and control characters are refused.
+    if (/[\s"'<>\\\u0000-\u001f\u007f]/.test(value) || !/^https?:\/\//i.test(value)) return false;
+    try {
+      const url = new URL(value);
+      return !url.username && !url.password &&
+        url.hostname.toLowerCase().replace(/\.$/, "") !== "nort.invalid";
+    } catch { return false; }
+  }
+  function sanitizeWallpaper(raw) {
+    const source = raw && typeof raw === "object" ? raw : {};
+    const customUrl = validWallpaperUrl(source.customUrl) ? source.customUrl : "";
+    const requested = WALLPAPER_SOURCES.includes(source.source) ? source.source : "default";
+    return {
+      source: requested === "custom" && !customUrl ? "default" : requested,
+      fit: WALLPAPER_FITS.includes(source.fit) ? source.fit : "cover",
+      pos: WALLPAPER_POSITIONS.includes(source.pos) ? source.pos : "center",
+      darkenTop: numberIn(source.darkenTop, 0, 100, 0),
+      darkenBottom: numberIn(source.darkenBottom, 0, 100, 0),
+      brightness: numberIn(source.brightness, 50, 150, 100),
+      contrast: numberIn(source.contrast, 50, 150, 100),
+      customUrl
+    };
+  }
   function safe(value) {
     if (typeof value !== "string" || value.length > 2048 || /[\s\\]/u.test(value)) return false;
     try {
@@ -26,21 +65,14 @@
     if (Array.isArray(list) && list.length <= 12 && list.every(x => x && safe(x.url) &&
         typeof x.label === "string" && x.label.trim() && x.label.length <= 40)) items = list;
   } catch { }
-  let wpSettings = {
-    source: "default",
-    fit: "cover",
-    pos: "center",
-    darkenTop: 0,
-    darkenBottom: 0,
-    brightness: 100,
-    contrast: 100,
-    customUrl: ""
-  };
+  let wpSettings = sanitizeWallpaper(null);
   try {
     const raw = localStorage.getItem(wpKey);
-    const parsed = raw && JSON.parse(raw);
-    if (parsed && typeof parsed === "object") wpSettings = {...wpSettings, ...parsed};
+    wpSettings = sanitizeWallpaper(raw && JSON.parse(raw));
   } catch { }
+  // Exposed for tests and diagnostics only; no DOM is touched above this guard.
+  globalThis.__nortHomeSettings = {sanitizeWallpaper, validWallpaperUrl};
+  if (typeof document === "undefined") return;
   const container = el("shortcuts-island");
   const title = t("Shortcuts", "Accesos directos");
   container.setAttribute("aria-label", title);
@@ -109,7 +141,8 @@
   };
 
   // Wallpaper
-  function applyWallpaper(settings) {
+  function applyWallpaper(raw) {
+    const settings = sanitizeWallpaper(raw);
     const root = document.documentElement;
     if (settings.source === "default") {
       root.style.setProperty("--wallpaper", "");
@@ -128,7 +161,8 @@
     root.style.setProperty("--wp-contrast", settings.contrast / 100);
     updatePreview(settings);
   }
-  function updatePreview(settings) {
+  function updatePreview(raw) {
+    const settings = sanitizeWallpaper(raw);
     const img = el("wp-preview-img");
     const overlay = document.querySelector(".wp-overlay");
     if (settings.source === "default") {
@@ -153,24 +187,52 @@
     }
   }
   function persistWallpaper(next) {
-    try { localStorage.setItem(wpKey, JSON.stringify(next)); }
-    catch { }
-    wpSettings = next; applyWallpaper(wpSettings);
+    const settings = sanitizeWallpaper(next);
+    try { localStorage.setItem(wpKey, JSON.stringify(settings)); }
+    catch {
+      el("wp-feedback").textContent = t(
+        "Could not save the wallpaper; choose a smaller image.",
+        "No se pudo guardar el fondo; elige una imagen más pequeña.");
+      return false;
+    }
+    wpSettings = settings;
+    applyWallpaper(wpSettings);
+    return true;
+  }
+  async function encodeWallpaper(file) {
+    if (!file.type.startsWith("image/")) throw new Error("not an image");
+    const bitmap = await createImageBitmap(file);
+    try {
+      const scale = Math.min(1, 2560 / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("no canvas context");
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const encoded = canvas.toDataURL("image/webp", 0.85);
+      if (!validWallpaperUrl(encoded)) throw new Error("encoding failed");
+      return encoded;
+    } finally {
+      if (typeof bitmap.close === "function") bitmap.close();
+    }
   }
   el("wp-btn").onclick = () => {
+    el("wp-feedback").textContent = "";
     applyWallpaper(wpSettings);
     syncForm(wpSettings);
     el("wp-dialog").showModal();
   };
   el("wp-close").onclick = () => el("wp-dialog").close();
   el("wp-reset").onclick = () => {
-    const defaults = {source:"default", fit:"cover", pos:"center", darkenTop:0, darkenBottom:0, brightness:100, contrast:100, customUrl:""};
+    const defaults = sanitizeWallpaper(null);
+    wpSettings = defaults;
     syncForm(defaults);
     updatePreview(defaults);
   };
   el("wp-apply").onclick = () => {
-    const settings = readForm();
-    persistWallpaper(settings);
+    const settings = sanitizeWallpaper(readForm());
+    if (!persistWallpaper(settings)) return;
     el("wp-dialog").close();
   };
   el("wp-source").onchange = () => {
@@ -179,15 +241,22 @@
     const settings = readForm();
     updatePreview(settings);
   };
-  el("wp-file").onchange = e => {
+  el("wp-file").onchange = async e => {
     const file = e.target.files[0];
     if (!file) return;
     if (!file.type.startsWith("image/")) { el("wp-file").value = ""; return; }
-    const url = URL.createObjectURL(file);
-    el("wp-preview-img").src = url;
-    el("wp-preview-img").style.display = "block";
-    wpSettings.customUrl = url;
-    updatePreview({...wpSettings, source:"custom", customUrl:url});
+    el("wp-feedback").textContent = t("Processing image…", "Procesando imagen…");
+    try {
+      const encoded = await encodeWallpaper(file);
+      wpSettings.customUrl = encoded;
+      el("wp-source").value = "custom";
+      el("wp-file-label").style.display = "block";
+      updatePreview({...readForm(), source: "custom", customUrl: encoded});
+      el("wp-feedback").textContent = t("Image ready. Apply to keep it.", "Imagen lista. Aplica para conservarla.");
+    } catch {
+      el("wp-file").value = "";
+      el("wp-feedback").textContent = t("Could not read that image.", "No se pudo leer esa imagen.");
+    }
   };
   ["wp-fit","wp-pos","wp-darken-top","wp-darken-bottom","wp-brightness","wp-contrast"].forEach(id => {
     el(id).oninput = e => {

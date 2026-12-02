@@ -230,30 +230,34 @@ class CefHost final : public BrowserCommands,
 
   void OpenDownloads() override { downloads_.Show(); }
 
+  void ShowFeather() {
+    feather_.Show([this] {
+      unsigned render_tasks = 0;
+      bool tasks_available = false;
+      if (const auto tasks = CefTaskManager::GetTaskManager()) {
+        CefTaskManager::TaskIdList ids;
+        if (tasks->GetTaskIdsList(ids) && !ids.empty()) {
+          tasks_available = true;
+          for (const auto id : ids) {
+            CefTaskInfo info;
+            if (tasks->GetTaskInfo(id, info) && info.type == CEF_TASK_TYPE_RENDERER) ++render_tasks;
+          }
+        }
+      }
+      return std::wstring(NortText(L"Tabs: ", L"Pestañas: ")) + std::to_wstring(tabs_.Tabs().size()) +
+        NortText(L" · Pending: ", L" · Pendientes: ") + std::to_wstring(tabs_.PendingCount()) +
+        NortText(L" · Optimized: ", L" · Optimizadas: ") + std::to_wstring(std::count_if(tabs_.Tabs().begin(), tabs_.Tabs().end(), [](const auto& t) { return t.pending && t.optimized; })) +
+        NortText(L" · Protected loaded: ", L" · Cargadas protegidas: ") + std::to_wstring(tabs_.Tabs().size() - tabs_.PendingCount()) +
+        NortText(L" · CEF renderer tasks: ", L" · Tareas renderer CEF: ") + (tasks_available ? std::to_wstring(render_tasks) : L"—");
+    }, [this] { return TabLifecycleRows(); }, [this](int id) { return OptimizeTab(id); });
+  }
+
   void OpenSettings() override {
     if (!shell_.SettingsEnabled()) return;
     if (ShowNortSettings(shell_.Window(), restore_on_start_) &&
         !data_.Send(BrowserData::Op::SetRestore, {}, {}, restore_on_start_ ? 1 : 2)) StorageError();
     if (ConsumeDownloadSettingsRequest()) downloads_.ChooseFolder();
-    if (ConsumeFeatherSettingsRequest()) feather_.Show([this] {
-      unsigned render_tasks=0;
-      bool tasks_available=false;
-      if (const auto tasks=CefTaskManager::GetTaskManager()) {
-        CefTaskManager::TaskIdList ids;
-        if(tasks->GetTaskIdsList(ids) && !ids.empty()) {
-          tasks_available=true;
-          for(const auto id:ids) {
-          CefTaskInfo info;
-          if(tasks->GetTaskInfo(id,info) && info.type==CEF_TASK_TYPE_RENDERER)++render_tasks;
-          }
-        }
-      }
-      return std::wstring(NortText(L"Tabs: ",L"Pestañas: "))+std::to_wstring(tabs_.Tabs().size())+
-        NortText(L" · Pending: ",L" · Pendientes: ")+std::to_wstring(tabs_.PendingCount())+
-        NortText(L" · Optimized: ",L" · Optimizadas: ")+std::to_wstring(std::count_if(tabs_.Tabs().begin(),tabs_.Tabs().end(),[](const auto& t){return t.pending && t.optimized;}))+
-        NortText(L" · Protected loaded: ",L" · Cargadas protegidas: ")+std::to_wstring(tabs_.Tabs().size()-tabs_.PendingCount())+
-        NortText(L" · CEF renderer tasks: ",L" · Tareas renderer CEF: ")+(tasks_available ? std::to_wstring(render_tasks) : L"—");
-    }, [this]{return TabLifecycleRows();}, [this](int id){return OptimizeTab(id);});
+    if (ConsumeFeatherSettingsRequest()) ShowFeather();
     if (NortRestartRequested()) CloseWindow();
   }
 
@@ -280,6 +284,7 @@ class CefHost final : public BrowserCommands,
     if (selected == 14) { SaveWorkspace(); return; }
     if (selected == 15) { SearchTabs(); return; }
     if (selected == 16) { CommandCenter(); return; }
+    if (selected == 40) { ShowFeather(); return; }
     if (selected == 18) { OpenHome(); return; }
     if (selected == 19) { AboutNort(); return; }
     if (selected == 30) { ZoomIn(); return; }
@@ -667,7 +672,8 @@ class CefHost final : public BrowserCommands,
     kPaletteZoomOut = -15,
     kPaletteZoomReset = -16,
     kPaletteHome = -17,
-    kPaletteAbout = -18
+    kPaletteAbout = -18,
+    kPaletteFeather = -19
   };
 
   static const std::vector<int>& PaletteCommands() {
@@ -675,8 +681,8 @@ class CefHost final : public BrowserCommands,
         kPaletteNewTab, kPaletteReopen, kPaletteDuplicate, kPalettePin,
         kPaletteMute, kPaletteSearchTabs, kPaletteSaveWorkspace, kPaletteUndo,
         kPaletteSettings, kPaletteDownloads, kPaletteHistory, kPaletteFavorites,
-        kPaletteCloseTab, kPaletteHome, kPaletteAbout, kPaletteZoomIn,
-        kPaletteZoomOut, kPaletteZoomReset};
+        kPaletteCloseTab, kPaletteHome, kPaletteAbout, kPaletteFeather,
+        kPaletteZoomIn, kPaletteZoomOut, kPaletteZoomReset};
     return commands;
   }
 
@@ -706,6 +712,7 @@ class CefHost final : public BrowserCommands,
       case kPaletteZoomReset: return NortText(L"Reset zoom", L"Restablecer zoom");
       case kPaletteHome: return NortText(L"Open Home", L"Abrir Inicio");
       case kPaletteAbout: return NortText(L"About NORT", L"Acerca de NORT");
+      case kPaletteFeather: return NortText(L"Performance \u00b7 Feather", L"Rendimiento \u00b7 Feather");
       default: return L"";
     }
   }
@@ -808,6 +815,7 @@ class CefHost final : public BrowserCommands,
       case kPaletteZoomReset: ApplyZoom(nort::atlas::PageCommand::ZoomReset); break;
       case kPaletteHome: OpenHome(); break;
       case kPaletteAbout: AboutNort(); break;
+      case kPaletteFeather: ShowFeather(); break;
       default: break;
     }
   }

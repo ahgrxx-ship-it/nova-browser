@@ -534,6 +534,9 @@ int ShowNortMenu(HWND owner, bool previous_restored, bool restore_at_start, bool
           NortText(L"Open", L"Abrir"));
     }
   }
+  section(NortText(L"PERFORMANCE", L"RENDIMIENTO"));
+  add(40, nort::Glyph::Info, NortText(L"Feather panel", L"Panel Feather"),
+      NortText(L"Tabs and memory", L"Pesta\u00f1as y memoria"));
   section(NortText(L"ACCOUNT", L"CUENTA"));
   add(5, nort::Glyph::Profile, NortText(L"Profiles", L"Perfiles"));
   add(6, nort::Glyph::Import, NortText(L"Import favorites (HTML)", L"Importar favoritos (HTML)"));
