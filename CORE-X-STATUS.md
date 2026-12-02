@@ -50,7 +50,7 @@ Propietario: OpenCode. No se modifican las carpetas de Kilo (`NORT-OpenCode`) ni
 | H | Windows Systems Research (EcoQoS, throttling, waitable timers) | hecho |
 | I | Stress Engine + Stability Lab (Miri, fugas, carreras) | hecho |
 | J | Security Audit de dependencias/`unsafe`/rutas | hecho |
-| K | Informe de rendimiento final + PR a `mission-014/project-beta` | pendiente |
+| K | Informe de rendimiento final + PR a `mission-014/project-beta` | hecho |
 
 ## Registro de progreso
 
@@ -301,3 +301,19 @@ Propietario: OpenCode. No se modifican las carpetas de Kilo (`NORT-OpenCode`) ni
   push) + rutas `spikes/cef-shell/policy/**` y `Cargo.lock` en los
   triggers. Límites: cargo-audit no ve C++ de CEF ni DLLs del
   sistema; se tomó la línea mínima parcheada 0.41.x (0.43 existe).
+- **2026-12-02 · Bloque K — Informe de rendimiento final + PR** —
+  `docs/corex/final-report.md`: resumen ejecutivo con las 5
+  conclusiones que cambian decisiones (release `thin-cgu1` −8,2 % /
+  no PGO; `Sleep` suelo 15,6 ms → timer hires; 0 fugas y 0
+  degradación sobre código real; 1 CVE corregido; 8 bugs de
+  instrumentación cazados), superficie auditada por bloque, 6 secciones
+  de hallazgos con tablas antes/después, 6 recomendaciones accionables
+  para NORT, hipótesis NO medidas declaradas, lecciones de método y
+  índice de las 11 evidencias. `docs/corex/README.md` reindexado (los
+  archivos planificados AUDIT.md/PERFORMANCE-REPORT.md/… no existen:
+  se sustituyen por los informes reales). **PR #18** verificada: base
+  `mission-014/project-beta`, head `mission-020/core-x-laboratory`,
+  12 commits recibidos al verificar (A→J; el commit de este bloque
+  completa 13), draft → lista para revisión. Misión
+  CORE-X completa: A–K "hecho", 6 herramientas + 7 experimentos,
+  ~250 pruebas en verde, gates raíz (fmt/check/test/clippy) verdes.
