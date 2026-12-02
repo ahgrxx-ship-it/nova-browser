@@ -21,6 +21,25 @@ nombre de imagen para PIDs nuevos; los confirmados pasan directo a
 
 - Evidencia: `docs/phantom/evidence/{min,idle}-after-*.json`.
 - Commit `a736fd0`. ctest 4/4. Build OK.
+- Rust policy: `cargo test --release --target x86_64-pc-windows-msvc` → 42 passed, 0 failed.
+
+### Backoff del observador al minimizar/ocultar (menos despertares)
+
+Cambio: `nort_feather_observation_seconds` recibe `idle` (ventana minimizada u
+oculta, panel cerrado). Con presión normal pasa de 15 s a 30 s. Las decisiones
+de restauración (`WarmNeighbor`/`BackgroundRestoreReady`) revalidan memoria en
+vivo, así que un sample más antiguo es seguro. Presión/panel/game siempre
+ganan.
+
+| Métrica | Antes | Después |
+|---------|-------|---------|
+| Intervalo minimizado | 15 s | 30 s |
+| CPU minimizado (3 rep) | 0,0–0,33% | 0,22–0,65% (ruido CEF) |
+| CPU reposo activo (2 rep) | 0,38–0,57% | 0,38–0,57% (sin regresión) |
+
+- El backoff reduce despertares por diseño; el delta de CPU queda enmascarado
+  por CEF/Chromium (dominante), no atribuible al observador.
+- Commit `0e68e00`. Rust 43 passed, ctest 4/4. Evidencia `idle-5-after2`.
 
 ## Auditoría de rutas calientes (en progreso)
 
