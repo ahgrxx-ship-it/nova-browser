@@ -2,67 +2,74 @@
 
 Rama: `mission-030/sentinel` desde `mission-028/atlas` (85a46ad).
 Copia independiente: `C:\Users\Admin\Desktop\NORT-Sentinel`.
+PR borrador: #21 (solo tests y documentación).
+Issues abiertos: #22 (CI CEF), #23 (CORE-X stability), #24 (CI intermitente).
 Fecha: 2026-12-02.
 
 ## Acceso y preparación
 
 - GitHub conectado como `ahgrxx-ship-it` (scopes repo, workflow, gist).
-- Clon creado y rama propia publicada. Sin exponer credenciales.
+- Clon propio creado; rama publicada; sin exponer credenciales.
 - Leídos: AGENTS.md, ATLAS-STATUS.md, KNOWN-ISSUES.md, USER_PAIN_POINTS.md,
   EXPERIENCE-QA.md y las pruebas existentes de `spikes/cef-shell/tests`.
 
-## Errores de CI detectados hoy en mission-028/atlas (P0)
+## Errores de CI detectados en mission-028/atlas (P0)
 
-Ejecuciones más recientes (PR de integración, 2026-12-02 06:40 UTC):
-
-| Flujo | Estado | Causa visible |
+| Flujo | Estado | Detalle |
 |---|---|---|
-| Windows CEF prototype | fallo | `benchmark_tree.py` lanza `RuntimeError: Bootstrap timeout` en 2 pasos (restauración progresiva; descarga confirmada). El paquete de distribución falla con `cargo --offline` al descargar `rsqlite-vfs 0.2.0` y rompe `package.ps1` ("Could not identify Rust dependency licenses"). |
-| CORE-X tools CI | fallo | `stability.rs`: `omnibox_cycles_return_to_baseline` y `row_churn_cycles_return_to_baseline` afirman fugas de bytes que no vuelven a la base (-48 bytes tras 2000 ciclos; 15695 vs 15743). |
-| Rust foundation CI | intermitente | Fail/success alternando entre ejecuciones del mismo commit (06:39 fallo, 06:40 éxito). Sospecha de inestabilidad del entorno, no del código. |
+| Windows CEF prototype | fallo | `Bootstrap timeout` en 2 pasos; empaquetado rompe por `cargo --offline` (`rsqlite-vfs 0.2.0`). Issue #22. |
+| CORE-X tools CI | fallo | `stability.rs`: 2 pruebas de línea base de memoria no vuelven (−48 bytes / 14811 vs 13790). Issue #23. |
+| Rust foundation CI | intermitente | mismo commit falla y pasa. Issue #24. |
 
-Pendiente: abrir issue reproducible con estos datos para el responsable
-(Codex para el flujo CEF; CORE-X para stability).
+## Resultados de ejecución local contra M0028-Atlas (P0/P1)
 
-## Sistema de pruebas creado (P0/P1)
+Objetivo: `C:\Users\Admin\Desktop\NORT-Builds\M0028-Atlas\Application\NORT.exe`
+(el del acceso directo del escritorio). Perfil sintético en raíz aislada.
+
+**P0 — `report_p0.json`: 5/5 aprobados.**
+- Arranque: ventana `NortCefPrototype` "NORT Home" en <10 s.
+- Ventana dentro de la pantalla virtual (312,312,1312,1032).
+- Controles visibles dentro de los límites de la ventana.
+- Cierre limpio: código de salida 0 tras WM_CLOSE.
+- Sin procesos residuales de `NORT.exe`.
+
+**P1 — `report_p1.json`: 3 aprobados, 0 fallos, 3 informativos.**
+- Maximizado dentro de pantalla (con el voladizo estándar de 8 px).
+- Restauración con colocación normal correcta (208,208,1208,928).
+- Cierre limpio.
+- Informativos (sin fallo demostrado, ampliación pendiente):
+  - F11: `IsZoomed` falso; el estado completo se comprobará por captura
+    de pantalla contra el monitor en la próxima ronda.
+  - Foco: `SetForegroundWindow` desde proceso en segundo plano; el sistema
+    lo restringe. Requiere entrada de hilos.
+  - Ctrl+F: la barra de búsqueda vive dentro de la superficie CEF, no como
+    ventana aparte. Se validará con página de contenido y UI Automation.
+
+Capturas: `boot_home.png`, `p1_maximized.png`, `p1_f11.png`, `p1_ctrl_f.png`
+en `qa-run\reports\`. Nota: las capturas WM_PRINT de superficies CEF salen
+oscuras (limitación conocida); para la regresión visual se evaluará
+PrintWindow con PV_HWNDONLY o BitBlt de pantalla.
+
+## Sistema de pruebas
 
 `spikes/cef-shell/tests/sentinel/`:
-
-- `sentinel_lib.py` — librería Win32: ventanas por PID, rects, controles
-  hijos, detección de superposición y controles fuera de límites, pantalla
-  virtual, capturas de ventana, envío de teclas (zoom, F11, Ctrl+F),
-  árbol de procesos por ruta de imagen, cierre limpio sin kill y reportes
-  JSON.
-- `test_p0_lifecycle.py` — arranque (ventana `NortCefPrototype` /
-  `NORT Home`), ventana dentro de pantalla virtual, controles dentro de
-  límites, cierre limpio con código 0 y procesos residuales de `NORT.exe`.
-- `test_p1_window.py` — maximizado dentro de pantalla, restauración, F11,
-  foco en primer plano, Ctrl+F (UI de búsqueda de página).
-- `run_all.py` — orquestador secuencial con veredicto combinado JSON.
-
-Todos usan perfil sintético (`NORT_TEST_STORAGE_ROOT` sobre raíz nueva y
-aislada) y nunca matan procesos: si algo no cierra, queda para inspección.
+- `sentinel_lib.py` — librería Win32 (ventanas, rects, hijos, solapes,
+  pantalla virtual, teclas, árbol de procesos, cierre sin kill, informes JSON).
+- `test_p0_lifecycle.py`, `test_p1_window.py`, `run_all.py` (secuencial).
 
 ## Restricción de máquina
 
-El equipo está en memoria crítica (~0,6 GB libres). Por eso:
-
-- No se ha ejecutado aún la suite contra `M0028-Atlas` (el arranque de CEF
-  puede desestabilizar el equipo). Se ejecutará en cuanto se libere memoria.
-- No se ha compilado nada. Las pruebas se correrán primero contra la build
-  existente `C:\Users\Admin\Desktop\NORT-Builds\M0028-Atlas\Application\NORT.exe`.
+Memoria crítica (~1,1 GB libres durante las pruebas). Ejecutado un solo
+navegador por vez, sin compilaciones, sin paralelismo. No se han lanzado
+builds de Rust/CEF.
 
 ## Siguiente pasos
 
-1. Ejecutar `run_all.py` contra M0028-Atlas al liberarse memoria.
-2. Abrir issues con los fallos de CI (Bootstrap timeout, --offline de
-   distribución, fugas de stability, intermitencia Rust foundation).
-3. P1 restante: superposiciones de controles, DPI 100/125/150, Snap,
-  atajos amplios.
-4. P2: sesiones, perfiles, favoritos, historial, descargas, restauración
-  tras cierre inesperado, fixtures sintéticos de compatibilidad web.
-5. P3: workflow de GitHub Actions propio de Sentinel y validación del
-  candidato antes de cualquier cambio del acceso directo del escritorio.
+1. P1 ampliado: DPI 100/125/150, Snap, solapes finos, menús y botones.
+2. P2: sesiones, perfiles, favoritos, historial, descargas, restauración
+   tras cierre inesperado, fixtures de compatibilidad web.
+3. P3: workflow de GitHub Actions propio (sentinel-qa) y validación de cada
+   candidato Atlas antes de tocar el acceso directo del escritorio.
 
 ## Reglas respetadas
 
