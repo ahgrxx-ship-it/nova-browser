@@ -46,7 +46,7 @@ Propietario: OpenCode. No se modifican las carpetas de Kilo (`NORT-OpenCode`) ni
 | D | Auditoría de arquitectura (mapa proceso/hilos/FFI/módulos) | hecho |
 | E | Rust Memory Lab y Concurrency Lab (prototipos aislados) | hecho |
 | F | Auditoría FFI Rust↔C++ con pruebas de tamaño/alineación | hecho |
-| G | Compiler Optimization Lab (LTO/CGU/PGO medido) | pendiente |
+| G | Compiler Optimization Lab (LTO/CGU/PGO medido) | hecho |
 | H | Windows Systems Research (EcoQoS, throttling, waitable timers) | pendiente |
 | I | Stress Engine + Stability Lab (Miri, fugas, carreras) | pendiente |
 | J | Security Audit de dependencias/`unsafe`/rutas | pendiente |
@@ -181,3 +181,28 @@ Propietario: OpenCode. No se modifican las carpetas de Kilo (`NORT-OpenCode`) ni
   Bloque K), concurrencia real de CEF, lifetime de punteros entre llamadas,
   y un solo compilador (MSVC x64). Gates raíz verdes: fmt, check --locked,
   test --locked (24), clippy -D warnings.
+- **2026-12-02 · Bloque G — Compiler Optimization Lab** —
+  `experiments/corex/compiler-lab/`: workload determinista (500 000
+  entradas × omnibox + `NavigationTarget::parse` + política de pestañas,
+  xorshift64* semilla fija) + runner que compila 6 configuraciones en
+  `--release` con `--target-dir` aislado (builds limpios) y mide tamaño,
+  build y mediana de 9 corridas con CV. Evidencia
+  `docs/corex/evidence/compiler-lab-report.json` (`corex-compiler-lab/1`);
+  informe `docs/corex/compiler-lab.md`. **6/6 checksums idénticos**
+  (ninguna configuración cambió el comportamiento). Resultados:
+  **`thin-cgu1` gana runtime −8,2 %** (328→301 ms, CV 1,7 %) y es la
+  única combinación donde los flags se potencian (thin solo −5,2 %,
+  `cgu1` solo **+5,5 %**); **`lto-fat` gana tamaño −4,2 %**
+  (170 496→163 328 B) con −4,6 % runtime a cambio de +26 % de build;
+  **PGO empeora +7,3 %** y duplica el build (13,8 s) — con perfil real
+  verificado (6 `.profraw`, el mayor 2,08 MB, no es perfil vacío).
+  Hipótesis NO medidas y marcadas como tales: por qué PGO empeora
+  (layout vs branch profiling), por qué `cgu1` solo empeora, y si el
+  orden se mantiene en `NORT.exe` con CEF. **Método**: la primera corrida
+  (50 000 entradas) dio CV 1,9–5,0 % sobre medianas de 36–41 ms → las
+  diferencias estaban *dentro del ruido* y no se podía afirmar nada; se
+  repitió con 10× trabajo y builds limpios hasta que el CV bajó a
+  1,0–2,5 %. Lección: un benchmark más corto que su propio ruido no mide
+  nada. 10 pruebas (4 workload + 6 runner); fmt, clippy -D warnings y
+  check/test --locked verdes. Recomendación para el release de NORT:
+  `thin-cgu1`, no activar PGO hasta medirlo sobre el binario completo.
