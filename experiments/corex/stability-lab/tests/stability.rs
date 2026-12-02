@@ -28,9 +28,9 @@ fn lock() -> std::sync::MutexGuard<'static, ()> {
 fn omnibox_cycles_return_to_baseline() {
     let _guard = lock();
     omnibox_cycles(1_000); // warmup
-    let before = snapshot();
+    let before = thread_snapshot();
     let (ok, err) = omnibox_cycles(5_000);
-    let after = snapshot();
+    let after = thread_snapshot();
     assert_eq!(ok + err, 5_000, "ciclos perdidos");
     assert_eq!(
         after.live_bytes,
@@ -46,9 +46,9 @@ fn omnibox_cycles_return_to_baseline() {
 fn tabs_policy_cycles_return_to_baseline() {
     let _guard = lock();
     let _ = tabs_policy_cycles(50); // warmup
-    let before = snapshot();
+    let before = thread_snapshot();
     let (decisions, violations) = tabs_policy_cycles(500);
-    let after = snapshot();
+    let after = thread_snapshot();
     assert_eq!(violations, 0, "se suspendió trabajo del usuario");
     assert!(decisions > 0, "sin actividad de política");
     assert_eq!(
@@ -64,9 +64,9 @@ fn tabs_policy_cycles_return_to_baseline() {
 fn row_churn_cycles_return_to_baseline() {
     let _guard = lock();
     let _ = row_churn_cycles(200); // warmup
-    let before = snapshot();
+    let before = thread_snapshot();
     let bytes = row_churn_cycles(2_000);
-    let after = snapshot();
+    let after = thread_snapshot();
     assert!(bytes > 0);
     assert_eq!(
         after.live_bytes,
@@ -81,9 +81,9 @@ fn row_churn_cycles_return_to_baseline() {
 fn error_paths_return_to_baseline() {
     let _guard = lock();
     omnibox_cycles(500); // warmup (incluye rutas de error)
-    let before = snapshot();
+    let before = thread_snapshot();
     let (ok, err) = omnibox_cycles(3_000);
-    let after = snapshot();
+    let after = thread_snapshot();
     assert!(err > 0, "sin rutas de error");
     assert!(ok > 0);
     assert_eq!(
@@ -159,4 +159,15 @@ fn miri_detects_leak() {
     let leaked: &'static mut [u8; 4096] = Box::leak(Box::new([0u8; 4096]));
     std::hint::black_box(&mut leaked[0]);
     // Nunca se libera: Miri debe reportar la fuga al salir del proceso.
+}
+
+#[cfg(not(miri))]
+#[test]
+fn thread_counter_detects_retained_allocation() {
+    let before = thread_snapshot();
+    let buffer = std::hint::black_box(vec![0u8; 4096]);
+    let retained = thread_snapshot();
+    assert_eq!(retained.live_bytes.wrapping_sub(before.live_bytes), 4096);
+    drop(buffer);
+    assert_eq!(thread_snapshot().live_bytes, before.live_bytes);
 }
