@@ -1,0 +1,15 @@
+﻿before: docs\corex\evidence\benchmark-lab-run1.json (2026-12-01T22:48:27Z) ┬╖ after: docs\corex\evidence\benchmark-lab-run2.json (2026-12-01T22:49:05Z)
+
+scenario                  before ns       after ns    delta%    noise%  verdict
+alloc-free-4k                 351.5          313.8   -10.73%     4.68%  IMPROVED
+hash-strings                  582.1          544.1    -6.53%     2.50%  IMPROVED
+json-roundtrip              12108.7        11230.3    -7.25%     2.00%  IMPROVED
+memcpy-1m                   24353.0        23254.5    -4.51%     2.61%  IMPROVED
+parse-floats-1k             20958.7        19686.9    -6.07%     2.00%  IMPROVED
+sort-10k                   233835.5       224404.0    -4.03%     2.00%  IMPROVED
+utf8-validate-64k           46277.1        43150.9    -6.76%     2.00%  IMPROVED
+
+7 improved ┬╖ 0 regressed ┬╖ 0 within noise. Verdicts are relative to combined CV with a 2% floor.
+
+ΓÜá SYSTEMATIC SHIFT: 7 comparable scenarios moved in the same direction (median -6.5%). This is a machine-state effect (cold caches, first-run binary scan, CPU ramp, thermals), not 7 independent code changes: re-run both sides on a warm machine, ideally interleaving A/B/A/B runs, before trusting any single delta.
+

@@ -7,8 +7,16 @@ publish = false
 [lib]
 crate-type = ["staticlib"]
 
+# M0021/A2: release measured A/B against the baseline build. Thin LTO +
+# codegen-units=1 was the best Rust configuration in CORE-X (-8.2% runtime);
+# PGO is deliberately absent (+7.3% regression, evidence in docs/corex/).
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "none"
+
 [dependencies]
 nort-browser = { path = "../../.." }
-rusqlite = { version = "0.37", features = ["bundled"] }
+rusqlite = { version = "0.41", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

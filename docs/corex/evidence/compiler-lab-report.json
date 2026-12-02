@@ -1,0 +1,67 @@
+{
+  "schema": "corex-compiler-lab/1",
+  "entries": 500000,
+  "runs_per_config": 9,
+  "results": [
+    {
+      "name": "baseline",
+      "build_ms": 6628,
+      "size_bytes": 170496,
+      "runs_ms": [332, 315, 328, 332, 324, 323, 336, 319, 332],
+      "median_ms": 328.0,
+      "cv_percent": 2.1,
+      "checksum": "74c9d5062a945d4b",
+      "error": null
+    },
+    {
+      "name": "lto-thin",
+      "build_ms": 7633,
+      "size_bytes": 168960,
+      "runs_ms": [304, 311, 320, 316, 303, 317, 300, 304, 318],
+      "median_ms": 311.0,
+      "cv_percent": 2.5,
+      "checksum": "74c9d5062a945d4b",
+      "error": null
+    },
+    {
+      "name": "lto-fat",
+      "build_ms": 8401,
+      "size_bytes": 163328,
+      "runs_ms": [306, 316, 308, 316, 307, 316, 313, 318, 313],
+      "median_ms": 313.0,
+      "cv_percent": 1.4,
+      "checksum": "74c9d5062a945d4b",
+      "error": null
+    },
+    {
+      "name": "cgu1",
+      "build_ms": 6504,
+      "size_bytes": 170496,
+      "runs_ms": [348, 346, 344, 352, 340, 344, 346, 346, 342],
+      "median_ms": 346.0,
+      "cv_percent": 1.0,
+      "checksum": "74c9d5062a945d4b",
+      "error": null
+    },
+    {
+      "name": "thin-cgu1",
+      "build_ms": 7505,
+      "size_bytes": 168960,
+      "runs_ms": [292, 306, 306, 304, 300, 309, 300, 299, 301],
+      "median_ms": 301.0,
+      "cv_percent": 1.7,
+      "checksum": "74c9d5062a945d4b",
+      "error": null
+    },
+    {
+      "name": "pgo",
+      "build_ms": 13798,
+      "size_bytes": 170496,
+      "runs_ms": [347, 354, 353, 357, 352, 357, 349, 351, 343],
+      "median_ms": 352.0,
+      "cv_percent": 1.3,
+      "checksum": "74c9d5062a945d4b",
+      "error": null
+    }
+  ]
+}

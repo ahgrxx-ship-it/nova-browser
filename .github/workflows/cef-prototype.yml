@@ -79,7 +79,7 @@ jobs:
       - name: Exercise HTTPS, shutdown and profile cleanup twice
         if: steps.reuse.outputs.result != 'true'
         shell: pwsh
-        run: ./spikes/cef-shell/tests/smoke.ps1 -Package "${{ runner.temp }}/nort-cef/build/package" -FixtureRoot "${{ runner.temp }}/nort-smoke"
+        run: ./spikes/cef-shell/tests/smoke.ps1 -VerifyZoom -VerifyHorizon -Package "${{ runner.temp }}/nort-cef/build/package" -FixtureRoot "${{ runner.temp }}/nort-smoke"
       - name: Check permanent profile restart
         if: steps.reuse.outputs.result != 'true'
         shell: pwsh

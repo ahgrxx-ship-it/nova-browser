@@ -57,3 +57,7 @@ __pycache__/
 # Raw developer traces may contain sensitive metadata; keep only audited summaries.
 nort-trace-*/
 *.pftrace
+
+# Local agent/tool config
+opencode.json
+build-ascension/

@@ -1,4 +1,5 @@
 #pragma once
+#include "page_commands.h"
 
 #include <windows.h>
 
@@ -9,12 +10,21 @@
 
 class BrowserCommands {
  public:
+  // Shared native contract for Eclipse/Horizon. Invoke on the CEF UI thread.
+  // false means unavailable; callers must disable or report the action.
+  virtual bool ExecutePageCommand(nort::atlas::PageCommand command) = 0;
+  virtual bool SearchPage(const std::wstring& text, bool forward,
+                          bool match_case, bool next) = 0;
+  virtual void StopPageSearch() = 0;
+  virtual std::optional<int> PageZoomPercent() const = 0;
   virtual ~BrowserCommands() = default;
   virtual void NewTab() = 0;
   virtual void CloseActiveTab() = 0;
   virtual void CloseTab(std::size_t index) = 0;
   virtual void SelectTab(std::size_t index) = 0;
   virtual void CycleTab(bool backwards) = 0;
+  virtual void ReopenClosedTab() = 0;
+  virtual void SearchTabs() = 0;
   virtual void FinishTabClose(int browser_id) = 0;
   virtual void ContinueWindowClose() = 0;
   virtual void Navigate(const std::wstring& address) = 0;
@@ -69,26 +79,37 @@ class NativeShell {
   bool PostShortcut(int key, bool control, bool shift, bool alt, bool repeat);
   void Destroy();
 
+  // Sidebar
+  void ToggleSidebar();
+  void SetSidebarVisible(bool visible);
+  bool SidebarVisible() const { return sidebar_visible_; }
+  void SetSidebarPosition(bool right);
+
  private:
   static LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam,
                                      LPARAM lparam);
   static LRESULT CALLBACK AddressProc(HWND window, UINT message, WPARAM wparam,
                                       LPARAM lparam);
+  static LRESULT CALLBACK SidebarProc(HWND window, UINT message, WPARAM wparam,
+                                      LPARAM lparam, UINT_PTR, DWORD_PTR);
   static LRESULT CALLBACK MessageHook(int code, WPARAM wparam, LPARAM lparam);
   LRESULT HandleMessage(UINT message, WPARAM wparam, LPARAM lparam);
   static LRESULT CALLBACK SurfaceProc(HWND window, UINT message, WPARAM wparam,
       LPARAM lparam, UINT_PTR id, DWORD_PTR data);
   bool CreateControls();
+  bool CreateSidebar();
   int Px(int value) const;
   void UpdateTheme();
   void UpdateFont();
   void DrawTabs(HWND window);
+  void DrawSidebar(HDC dc);
   void DrawButton(const DRAWITEMSTRUCT& item);
   void SubmitAddress();
   void HideSuggestions();
   void ScheduleSuggestions();
   bool AcceptSuggestion();
   void Layout();
+  void LayoutSidebar();
   void LayoutAddressEdit(const RECT& field);
   RECT AddressBounds() const;
   void ShowTabList();
@@ -97,6 +118,7 @@ class NativeShell {
 
   BrowserCommands& browser_;
   HWND window_ = nullptr;
+  HWND veil_ = nullptr;
   HWND tabs_ = nullptr;
   HWND new_tab_ = nullptr;
   HWND back_ = nullptr;
@@ -121,6 +143,7 @@ class NativeShell {
   bool downloads_active_ = false;
   UINT dpi_ = 96;
   bool high_contrast_ = false;
+  bool system_backdrop_ = false;
   bool loading_ = false;
   bool favorite_saved_ = false;
   int pressed_close_ = -1;
@@ -130,4 +153,12 @@ class NativeShell {
   HBRUSH field_brush_ = nullptr;
   HHOOK key_hook_ = nullptr;
   WNDPROC original_address_proc_ = nullptr;
+
+  // Sidebar
+  HWND sidebar_ = nullptr;
+  std::vector<HWND> sidebar_buttons_;
+  bool sidebar_visible_ = true;
+  bool sidebar_right_ = false;
+  enum class SidebarItem { Home, Favorites, History, Downloads, Extensions, Performance, Sync, Profile, Settings };
+  static constexpr int kSidebarWidth = 52;
 };

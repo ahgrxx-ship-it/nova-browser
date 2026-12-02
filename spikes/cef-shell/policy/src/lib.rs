@@ -4,6 +4,7 @@ pub mod credentials;
 
 mod downloads;
 mod feather;
+mod liquid;
 mod migration;
 mod scheduler;
 mod sessions;
@@ -98,6 +99,7 @@ pub unsafe extern "C" fn nort_persistent_url_valid(data: *const u8, length: usiz
 #[cfg(test)]
 mod omnibox_ffi_tests {
     use super::*;
+
     #[test]
     fn rejects_overlapping_ranges_without_touching_input() {
         let mut bytes = *b"example.com.....................................................";

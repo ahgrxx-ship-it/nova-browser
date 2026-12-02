@@ -41,11 +41,23 @@ file(READ "${nort_resources}/compass.svg" NORT_COMPASS)
 string(CONFIGURE "${NORT_NEW_TAB_TEMPLATE}" NORT_NEW_TAB_HTML @ONLY)
 string(REPLACE "action=\"https://duckduckgo.com/\"" "action=\"https://www.google.com/search\"" NORT_GOOGLE_TAB_HTML "${NORT_NEW_TAB_HTML}")
 string(REPLACE "<html lang=\"en\">" "<html lang=\"es\">" NORT_ES_TAB_HTML "${NORT_NEW_TAB_HTML}")
-string(REPLACE "<html lang=\"en\">" "<html lang=\"es\">" NORT_ES_GOOGLE_TAB_HTML "${NORT_GOOGLE_TAB_HTML}")
+string(REPLACE "<html lang=\"en\">" "<html lang=\"es\">" NORT_ES_GOOGLE_TAB_HTML "${NORT_NEW_TAB_HTML}")
 configure_file(resources/new_tab.h.in "${CMAKE_CURRENT_BINARY_DIR}/new_tab_html.h" @ONLY)
-add_library(nort-spike SHARED src/cef_host.cpp src/native_shell.cpp src/site_icons.cpp src/tab_manager.cpp
+# M0021/A2: interprocedural optimization for the C++ shell (the C++ analogue
+# of Rust thin LTO). Measured A/B; reverted here only if the measurement
+# shows a regression.
+include(CheckIPOSupported)
+check_ipo_supported(RESULT nort_ipo_ok OUTPUT nort_ipo_msg)
+if(nort_ipo_ok)
+  set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
+else()
+  message(WARNING "IPO/LTCG unavailable: ${nort_ipo_msg}")
+endif()
+
+add_library(nort-spike SHARED src/cef_host.cpp src/cef_page_commands.cpp src/native_shell.cpp src/site_icons.cpp src/tab_manager.cpp src/find_bar.cpp
   src/temporary_profile.cpp src/browser_data.cpp src/profiles.cpp src/package_access.cpp src/bookmark_import.cpp
-  src/download_manager.cpp src/feather_engine.cpp src/trace_probe.cpp src/library_panel.cpp src/main_menu.cpp resources/main_menu.rc resources/library.rc resources/downloads.rc resources/profiles.rc resources/feather.rc)
+  src/download_manager.cpp src/feather_engine.cpp src/trace_probe.cpp src/library_panel.cpp src/main_menu.cpp
+  src/liquid_paint.cpp src/liquid_material.cpp resources/main_menu.rc resources/library.rc resources/downloads.rc resources/profiles.rc resources/feather.rc)
 SET_LIBRARY_TARGET_PROPERTIES(nort-spike)
 target_compile_features(nort-spike PRIVATE cxx_std_20)
 set_target_properties(nort-spike PROPERTIES
@@ -57,7 +69,7 @@ target_link_libraries(nort-spike PRIVATE
   libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS} "${policy_lib}"
   psapi userenv ntdll dbghelp synchronization ole32 dwmapi d2d1 shell32 uuid comdlg32 advapi32)
 
-find_program(POWERSHELL_EXECUTABLE pwsh REQUIRED)
+find_program(POWERSHELL_EXECUTABLE NAMES pwsh powershell.exe REQUIRED)
 set(nort_executable "${CEF_TARGET_OUT_DIR}/NORT.exe")
 set(nort_icon "${nort_resources}/nort.ico")
 set(nort_icon_script "${nort_resources}/set-bootstrap-icon.ps1")
@@ -83,6 +95,10 @@ set_target_properties(nort-profile-cleaner PROPERTIES
   MSVC_RUNTIME_LIBRARY MultiThreaded)
 
 enable_testing()
+add_executable(page_commands_test tests/page_commands_test.cpp)
+target_compile_features(page_commands_test PRIVATE cxx_std_20)
+target_include_directories(page_commands_test PRIVATE src)
+add_test(NAME page_commands COMMAND page_commands_test)
 add_executable(temporary_profile_test tests/temporary_profile_test.cpp src/temporary_profile.cpp)
 target_compile_features(temporary_profile_test PRIVATE cxx_std_20)
 target_include_directories(temporary_profile_test PRIVATE src)

@@ -5,6 +5,10 @@ param(
     [string] $FixtureRoot,
     [switch] $Persistent,
     [switch] $Connected,
+    [switch] $Redirects,
+    [switch] $CrossOriginRedirects,
+    [switch] $VerifyZoom,
+    [switch] $VerifyHorizon,
     [ValidateRange(1,2)][int] $Cycles = 2,
     [switch] $LegacyStartup
 )
@@ -16,10 +20,29 @@ using System;
 using System.Runtime.InteropServices;
 using System.Text;
 public static class NortTabSmoke {
+    delegate bool Visitor(IntPtr hwnd, IntPtr data);
+    [DllImport("user32.dll")] static extern bool EnumWindows(Visitor visitor, IntPtr data);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out int process);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode, ExactSpelling=true)] static extern int GetWindowTextW(IntPtr hwnd, StringBuilder value, int size);
+    public static IntPtr FindShell(int process) { return FindOwnedClass(process,"NortCefPrototype"); }
+    public static IntPtr FindOwnedClass(int process, string className) {
+        IntPtr found=IntPtr.Zero;
+        EnumWindows(delegate(IntPtr hwnd, IntPtr data) {
+            int owner; GetWindowThreadProcessId(hwnd,out owner);
+            var name=new StringBuilder(100);
+            GetClassNameW(hwnd,name,100);
+            if (owner==process && name.ToString()==className) { found=hwnd; return false; }
+            return true;
+        },IntPtr.Zero);
+        return found;
+    }
+    public static string ShellTitle(IntPtr hwnd) {
+        var title=new StringBuilder(256); GetWindowTextW(hwnd,title,256); return title.ToString();
+    }
     [DllImport("user32.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]
     public static extern IntPtr GetPropW(IntPtr hwnd, string name);
     [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr hwnd);
-    [DllImport("user32.dll")] public static extern IntPtr GetParent(IntPtr hwnd);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassNameW(IntPtr hwnd, StringBuilder value, int size);
     [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access,bool inherit,int id);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
     [DllImport("advapi32.dll")] static extern bool OpenProcessToken(IntPtr process,uint access,out IntPtr token);
@@ -63,8 +86,7 @@ function Wait-TabCount([IntPtr] $Strip, [int] $Expected) {
         if ($sent -ne [IntPtr]::Zero -and $count.ToUInt64() -eq $Expected) { return }
         Start-Sleep -Milliseconds 75
     } while ([DateTime]::UtcNow -lt $deadline)
-    $stage=[NortTabSmoke]::GetPropW($script:mainWindow,'NORT.TestCreateTab').ToInt64()
-    throw "Tab count did not reach $Expected (last create stage $stage)"
+    throw "Tab count did not reach $Expected"
 }
 
 function Wait-ButtonLabel([IntPtr] $Button, [string] $Label) {
@@ -85,7 +107,8 @@ function Wait-WindowTitle([System.Diagnostics.Process] $Process, [string] $Title
     do {
         $Process.Refresh()
         if ($Process.HasExited) { throw "NORT exited with code $($Process.ExitCode)" }
-        if ($Process.MainWindowTitle -eq "NORT Browser | $Title") { return }
+        $shell=[NortTabSmoke]::FindShell($Process.Id)
+        if ([NortTabSmoke]::ShellTitle($shell) -eq "NORT Browser | $Title") { return }
         Start-Sleep -Milliseconds 150
     } while ([DateTime]::UtcNow -lt $deadline)
     $observed = switch -Exact ($Process.MainWindowTitle) {
@@ -159,8 +182,7 @@ try {
         try {
             if ($LegacyStartup -and $Persistent) { Wait-WindowTitle $process 'Fixture fresh' }
             else { Wait-WindowTitle $process 'NORT Home' }
-            $window = $process.MainWindowHandle
-            $script:mainWindow = $window
+            $window = [NortTabSmoke]::FindShell($process.Id)
             if ([NortTabSmoke]::GetClassLongPtrW($window, -14) -eq [IntPtr]::Zero -or
                 [NortTabSmoke]::GetClassLongPtrW($window, -34) -eq [IntPtr]::Zero) {
                 throw 'The window is missing its large or small icon'
@@ -185,6 +207,8 @@ try {
             $result = [UIntPtr]::Zero
             if ($Persistent) {
                 $target="http://127.0.0.1:$port/"
+                if ($CrossOriginRedirects) { $target += 'cross-origin-redirect' }
+                elseif ($Redirects) { $target += 'redirect' }
                 $script:fixtureTarget=$target
                 if ($go -eq [IntPtr]::Zero -or $address -eq [IntPtr]::Zero) { throw 'Missing navigation controls for loopback fixture.' }
                 if (!$LegacyStartup) { Wait-WindowTitle $process 'NORT Home' }
@@ -212,6 +236,47 @@ try {
                 throw 'Could not submit a public HTTPS URL through the native address bar'
             }
             Wait-WindowTitle $process 'Example Domain'
+            if ($VerifyHorizon) {
+                $null=[NortTabSmoke]::PostMessageW($window,0x8001,[IntPtr]11,[IntPtr]::Zero)
+                $deadline=[DateTime]::UtcNow.AddSeconds(5)
+                do {
+                    $find=[NortTabSmoke]::FindOwnedClass($process.Id,'NortFindBar')
+                    if ($find -ne [IntPtr]::Zero) { break }
+                    Start-Sleep -Milliseconds 50
+                } while ([DateTime]::UtcNow -lt $deadline)
+                if ($find -eq [IntPtr]::Zero) { throw 'Native find bar did not open.' }
+                $edit=[NortTabSmoke]::GetDlgItem($find,0)
+                $result=[UIntPtr]::Zero
+                $sent=[NortTabSmoke]::SendMessageTimeoutW($edit,0x000C,[IntPtr]::Zero,'Example',2,1000,[ref]$result)
+                if ($sent -eq [IntPtr]::Zero) { throw 'Could not enter the synthetic find query.' }
+                $next=[NortTabSmoke]::GetDlgItem($find,2)
+                $null=[NortTabSmoke]::PostMessageW($find,0x0111,[IntPtr]2,$next)
+                $deadline=[DateTime]::UtcNow.AddSeconds(5)
+                do {
+                    $matches=[NortTabSmoke]::GetPropW($window,'NORT.TestFindCount').ToInt64()
+                    if ($matches -gt 1) { break }
+                    Start-Sleep -Milliseconds 50
+                } while ([DateTime]::UtcNow -lt $deadline)
+                if ($matches -le 1) { throw 'CEF did not report a match for the synthetic query.' }
+                $null=[NortTabSmoke]::PostMessageW($find,0x0010,[IntPtr]::Zero,[IntPtr]::Zero)
+                Write-Host 'Native find bar and real CEF match callback passed.'
+            }
+            if ($VerifyZoom) {
+                foreach ($command in 6,7,6,8) {
+                    if (-not [NortTabSmoke]::PostMessageW($window,0x8001,[IntPtr]$command,[IntPtr]::Zero)) {
+                        throw 'Zoom command could not be queued.'
+                    }
+                    $deadline=[DateTime]::UtcNow.AddSeconds(5)
+                    do {
+                        $percent=[NortTabSmoke]::GetPropW($window,'NORT.TestZoomPercent').ToInt64()
+                        $correct=if ($command -eq 6) { $percent -gt 100 } else { $percent -eq 100 }
+                        if ($correct) { break }
+                        Start-Sleep -Milliseconds 50
+                    } while ([DateTime]::UtcNow -lt $deadline)
+                    if (!$correct) { throw "CEF zoom command $command did not update its real level (observed $percent)." }
+                }
+                Write-Host 'Official CEF zoom in/out/reset passed.'
+            }
             $network=@(Get-CimInstance Win32_Process -Filter "Name='NORT.exe'" |
                 Where-Object { $_.ExecutablePath -eq $exe -and $_.CommandLine -match 'network\.mojom\.NetworkService' })
             if ($network.Count -ne 1 -or $network[0].CommandLine -notmatch '--service-sandbox-type=network\b' -or
@@ -238,6 +303,13 @@ try {
                 throw 'Could not invoke the close-tab command'
             }
             Wait-TabCount $strip ($initialTabs + 1)
+            if ($VerifyHorizon) {
+                $null=[NortTabSmoke]::PostMessageW($window,0x8001,[IntPtr]9,[IntPtr]::Zero)
+                Wait-TabCount $strip ($initialTabs + 2)
+                $null=[NortTabSmoke]::PostMessageW($window,0x8001,[IntPtr]1,[IntPtr]::Zero)
+                Wait-TabCount $strip ($initialTabs + 1)
+                Write-Host 'Closed tab reopened and closed through the shared native route.'
+            }
             if (-not [NortTabSmoke]::PostMessageW($window, 0x0111, [IntPtr]106, $plus)) {
                 throw 'Could not reopen a third tab'
             }
@@ -248,7 +320,7 @@ try {
             if ($Persistent -and !(Test-Path "$env:NORT_TEST_STORAGE_ROOT/$profileName/$engineName/Default")) {
                 throw 'Missing persistent Chromium profile'
             }
-            if (-not $process.CloseMainWindow() -or -not $process.WaitForExit(15000)) {
+            if (-not [NortTabSmoke]::PostMessageW($window,0x0010,[IntPtr]::Zero,[IntPtr]::Zero) -or -not $process.WaitForExit(15000)) {
                 throw 'NORT did not terminate after closing the window'
             }
             if ($process.ExitCode -ne 0) { throw "NORT exited with code $($process.ExitCode)" }
@@ -277,7 +349,12 @@ try {
         }
         finally {
             $process.Refresh()
-            if (-not $process.HasExited) { $null = $process.CloseMainWindow() }
+            if (-not $process.HasExited) {
+                $ownedShell=[NortTabSmoke]::FindShell($process.Id)
+                if ($ownedShell -ne [IntPtr]::Zero) {
+                    $null=[NortTabSmoke]::PostMessageW($ownedShell,0x0010,[IntPtr]::Zero,[IntPtr]::Zero)
+                }
+            }
             $process.Dispose()
         }
     }

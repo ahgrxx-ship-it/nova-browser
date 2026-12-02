@@ -55,7 +55,7 @@ constexpr Copy setting_body[] = {
     {L"Manage transfers from the downloads button on the navigation bar.",L"Gestiona las transferencias desde el botón de descargas de la barra de navegación."},
     {L"Inactive tabs retain their page state. Closing a tab releases its browser view.",L"Las pestañas inactivas conservan su estado. Al cerrar una pestaña se libera su vista del navegador."},
     {L"Choose the language used by NORT. Reopen any existing panels to apply it.",L"Elige el idioma de NORT. Vuelve a abrir los paneles que ya estaban abiertos para aplicar el cambio."},
-    {L"NORT Browser 0.20.0-preview.5\nCEF 156 · Chromium 156\n\nMore speed. Less waste.",L"NORT Browser 0.20.0-preview.5\nCEF 156 · Chromium 156\n\nMore speed. Less waste."}};
+    {L"NORT Browser 0.28.0-atlas.2\nCEF 156 · Chromium 156\n\nMore speed. Less waste.",L"NORT Browser 0.28.0-atlas.2\nCEF 156 · Chromium 156\n\nMore speed. Less waste."}};
 
 bool IsId(const std::wstring& id) {
   if (id == kDefault) return true;
@@ -575,9 +575,15 @@ bool SelectStartupProfile() {
     wchar_t exe[32768]{};
     DWORD len = GetModuleFileNameW(nullptr,exe,32768);
     std::error_code ec;
-    const bool portable = len && len < 32768 && fs::exists(fs::path(exe).parent_path()/L"NORT.portable",ec);
-    root = fs::path(local) / (connected ? (portable ? L"NORT Connected Portable" : L"NORT Connected") :
-                                           (portable ? L"NORT Portable" : L"NORT Browser"));
+    std::error_code liquid_ec;
+    const auto exe_dir = len && len < 32768 ? fs::path(exe).parent_path() : fs::path();
+    const bool portable = !exe_dir.empty() && fs::exists(exe_dir/L"NORT.portable",ec);
+    // MISSION-018 builds carry a NORT.liquid marker so the experimental edition
+    // keeps its own profiles instead of sharing the stable browser's data.
+    const bool liquid = !exe_dir.empty() && fs::exists(exe_dir/L"NORT.liquid",liquid_ec);
+    root = fs::path(local) / (liquid ? L"NORT Liquid Signature" :
+                           connected ? (portable ? L"NORT Connected Portable" : L"NORT Connected") :
+                                       (portable ? L"NORT Portable" : L"NORT Browser"));
     CoTaskMemFree(local);
     if (!len || len >= 32768 || ec) return false;
   }

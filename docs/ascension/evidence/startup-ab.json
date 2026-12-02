@@ -1,0 +1,92 @@
+﻿{
+    "summary":  [
+                    {
+                        "label":  "baseline",
+                        "rounds":  5,
+                        "window_ms_median":  444,
+                        "window_ms_min":  407,
+                        "ws_kb_median":  147120,
+                        "cpu_ms_median":  1312
+                    },
+                    {
+                        "label":  "thin-cgu1-ipo",
+                        "rounds":  5,
+                        "window_ms_median":  471,
+                        "window_ms_min":  456,
+                        "ws_kb_median":  147056,
+                        "cpu_ms_median":  1328
+                    }
+                ],
+    "detail":  [
+                   {
+                       "round":  1,
+                       "label":  "baseline",
+                       "window_ms":  847,
+                       "ws_kb":  147120,
+                       "cpu_ms":  1500
+                   },
+                   {
+                       "round":  1,
+                       "label":  "thin-cgu1-ipo",
+                       "window_ms":  1193,
+                       "ws_kb":  147432,
+                       "cpu_ms":  1438
+                   },
+                   {
+                       "round":  2,
+                       "label":  "baseline",
+                       "window_ms":  569,
+                       "ws_kb":  147108,
+                       "cpu_ms":  1312
+                   },
+                   {
+                       "round":  2,
+                       "label":  "thin-cgu1-ipo",
+                       "window_ms":  456,
+                       "ws_kb":  147176,
+                       "cpu_ms":  1328
+                   },
+                   {
+                       "round":  3,
+                       "label":  "baseline",
+                       "window_ms":  444,
+                       "ws_kb":  147420,
+                       "cpu_ms":  1391
+                   },
+                   {
+                       "round":  3,
+                       "label":  "thin-cgu1-ipo",
+                       "window_ms":  471,
+                       "ws_kb":  147056,
+                       "cpu_ms":  1250
+                   },
+                   {
+                       "round":  4,
+                       "label":  "baseline",
+                       "window_ms":  443,
+                       "ws_kb":  147804,
+                       "cpu_ms":  1125
+                   },
+                   {
+                       "round":  4,
+                       "label":  "thin-cgu1-ipo",
+                       "window_ms":  460,
+                       "ws_kb":  146668,
+                       "cpu_ms":  1406
+                   },
+                   {
+                       "round":  5,
+                       "label":  "baseline",
+                       "window_ms":  407,
+                       "ws_kb":  146780,
+                       "cpu_ms":  1234
+                   },
+                   {
+                       "round":  5,
+                       "label":  "thin-cgu1-ipo",
+                       "window_ms":  556,
+                       "ws_kb":  144648,
+                       "cpu_ms":  1281
+                   }
+               ]
+}

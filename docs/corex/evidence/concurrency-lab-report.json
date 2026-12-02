@@ -1,0 +1,284 @@
+{
+  "schema": "corex-concurrency-lab/1",
+  "meta": {
+    "tool": "NORT CoreX Concurrency Lab",
+    "tool_version": "0.1.0",
+    "os": "windows",
+    "arch": "x86_64",
+    "logical_cpus": 6,
+    "date_utc": "2026-12-01T23:38:30Z",
+    "notes": [
+      "mode=full",
+      "wall time is context only; correctness anchors are asserted",
+      "all litmus tests are safe Rust, deterministic via barriers"
+    ]
+  },
+  "experiments": [
+    {
+      "name": "counter-mutex-vs-atomic",
+      "hypothesis": "6 hilos × 1000000 incrementos: fetch_add(Relaxed) gana porque nunca duerme un hilo (instrucción única bloqueada vs lock que puede bloquear)",
+      "verdict": "atómica más rápida: 6.10× (272.5 ms vs 44.7 ms)",
+      "measured": [
+        {
+          "key": "threads",
+          "value": 6.0,
+          "unit": "count"
+        },
+        {
+          "key": "ops_per_thread",
+          "value": 1000000.0,
+          "unit": "count"
+        },
+        {
+          "key": "expected_total",
+          "value": 6000000.0,
+          "unit": "increments"
+        },
+        {
+          "key": "mutex_total",
+          "value": 6000000.0,
+          "unit": "increments"
+        },
+        {
+          "key": "atomic_total",
+          "value": 6000000.0,
+          "unit": "increments"
+        },
+        {
+          "key": "mutex_ms",
+          "value": 272.5188,
+          "unit": "ms"
+        },
+        {
+          "key": "atomic_ms",
+          "value": 44.710100000000004,
+          "unit": "ms"
+        },
+        {
+          "key": "mutex_increments_per_s",
+          "value": 22016829.664595615,
+          "unit": "incr/s"
+        },
+        {
+          "key": "atomic_increments_per_s",
+          "value": 134197865.80660746,
+          "unit": "incr/s"
+        },
+        {
+          "key": "atomic_speedup_vs_mutex",
+          "value": 6.095240225362948,
+          "unit": "x"
+        }
+      ],
+      "notes": [
+        "correctness anchor: both totals must equal threads×ops; only then is timing meaningful",
+        "wall time is context only (turbo/thermals/other load are not controlled); interleave A/B runs before believing a delta",
+        "the barrier makes all threads start together, maximizing contention on purpose"
+      ]
+    },
+    {
+      "name": "channel-bounded-vs-unbounded",
+      "hypothesis": "50000 mensajes de 4096 B: sync_channel(8) limita el pico en vuelo a 8 (backpressure), channel() deja al productor adelantarse (pico = sent−received)",
+      "verdict": "backpressure confirmado: acotado pico 8 ≤ 9 en vuelo (capacidad 8 + 1 en tránsito), sin acotado pico 90 (12.7 ms vs 15.5 ms)",
+      "measured": [
+        {
+          "key": "messages",
+          "value": 50000.0,
+          "unit": "count"
+        },
+        {
+          "key": "payload_bytes",
+          "value": 4096.0,
+          "unit": "bytes"
+        },
+        {
+          "key": "bounded_sent",
+          "value": 50000.0,
+          "unit": "count"
+        },
+        {
+          "key": "bounded_received",
+          "value": 50000.0,
+          "unit": "count"
+        },
+        {
+          "key": "bounded_peak_in_flight",
+          "value": 8.0,
+          "unit": "count"
+        },
+        {
+          "key": "bounded_ms",
+          "value": 12.6661,
+          "unit": "ms"
+        },
+        {
+          "key": "bounded_msgs_per_s",
+          "value": 3947545.021750973,
+          "unit": "msg/s"
+        },
+        {
+          "key": "unbounded_sent",
+          "value": 50000.0,
+          "unit": "count"
+        },
+        {
+          "key": "unbounded_received",
+          "value": 50000.0,
+          "unit": "count"
+        },
+        {
+          "key": "unbounded_peak_in_flight",
+          "value": 90.0,
+          "unit": "count"
+        },
+        {
+          "key": "unbounded_ms",
+          "value": 15.5152,
+          "unit": "ms"
+        },
+        {
+          "key": "unbounded_msgs_per_s",
+          "value": 3222646.17923069,
+          "unit": "msg/s"
+        }
+      ],
+      "notes": [
+        "peak in-flight is sampled after every send as sent−received (the consumer publishes its count atomically), not derived post-hoc",
+        "each message allocates a fresh 4 KiB payload in both strategies, so the allocation cost is symmetric",
+        "wall time is context only; the correctness anchor is sent==received==messages"
+      ]
+    },
+    {
+      "name": "lost-update-check-then-act",
+      "hypothesis": "2 hilos × 500 rondas con lectura y escritura separadas por Barrier: el Mutex no evita la pérdida (se libera entre leer y escribir); fetch_add sí",
+      "verdict": "carrera DEMOSTRADA: check-then-act perdió 500 de 1000 incrementos (final 500) mientras fetch_add llegó a 1000",
+      "measured": [
+        {
+          "key": "rounds",
+          "value": 500.0,
+          "unit": "count"
+        },
+        {
+          "key": "expected_total",
+          "value": 1000.0,
+          "unit": "increments"
+        },
+        {
+          "key": "check_then_act_final",
+          "value": 500.0,
+          "unit": "increments"
+        },
+        {
+          "key": "check_then_act_lost",
+          "value": 500.0,
+          "unit": "increments"
+        },
+        {
+          "key": "atomic_control_total",
+          "value": 1000.0,
+          "unit": "increments"
+        }
+      ],
+      "notes": [
+        "safe Rust only: the shared value always lives behind a Mutex; what is demonstrated is the logical race of releasing the lock between read and write",
+        "deterministic by construction: the Barrier guarantees both reads happen before either write, so every round loses exactly one increment",
+        "this is the pattern the lock-order/atomicity audits look for — a Mutex held across neither the read nor the write is not protection"
+      ]
+    },
+    {
+      "name": "deadlock-opposite-lock-order",
+      "hypothesis": "2 hilos toman los mismos 2 Mutex en orden opuesto: con try_lock+deadline de 300 ms ambos reportan bloqueo; con el mismo orden, 2/2 obtienen ambos candados",
+      "verdict": "deadlock DEMOSTRADO: orden opuesto bloqueó a los 2 hilos (302 ms ≥ timeout 300 ms) vs orden igual 0 ms con 2/2 éxitos",
+      "measured": [
+        {
+          "key": "timeout_ms",
+          "value": 300.0,
+          "unit": "ms"
+        },
+        {
+          "key": "same_order_got_both",
+          "value": 2.0,
+          "unit": "threads"
+        },
+        {
+          "key": "same_order_timed_out",
+          "value": 0.0,
+          "unit": "threads"
+        },
+        {
+          "key": "same_order_ms",
+          "value": 0.1463,
+          "unit": "ms"
+        },
+        {
+          "key": "opposite_order_got_both",
+          "value": 0.0,
+          "unit": "threads"
+        },
+        {
+          "key": "opposite_order_timed_out",
+          "value": 2.0,
+          "unit": "threads"
+        },
+        {
+          "key": "opposite_order_ms",
+          "value": 301.6686,
+          "unit": "ms"
+        }
+      ],
+      "notes": [
+        "the second acquisition uses try_lock against a deadline instead of a blocking lock, so the demo observes the deadlock and unwinds instead of hanging the suite",
+        "the control (same order) proves the machinery is not what stalls: only the opposite order deadlocks",
+        "harness-shape warning: the same-order control must rendezvous *before* locking A, otherwise both threads deadlock on A + the barrier itself",
+        "this is the exact hazard the lock-order tracker in `lockorder` flags before it can happen"
+      ]
+    },
+    {
+      "name": "lock-order-cycle-detector",
+      "hypothesis": "grabar aristas held→wanted y rechazar toda adquisición que cierre un ciclo detecta el deadlock opuesto, el bucle A→B→C→A y el re-acquire, sin rechazar el orden consistente",
+      "verdict": "detector correcto: 3/3 adquisiciones aceptadas en orden consistente, 3/3 ciclos rechazados (par, bucle de 3, auto-arista) con 0 falsos positivos",
+      "measured": [
+        {
+          "key": "consistent_accepted",
+          "value": 3.0,
+          "unit": "acquires"
+        },
+        {
+          "key": "opposite_refused",
+          "value": 1.0,
+          "unit": "acquires"
+        },
+        {
+          "key": "loop_refused",
+          "value": 2.0,
+          "unit": "acquires"
+        },
+        {
+          "key": "self_edge_refused",
+          "value": 1.0,
+          "unit": "acquires"
+        },
+        {
+          "key": "consistent_edges",
+          "value": 2.0,
+          "unit": "edges"
+        },
+        {
+          "key": "opposite_edges",
+          "value": 1.0,
+          "unit": "edges"
+        },
+        {
+          "key": "loop_edges",
+          "value": 2.0,
+          "unit": "edges"
+        }
+      ],
+      "notes": [
+        "false-positive check: the consistent scenario acquires the same pair from both threads and must never be refused",
+        "the tracker observes a dynamic trace — it sees the orders that actually ran, so an unexercised ordering is not covered (stated limitation)",
+        "counterpart to the deadlock litmus: that one hangs-and-observes, this one refuses-before"
+      ]
+    }
+  ]
+}

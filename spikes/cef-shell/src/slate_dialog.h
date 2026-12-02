@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include "slate_tokens.h"
+#include "liquid_material.h"
 #include <windows.h>
 #include <commctrl.h>
 #include <dwmapi.h>
@@ -109,6 +110,7 @@ struct Theme {
     if (!contrast) {
       DwmSetWindowAttribute(dialog, DWMWA_CAPTION_COLOR, &background, sizeof(background));
       DwmSetWindowAttribute(dialog, DWMWA_TEXT_COLOR, &ink, sizeof(ink));
+      nort::liquid::ApplyMainWindow(dialog);
     }
     const HICON icon = static_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr),
         MAKEINTRESOURCEW(32512), IMAGE_ICON, 0, 0, LR_SHARED | LR_DEFAULTSIZE));
@@ -156,7 +158,7 @@ struct Theme {
     const auto fill = contrast ? GetSysColor(hot ? COLOR_HIGHLIGHT : COLOR_BTNFACE) :
         (action && enabled ? (hot ? ink : nort::slate::kAccent) : (hot ? selected : surface));
     const auto fg = contrast ? GetSysColor(enabled ? (hot ? COLOR_HIGHLIGHTTEXT : COLOR_BTNTEXT) : COLOR_GRAYTEXT) :
-        (enabled ? (action ? background : ink) : secondary);
+        (enabled ? (action ? nort::slate::kText : ink) : secondary);
     auto dc = draw.hDC;
     const auto saved = SaveDC(dc);
     SetDCBrushColor(dc,bg);
