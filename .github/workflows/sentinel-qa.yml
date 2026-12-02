@@ -1,0 +1,146 @@
+name: Sentinel QA
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/sentinel-qa.yml'
+      - 'spikes/cef-shell/**'
+      - 'src/**'
+      - 'Cargo.*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  sentinel:
+    name: Sentinel smoke and visual regression
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      CARGO_HOME: C:\Users\runneradmin\.cargo
+      CARGO_INCREMENTAL: "0"
+      CARGO_TERM_COLOR: always
+
+    steps:
+      - name: Check out sentinel branch
+        uses: actions/checkout@v4
+
+      - name: Reuse compiled application when build sources are unchanged
+        id: reuse
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const base = 'mission-028/atlas';
+            try {
+              require('node:child_process').execFileSync('git', [
+                'diff', '--exit-code', `origin/${base}`, 'HEAD', '--',
+                'src', 'Cargo.toml', 'Cargo.lock',
+                'spikes/cef-shell/src', 'spikes/cef-shell/resources',
+                'spikes/cef-shell/policy', 'spikes/cef-shell/CMakeLists.txt',
+                'spikes/cef-shell/build.ps1'
+              ], { stdio: 'pipe' });
+              core.setOutput('unchanged', 'true');
+            } catch (_) {
+              core.setOutput('unchanged', 'false');
+            }
+
+      - name: Download pre-built NORT from latest atlas artifact
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const runs = await github.rest.actions.listWorkflowRunsForRepo({
+              owner: context.repo.owner, repo: context.repo.repo,
+              workflow_id: 'cef-prototype.yml',
+              branch: 'mission-028/atlas', status: 'success', per_page: 1
+            });
+            if (!runs.data.workflow_runs.length) throw new Error('No successful atlas run found');
+            const run_id = runs.data.workflow_runs[0].id;
+            const arts = await github.rest.actions.listWorkflowRunArtifacts({
+              owner: context.repo.owner, repo: context.repo.repo, run_id
+            });
+            const nort = arts.data.artifacts.find(a => a.name === 'nort-cef');
+            if (!nort) throw new Error('nort-cef artifact not found on atlas');
+            const dl = await github.rest.actions.downloadArtifact({
+              owner: context.repo.owner, repo: context.repo.repo,
+              artifact_id: nort.id, archive_format: 'zip'
+            });
+            const fs = require('fs'); const path = require('path');
+            fs.writeFileSync(path.join(process.env.TEMP, 'nort-cef.zip'),
+              Buffer.from(dl.data));
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract NORT build
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:TEMP 'nort-cef.zip'
+          $out = Join-Path $env:TEMP 'nort-cef'
+          Expand-Archive -Path $zip -DestinationPath $out -Force
+          $exe = Get-ChildItem $out -Recurse -Filter 'NORT.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'NORT.exe not found in artifact' }
+          echo "NORT_EXE=$($exe.FullName)" >> $env:GITHUB_ENV
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install test dependencies
+        shell: pwsh
+        run: pip install pillow --quiet
+
+      - name: Sentinel Phase A — smoke tests
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:TEMP 'sentinel-A'
+          $out  = Join-Path $env:TEMP 'sentinel-reports'
+          New-Item -ItemType Directory -Force $out | Out-Null
+          cd spikes/cef-shell/tests/sentinel
+          python test_phaseA_smoke.py --exe $env:NORT_EXE --root $root --out $out
+        env:
+          NORT_EXE: ${{ env.NORT_EXE }}
+
+      - name: Sentinel Phase B — visual regression
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:TEMP 'sentinel-B'
+          $out  = Join-Path $env:TEMP 'sentinel-reports'
+          cd spikes/cef-shell/tests/sentinel
+          python test_phaseB_visual.py --exe $env:NORT_EXE --root $root --out $out
+        env:
+          NORT_EXE: ${{ env.NORT_EXE }}
+
+      - name: Sentinel Phase C — interface quality
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:TEMP 'sentinel-C'
+          $out  = Join-Path $env:TEMP 'sentinel-reports'
+          cd spikes/cef-shell/tests/sentinel
+          python test_phaseC_interface.py --exe $env:NORT_EXE --root $root --out $out
+        env:
+          NORT_EXE: ${{ env.NORT_EXE }}
+
+      - name: Upload Sentinel reports and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sentinel-reports
+          path: ${{ env.TEMP }}/sentinel-reports
+          retention-days: 14
+
+      - name: Summarize results
+        if: always()
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:TEMP 'sentinel-reports'
+          $reports = Get-ChildItem $out -Filter 'report_*.json' -ErrorAction SilentlyContinue
+          $total = 0; $failed = 0
+          foreach ($r in $reports) {
+            $d = Get-Content $r.FullName | ConvertFrom-Json
+            $total += $d.summary.total; $failed += $d.summary.failed
+            Write-Host "$($r.Name): passed=$($d.summary.passed) failed=$($d.summary.failed)"
+          }
+          Write-Host "TOTAL: $total cases, $failed failed"
+          if ($failed -gt 0) { exit 1 }
