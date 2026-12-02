@@ -27,6 +27,8 @@ importación.
 | `dd11f09` | FFI 26-28 (mantenimiento), `BrowserData::Op` 21-28 y panel **Privacy and storage** en menú (41) y palette (Ctrl+K): permisos por sitio, inventario, borrado selectivo, copia, estadísticas, poda y compactación | policy 55/55, contrato FFI 28 ops |
 | `bdda850` | Zoom por sitio persistente (esquema v7, operaciones 29-30, guardado tras Ctrl +/- y reaplicación al terminar la carga) | policy 56/56, contrato FFI 30 ops |
 | `98a8031` | CI Linux dispara en `mission-**`; retirado un acceso público de Feather sin consumidor | YAML válido |
+| `bbe81b1` | Home: el editor ya lista y borra accesos guardados (confirmación en dos pasos, lista vacía persistida) | Node `home_settings` |
+| Command Center | Historial y favoritos asíncronos en el palette, con recarga al llegar cada serial | compila Windows |
 | docs | este informe, matriz y backlog | — |
 
 Correcciones de backend encontradas al conectar la UI:
@@ -38,6 +40,20 @@ Correcciones de backend encontradas al conectar la UI:
   datos. Ahora compara la autoridad parseada y borra por `id`.
 - `GameSense()` era un acceso público sin llamadas; su comportamiento (EcoQoS y
   veto de restauración) ya se consume dentro del motor.
+
+## Compilación Windows sin MSVC (Zig 0.17.1 + cabeceras CEF 156)
+
+Sin `sudo` no hay MinGW del sistema, pero Zig trae cabeceras MinGW-w64 y el
+archivo CEF fijado por `build.ps1` es público. Con eso **sí se compiló** cada
+unidad de `src/*.cpp` para `x86_64-windows-gnu` contra las cabeceras CEF 156
+reales (`-c`, no enlace): las 21 unidades compilan sin errores, incluidas
+`privacy_panel.cpp`, `cef_host.cpp`, `find_bar.cpp`, `main_menu.cpp`,
+`browser_data.cpp` y `feather_engine.cpp`.
+
+Esa comprobación encontró un error real introducido en este bloque: el ternario
+de `RequestZoom` mezclaba `std::wstring` con `std::string`. Corregido. No
+sustituye a MSVC/`ctest` ni prueba comportamiento: es una comprobación de
+compilación de traducción, no de enlace ni de ejecución.
 
 ## Verificación ejecutada en este host (Linux)
 

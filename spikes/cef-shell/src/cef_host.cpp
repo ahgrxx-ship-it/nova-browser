@@ -349,6 +349,26 @@ class CefHost final : public BrowserCommands,
         }
         continue;
       }
+      if (serial == palette_history_request_ || serial == palette_bookmarks_request_) {
+        const bool history = serial == palette_history_request_;
+        if (history) palette_history_request_ = 0;
+        else palette_bookmarks_request_ = 0;
+        auto& target = history ? palette_history_ : palette_bookmarks_;
+        target.clear();
+        if (const auto rows = reply->GetBool("ok") ? reply->GetList("rows") : nullptr) {
+          for (std::size_t i = 0; i < std::min<std::size_t>(12, rows->GetSize()); ++i) {
+            const auto row = rows->GetDictionary(i);
+            if (!row) continue;
+            const auto url = row->GetString("url").ToWString();
+            if (url.empty()) continue;
+            auto title = row->GetString("title").ToWString();
+            if (title.empty()) title = url;
+            target.push_back({std::move(title), url});
+          }
+        }
+        if (tab_search_.Visible()) tab_search_.Reload();
+        continue;
+      }
       if (reply->HasKey("zoom")) { HandleZoomReply(reply); continue; }
       if (privacy_.Reply(serial, reply)) continue;
       if (feather_.Reply(serial, reply)) continue;
@@ -507,6 +527,12 @@ class CefHost final : public BrowserCommands,
 
   void CommandCenter() override {
     if (shutting_down_) return;
+    // Recent history and favorites answer asynchronously; the palette opens
+    // immediately and reloads when each serial arrives.
+    palette_history_.clear();
+    palette_bookmarks_.clear();
+    palette_history_request_ = data_.Send(BrowserData::Op::History, {}, {}, BrowserData::kFirstPage);
+    palette_bookmarks_request_ = data_.Send(BrowserData::Op::Bookmarks, {}, {}, BrowserData::kFirstPage);
     tab_search_.Show(shell_.Window(),
         [this](const std::wstring& query) { return PaletteRows(query); },
         [this](int id) { RunPaletteItem(id); });
@@ -669,6 +695,13 @@ class CefHost final : public BrowserCommands,
     downloads_.CancelAndThen(id, std::move(close));
   }
 
+  struct PaletteLink {
+    std::wstring title;
+    std::wstring url;
+  };
+  static constexpr int kPaletteHistoryBase = -2000;
+  static constexpr int kPaletteBookmarkBase = -3000;
+
   enum PaletteCommand {
     kPaletteNewTab = -1,
     kPaletteReopen = -2,
@@ -776,6 +809,14 @@ class CefHost final : public BrowserCommands,
       if (!tab) continue;
       rows.push_back(TabSearchRow{id, tabs_.IndexOf(id), tab->title, tab->address});
     }
+    const auto add_links = [&](const std::vector<PaletteLink>& links, int base) {
+      for (std::size_t i = 0; i < links.size() && rows.size() < 40; ++i) {
+        if (!matches(links[i].title) && !matches(links[i].url)) continue;
+        rows.push_back(TabSearchRow{base - static_cast<int>(i), -1, links[i].title, links[i].url});
+      }
+    };
+    add_links(palette_bookmarks_, kPaletteBookmarkBase);
+    add_links(palette_history_, kPaletteHistoryBase);
     for (std::size_t index = 0; index < tabs_.Workspaces().size(); ++index) {
       const auto& workspace = tabs_.Workspaces()[index];
       if (!matches(workspace.name)) continue;
@@ -786,6 +827,16 @@ class CefHost final : public BrowserCommands,
   }
 
   void RunPaletteItem(int id) {
+    if (id <= kPaletteBookmarkBase) {
+      const auto index = static_cast<std::size_t>(kPaletteBookmarkBase - id);
+      if (index < palette_bookmarks_.size()) OpenExternal(palette_bookmarks_[index].url, false);
+      return;
+    }
+    if (id <= kPaletteHistoryBase) {
+      const auto index = static_cast<std::size_t>(kPaletteHistoryBase - id);
+      if (index < palette_history_.size()) OpenExternal(palette_history_[index].url, false);
+      return;
+    }
     if (id <= -1000) {
       const auto index = static_cast<std::size_t>(-1000 - id);
       if (index < tabs_.Workspaces().size()) OpenWorkspace(tabs_.Workspaces()[index].name);
@@ -1312,7 +1363,7 @@ class CefHost final : public BrowserCommands,
     }
     if (successful) {
       const auto* tab = tabs_.Find(browser->GetIdentifier());
-      RequestZoom(browser, tab && !tab->address.empty() ? tab->address : frame->GetURL().ToString());
+      RequestZoom(browser, tab && !tab->address.empty() ? tab->address : frame->GetURL().ToWString());
     }
   }
 
@@ -1695,6 +1746,10 @@ class CefHost final : public BrowserCommands,
   std::string favorite_url_;
   bool favorite_lookup_current_ = false;
   std::uint32_t library_request_ = 0;
+  std::uint32_t palette_history_request_ = 0;
+  std::uint32_t palette_bookmarks_request_ = 0;
+  std::vector<PaletteLink> palette_history_;
+  std::vector<PaletteLink> palette_bookmarks_;
   std::uint32_t suggestion_request_ = 0;
   std::wstring suggestion_query_;
   std::wstring pending_suggestion_query_;
