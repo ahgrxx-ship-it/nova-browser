@@ -61,6 +61,13 @@ pub fn compact_if_wasteful(
     Ok(true)
 }
 
+/// Full integrity check (slower than quick_check). Returns true when the
+/// database is structurally sound. Used by diagnostics, not the hot open path.
+pub fn integrity_check(db: &Connection) -> rusqlite::Result<bool> {
+    let result: String = db.pragma_query_value(None, "integrity_check", |r| r.get(0))?;
+    Ok(result.eq_ignore_ascii_case("ok"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -143,5 +150,58 @@ mod tests {
         let after = stats(&store.0, &fixture.0).unwrap();
         assert!(after.freelist_count < before.freelist_count);
         assert!(after.file_bytes <= before.file_bytes);
+    }
+
+    #[test]
+    fn uncommitted_write_is_lost_and_committed_data_is_durable() {
+        let fixture = Fixture::new();
+        {
+            let mut store = Store::open(&fixture.0).unwrap();
+            store
+                .visit("https://example.com/committed", "kept")
+                .unwrap();
+            // Simulate a crash mid-write: open a transaction, write, then drop
+            // the connection without committing.
+            let tx = store
+                .0
+                .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+                .unwrap();
+            tx.execute(
+                "INSERT INTO visits(url,title) VALUES('https://example.com/lost','x')",
+                [],
+            )
+            .unwrap();
+            drop(tx);
+        }
+        let reopened = Store::open(&fixture.0).unwrap();
+        let urls: Vec<String> = {
+            let mut stmt = reopened.0.prepare("SELECT url FROM visits").unwrap();
+            let rows = stmt.query_map([], |r| r.get::<_, String>(0)).unwrap();
+            rows.collect::<rusqlite::Result<_>>().unwrap()
+        };
+        assert_eq!(urls, vec!["https://example.com/committed"]);
+        assert!(integrity_check(&reopened.0).unwrap());
+    }
+
+    #[test]
+    fn integrity_check_detects_structural_corruption() {
+        let fixture = Fixture::new();
+        let store = Store::open(&fixture.0).unwrap();
+        store.visit("https://example.com/", "ok").unwrap();
+        assert!(integrity_check(&store.0).unwrap());
+        drop(store);
+        // Overwrite the header to simulate on-disk corruption.
+        let db = fixture.0.join("browser.sqlite3");
+        let mut bytes = std::fs::read(&db).unwrap();
+        for b in &mut bytes[..16] {
+            *b = 0xff;
+        }
+        std::fs::write(&db, bytes).unwrap();
+        // A damaged header may make open fail outright, or open and report a
+        // non-ok integrity_check. Either outcome counts as detected corruption.
+        match rusqlite::Connection::open(&db) {
+            Ok(broken) => assert!(!integrity_check(&broken).unwrap_or(false)),
+            Err(_) => {}
+        }
     }
 }
