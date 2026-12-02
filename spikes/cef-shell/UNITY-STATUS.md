@@ -122,6 +122,9 @@ U-207 en vez de cambiar el dibujo sin poder verlo.
 | Altura mínima del panel (U-202) | `menu::Measure` no permite que el límite recorte cabecera y pie: la altura mínima es su suma, así la banda de contenido nunca se invierte y las filas siguen alcanzables por scroll | `menu_layout` con `-Werror` (caso degenerado actualizado) |
 | Sesión completa (U-104) | El instantánea de sesión guarda ahora fijadas por pestaña, grupos (id, nombre, color, plegado), asignación pestaña→grupo y los espacios guardados con sus pestañas. Al restaurar se reconstruye el registro de grupos conservando ids y numeración, y se reaplican fijadas, asignaciones y espacios antes de publicar el gestor. Valores fuera del esquema se rechazan y nunca sustituyen la instantánea anterior. Borrar un grupo limpia también las semillas de pestañas cerradas y de espacios, y ninguna semilla puede revivir un id inexistente | policy 63/63; `tab_manager` con `-Werror` (restauración, rechazos y grupos borrados); compila Windows |
 | Mantenimiento automático (U-106) | Nueva operación FFI 32: el trabajador de almacenamiento poda a las 50.000 visitas más recientes y compacta si hay más de 64 MiB, como máximo una vez por semana (tabla `maintenance_state`, esquema v9). Se dispara una vez tras restaurar la sesión, fuera del hilo de UI, así que no alarga el arranque visible. Un reloj que retrocede vuelve a ejecutar en vez de saltarse la semana | policy 62/62; `ffi_operations` 32/32; compila Windows |
+| Extensiones persistentes (U-204, parcial) | CEF 156 ya no expone `CefExtensionHandler`, así que la única vía real sigue siendo `--load-extension` al arrancar. Ahora las carpetas se guardan en el perfil (`extensions.txt`, una ruta absoluta por línea) y se leen **antes** de `CefInitialize`, que es el único momento en que Chromium acepta el switch. El menú lab permite añadir con el selector de carpetas y quitar con confirmación; el cambio se aplica al reiniciar y no borra archivos. La validación compartida rechaza rutas relativas, duplicados (sin distinguir mayúsculas), comas (separador del switch), controles y listas mayores de 8; el archivo se escribe de forma atómica y nunca se escribe algo que luego no se pueda leer | `extension_folders` con `-Werror` (20 comprobaciones, incluida persistencia real en temporal); compila Windows; CI Linux añadido |
+| Espacios en el menú (U-104) | El menú lista los 8 espacios guardados (antes solo 3) y ofrece **Restaurar espacio borrado**, que consume la lista acotada de espacios eliminados; el menú aparece aunque no queden espacios activos si hay uno recuperable. Guardar o restaurar vuelve a escribir la instantánea de sesión | compila Windows; `tab_manager` con `-Werror` |
+| Contratos en CI | `leviathan.yml` ejecuta ahora `permission_policy` (la regresión P0 del prompt mixto), `extension_folders`, `ffi_operations` y `privacy_panel_contract`; `rust.yml` también se dispara en `mission-**`, así que la suite Rust raíz deja de depender solo de `windows.yml` | YAML válido; los cuatro contratos ejecutados localmente |
 | Limpieza de avisos (U-207, parcial) | Retirados avisos reales fuera de `liquid/`: import sin usar y `map(|n| n)`/`== false` en `maintenance.rs`, comparación de longitud en `recovery.rs`, y accesores `as_str()` para `ProfileId`/`CanonicalOrigin` (el valor validado ya es legible). Los avisos de `policy/src/liquid/` siguen pendientes de revisión visual | `cargo clippy` sin avisos en esos archivos |
 
 ## Compilación Windows sin MSVC (Zig 0.17.1 + cabeceras CEF 156)
@@ -143,13 +146,15 @@ compilación de traducción, no de enlace ni de ejecución.
 - `cargo fmt --check` y `cargo check --locked --examples` (policy): OK.
 - `cargo test --locked` (policy): **63/63** (origen de descarga solo-host, metadatos de sesión y mantenimiento automático).
 - `cargo test --locked` (raíz): **29/29**.
-- `tab_manager`, `menu_layout`, `page_commands`: OK con `-Werror`.
+- `tab_manager`, `menu_layout`, `page_commands`, `extension_folders`: OK con `-Werror`.
 - `home_settings`, `no_sidebar`, `home_csp`: OK.
 - `ffi_operations_test.py`: 32 operaciones C++/Rust idénticas.
 - `permission_policy_test.cpp`: **25 casos**, incluida la regresión del prompt mixto con un permiso bloqueado.
 - `privacy_panel_contract_test.py`: ids, recurso y operaciones coherentes.
 - **Compilación Windows de traducción**: las 21 unidades de `src/*.cpp`
   compilan para `x86_64-windows-gnu` contra CEF 156 real (Zig 0.17.1).
+- **Sin probar en ejecución**: el selector de carpetas, el guardado real en un
+  perfil vivo y que Chromium cargue la extensión solo se pueden ver en Windows.
 - **Sin MSVC, sin enlace, sin ejecución.** No hay `sudo` para instalar MinGW
   nativo ni SDK/MSVC; `build.ps1`, `ctest` y Sentinel no se ejecutaron. Los
   workflows `cef-prototype.yml`, `windows.yml` y `leviathan.yml` se disparan con

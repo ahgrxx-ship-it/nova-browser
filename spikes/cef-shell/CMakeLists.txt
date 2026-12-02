@@ -56,6 +56,7 @@ endif()
 
 add_library(nort-spike SHARED src/cef_host.cpp src/cef_page_commands.cpp src/native_shell.cpp src/site_icons.cpp src/tab_manager.cpp src/find_bar.cpp
   src/temporary_profile.cpp src/browser_data.cpp src/profiles.cpp src/package_access.cpp src/bookmark_import.cpp
+  src/extension_folders.cpp
   src/download_manager.cpp src/feather_engine.cpp src/trace_probe.cpp src/library_panel.cpp src/main_menu.cpp
   src/privacy_panel.cpp src/liquid_paint.cpp src/liquid_material.cpp resources/main_menu.rc resources/library.rc resources/downloads.rc resources/profiles.rc resources/feather.rc resources/privacy.rc)
 SET_LIBRARY_TARGET_PROPERTIES(nort-spike)
@@ -111,6 +112,12 @@ target_compile_features(tab_manager_test PRIVATE cxx_std_20)
 target_include_directories(tab_manager_test PRIVATE src)
 add_test(NAME tab_manager COMMAND tab_manager_test)
 set_tests_properties(tab_manager PROPERTIES TIMEOUT 15)
+
+add_executable(extension_folders_test tests/extension_folders_test.cpp src/extension_folders.cpp)
+target_compile_features(extension_folders_test PRIVATE cxx_std_20)
+target_include_directories(extension_folders_test PRIVATE src)
+add_test(NAME extension_folders COMMAND extension_folders_test)
+set_tests_properties(extension_folders PROPERTIES TIMEOUT 15)
 
 add_executable(menu_layout_test tests/menu_layout_test.cpp)
 target_compile_features(menu_layout_test PRIVATE cxx_std_20)

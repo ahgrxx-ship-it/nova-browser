@@ -4,7 +4,9 @@
 #include "site_icons.h"
 #include "browser_data.h"
 #include "download_manager.h"
+#include "extension_folders.h"
 #include "feather_engine.h"
+#include "folder_picker.h"
 #include "privacy_panel.h"
 #include "profiles.h"
 #include "package_access.h"
@@ -349,13 +351,19 @@ class CefHost final : public BrowserCommands,
     for (const auto& workspace : tabs_.Workspaces()) workspace_names.push_back(workspace.name);
     const auto selected = ShowNortMenu(shell_.Window(), restored_previous_, restore_on_start_,UseChromeRuntime(),
         tabs_.ClosedCount() > 0, menu_tab && menu_tab->pinned, menu_tab && menu_tab->muted,
-        workspace_names);
+        workspace_names, tabs_.ClosedWorkspaceCount() > 0, ExtensionFolders());
     if(selected==9 && UseChromeRuntime()){Navigate(L"chrome://extensions/");return;}
     if (selected == 10) { ReopenClosedTab(); return; }
     if (selected == 11) { DuplicateTab(); return; }
     if (selected == 12) { TogglePinnedTab(); return; }
     if (selected == 13) { ToggleMuteTab(); return; }
     if (selected == 14) { SaveWorkspace(); return; }
+    if (selected == 28) { RestoreWorkspace(); return; }
+    if (selected == 60) { AddExtensionFolder(); return; }
+    if (selected >= 61 && selected < 61 + static_cast<int>(nort::extensions::kFolderLimit)) {
+      RemoveExtensionFolder(static_cast<std::size_t>(selected - 61));
+      return;
+    }
     if (selected == 15) { SearchTabs(); return; }
     if (selected == 16) { CommandCenter(); return; }
     if (selected == 40) { ShowFeather(); return; }
@@ -1101,6 +1109,71 @@ class CefHost final : public BrowserCommands,
       return;
     }
     shell_.SetStatus(NortText(L"Could not save this workspace", L"No se pudo guardar el espacio"));
+  }
+
+  // Extension folders are launch configuration shared by every tab, so they
+  // live outside the session snapshot and apply on the next start only.
+  std::vector<std::wstring> ExtensionFolders() const {
+    return nort::extensions::Load(CurrentProfile());
+  }
+
+  void SaveExtensionFolders(const std::vector<std::wstring>& folders) {
+    if (!nort::extensions::Save(CurrentProfile(), folders)) {
+      shell_.SetStatus(NortText(L"Could not save the extension folders",
+                               L"No se pudieron guardar las carpetas de extensi\u00f3n"));
+      return;
+    }
+    shell_.SetStatus(NortText(L"Extension folders saved \u00b7 restart NORT",
+                              L"Carpetas guardadas \u00b7 reinicia NORT"));
+  }
+
+  void AddExtensionFolder() {
+    if (!UseChromeRuntime()) return;
+    const auto folder = PickFolder(shell_.Window());
+    if (folder.empty()) return;
+    auto folders = ExtensionFolders();
+    const auto before = folders.size();
+    folders.push_back(folder);
+    std::vector<std::wstring> rejected;
+    const auto accepted = nort::extensions::Sanitize(folders, &rejected);
+    if (!rejected.empty()) {
+      shell_.SetStatus(NortText(L"Choose a local folder with an absolute path",
+                               L"Elige una carpeta local con ruta absoluta"));
+      return;
+    }
+    if (accepted.size() == before) {
+      shell_.SetStatus(NortText(L"That folder is already loaded",
+                               L"Esa carpeta ya est\u00e1 cargada"));
+      return;
+    }
+    SaveExtensionFolders(accepted);
+  }
+
+  void RemoveExtensionFolder(std::size_t index) {
+    auto folders = ExtensionFolders();
+    if (index >= folders.size()) return;
+    const std::wstring text = folders[index] +
+        NortText(L"\n\nStop loading extensions from this folder on the next start?"
+                 L" The folder and its files are not deleted.",
+                 L"\n\n\u00bfDejar de cargar extensiones de esta carpeta en el pr\u00f3ximo arranque?"
+                 L" La carpeta y sus archivos no se borran.");
+    if (MessageBoxW(shell_.Window(), text.c_str(),
+                    NortText(L"NORT \u00b7 Chrome lab", L"NORT \u00b7 Chrome lab"),
+                    MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES) {
+      return;
+    }
+    folders.erase(folders.begin() + static_cast<std::ptrdiff_t>(index));
+    SaveExtensionFolders(folders);
+  }
+
+  void RestoreWorkspace() {
+    if (!tabs_.RestoreClosedWorkspace()) {
+      shell_.SetStatus(NortText(L"No deleted workspace to restore",
+                               L"No hay espacios borrados que restaurar"));
+      return;
+    }
+    SaveSession();
+    shell_.SetStatus(NortText(L"Workspace restored", L"Espacio restaurado"));
   }
 
   void OpenWorkspace(const std::wstring& name) {
@@ -2085,7 +2158,10 @@ class CefHost final : public BrowserCommands,
 
 class PrototypeApp final : public CefApp, public CefBrowserProcessHandler {
  public:
-  PrototypeApp(HINSTANCE instance, std::wstring launch_url) : instance_(instance), launch_url_(std::move(launch_url)) {}
+  PrototypeApp(HINSTANCE instance, std::wstring launch_url,
+               std::vector<std::wstring> extension_folders)
+      : instance_(instance), launch_url_(std::move(launch_url)),
+        extension_folders_(std::move(extension_folders)) {}
 
   bool Started() const { return started_; }
 
@@ -2101,10 +2177,17 @@ class PrototypeApp final : public CefApp, public CefBrowserProcessHandler {
       // Explicit local-development installation only in the isolated Chrome lab.
       // No Web Store bypass, production auto-install or credential/profile import.
       if(UseChromeRuntime()) {
+        // Profile folders first, then the isolated test hook. Both go through
+        // the same validation, so a relative or duplicated path is dropped
+        // before Chromium can interpret it.
+        auto folders=extension_folders_;
         wchar_t extension[32768]{};
         const DWORD n=GetEnvironmentVariableW(L"NORT_TEST_EXTENSION_DIR",extension,32768);
         if(n>0 && n<32768 && std::filesystem::path(extension).is_absolute())
-          command_line->AppendSwitchWithValue("load-extension",CefString(extension));
+          folders.push_back(extension);
+        const auto value=nort::extensions::SwitchValue(folders);
+        if(!value.empty())
+          command_line->AppendSwitchWithValue("load-extension",CefString(value));
       }
     }
   }
@@ -2130,6 +2213,7 @@ class PrototypeApp final : public CefApp, public CefBrowserProcessHandler {
  private:
   HINSTANCE instance_;
   std::wstring launch_url_;
+  std::vector<std::wstring> extension_folders_;
   CefRefPtr<CefHost> host_;
   bool started_ = false;
   IMPLEMENT_REFCOUNTING(PrototypeApp);
@@ -2187,7 +2271,10 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int, void* sandb
   LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(),&argc);
   const std::wstring launch_url = argv && argc == 2 ? argv[1] : L"";
   if (argv) LocalFree(argv);
-  CefRefPtr<PrototypeApp> app = new PrototypeApp(instance,launch_url);
+  // Chromium only reads --load-extension before CefInitialize, so the folder
+  // list is opened here from the selected profile and nowhere else.
+  const auto extension_folders = nort::extensions::Load(CurrentProfile());
+  CefRefPtr<PrototypeApp> app = new PrototypeApp(instance,launch_url,extension_folders);
   if (!CefInitialize(args, settings, app, sandbox_info)) {
     const int exit_code = CefGetExitCode();
     app = nullptr;

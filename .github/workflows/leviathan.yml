@@ -46,6 +46,26 @@ jobs:
           g++ -std=c++20 -Wall -Wextra -Werror -I src tests/page_commands_test.cpp -o /tmp/page_commands
           /tmp/page_commands
 
+      - name: Permission policy (P0)
+        working-directory: spikes/cef-shell
+        run: |
+          g++ -std=c++20 -Wall -Wextra -Werror -I src tests/permission_policy_test.cpp -o /tmp/permission_policy
+          /tmp/permission_policy
+
+      - name: Extension folders
+        working-directory: spikes/cef-shell
+        run: |
+          g++ -std=c++20 -Wall -Wextra -Werror -I src tests/extension_folders_test.cpp src/extension_folders.cpp -o /tmp/extension_folders
+          /tmp/extension_folders
+
+      - name: FFI operation contract
+        working-directory: spikes/cef-shell
+        run: python3 tests/ffi_operations_test.py .
+
+      - name: Privacy panel contract
+        working-directory: spikes/cef-shell
+        run: python3 tests/privacy_panel_contract_test.py .
+
       - name: Home settings
         working-directory: spikes/cef-shell
         run: node tests/home_settings_test.mjs

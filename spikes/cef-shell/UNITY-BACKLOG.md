@@ -28,7 +28,7 @@
 | U-201 | Fold de búsqueda solo usa locale de Windows; documentar y probar en CI Windows. |
 | U-202 | *(resuelto)* `menu_layout::Measure` fija el mínimo en cabecera+pie, así la banda de contenido nunca se invierte. |
 | U-203 | FFI de storage: `ApplyImport` conserva preview, pero no hay prueba específica. |
-| U-204 | Extensiones: CEF 156 **eliminó** `CefExtensionHandler`/`LoadExtension` (verificado en las cabeceras fijadas). Solo queda `--load-extension` al arrancar con Chrome runtime, ya usado por las pruebas. Lista persistente de carpetas = única vía viable; requiere reinicio. |
+| U-204 | *(parcial)* Extensiones: CEF 156 **eliminó** `CefExtensionHandler`/`LoadExtension`. Las carpetas ya se guardan en el perfil (`extensions.txt`) y se aplican como `--load-extension` en el siguiente arranque; el menú lab permite añadirlas y quitarlas. Falta verlo en Windows con una extensión real y decidir si se admite también una carpeta arrastrada. |
 | U-205 | CORE-X (`tools/*`) sin consumidor en el navegador; no eliminar, marcar experimental. |
 | U-206 | *(resuelto)* Esquema v8: `download_records.source` guarda el host normalizado; el inventario cuenta descargas y el borrado selectivo elimina solo las filas del host, nunca los archivos. |
 | U-207 | *(parcial)* Avisos reales fuera de `liquid/` corregidos (`maintenance`, `recovery`, `credentials`). Quedan ~95 avisos en `policy/src/liquid/` (imports sin usar, variantes nunca construidas) y tres stubs reales: `get_key_state` siempre 0, `star(_, filled)` ignora el relleno y `menu()` define un grosor que no usa. Limpiar por módulo y revisar visualmente los iconos antes de tocar el dibujo. |
