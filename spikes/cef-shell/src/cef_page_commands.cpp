@@ -17,6 +17,14 @@ bool ExecutePageCommand(CefRefPtr<CefBrowser> browser, PageCommand command) {
   CEF_REQUIRE_UI_THREAD();
   if (!browser || !browser->IsValid()) return false;
   const auto host = browser->GetHost();
+  if (command == PageCommand::ZoomIn || command == PageCommand::ZoomOut ||
+      command == PageCommand::ZoomReset) {
+    const auto zoom = command == PageCommand::ZoomIn ? CEF_ZOOM_COMMAND_IN :
+        command == PageCommand::ZoomOut ? CEF_ZOOM_COMMAND_OUT : CEF_ZOOM_COMMAND_RESET;
+    if (!host->CanZoom(zoom)) return false;
+    host->Zoom(zoom);
+    return true;
+  }
   if (command == PageCommand::Print) {
     host->Print();
     return true;
