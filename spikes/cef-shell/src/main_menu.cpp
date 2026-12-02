@@ -11,6 +11,7 @@
 #include <windowsx.h>
 
 #include <algorithm>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -41,6 +42,17 @@ void Trace(const char* stage) {
 }
 
 constexpr wchar_t kClass[] = L"NortLiquidMenu";
+// Mirrors TabManager::kWorkspaceLimit and extensions::kFolderLimit. The menu
+// only lists stored names; the managers still own the limits.
+constexpr std::size_t kWorkspaceRows = 8;
+constexpr std::size_t kExtensionRows = 8;
+
+// A stored path is shown by its leaf name so rows stay readable; the full path
+// is still what the confirmation dialog and the loader use.
+std::wstring LeafName(const std::wstring& path) {
+  const auto leaf = std::filesystem::path(path).filename().wstring();
+  return leaf.empty() ? path : leaf;
+}
 
 struct Row {
   enum class Kind { Section, Action } kind = Kind::Action;
@@ -462,7 +474,9 @@ POINT Anchor(HWND owner, int width, int height) {
 
 int ShowNortMenu(HWND owner, bool previous_restored, bool restore_at_start, bool chrome_lab,
                  bool can_reopen, bool tab_pinned, bool tab_muted,
-                 const std::vector<std::wstring>& workspaces) {
+                 const std::vector<std::wstring>& workspaces,
+                 bool can_restore_workspace,
+                 const std::vector<std::wstring>& extension_folders) {
   Trace("enter");
   if (!owner) { Trace("no-owner"); return 0; }
   if (!Register()) { Trace("register-failed"); return 0; }
@@ -521,16 +535,20 @@ int ShowNortMenu(HWND owner, bool previous_restored, bool restore_at_start, bool
       L"Ctrl+K");
   add(14, nort::Glyph::Import, NortText(L"Save workspace", L"Guardar espacio"));
   section(NortText(L"ZOOM", L"ZOOM"));
-  add(30, nort::Glyph::Plus, NortText(L"Zoom in", L"Acercar"), L"Ctrl++");
-  add(31, nort::Glyph::Close, NortText(L"Zoom out", L"Alejar"), L"Ctrl+-");
-  add(32, nort::Glyph::Reload, NortText(L"Reset zoom", L"Restablecer zoom"), L"Ctrl+0");
-  if (!workspaces.empty()) {
+  add(30, nort::Glyph::ZoomIn, NortText(L"Zoom in", L"Acercar"), L"Ctrl++");
+  add(31, nort::Glyph::ZoomOut, NortText(L"Zoom out", L"Alejar"), L"Ctrl+-");
+  add(32, nort::Glyph::ZoomReset, NortText(L"Reset zoom", L"Restablecer zoom"), L"Ctrl+0");
+  if (!workspaces.empty() || can_restore_workspace) {
     section(NortText(L"WORKSPACES", L"ESPACIOS"));
     std::size_t shown = 0;
     for (const auto& name : workspaces) {
-      if (shown++ == 3) break;
+      if (shown++ == kWorkspaceRows) break;
       add(20 + static_cast<int>(shown) - 1, nort::Glyph::Globe, name,
           NortText(L"Open", L"Abrir"));
+    }
+    if (can_restore_workspace) {
+      add(28, nort::Glyph::Restore,
+          NortText(L"Restore deleted workspace", L"Restaurar espacio borrado"));
     }
   }
   section(NortText(L"PERFORMANCE", L"RENDIMIENTO"));
@@ -542,6 +560,16 @@ int ShowNortMenu(HWND owner, bool previous_restored, bool restore_at_start, bool
   if (chrome_lab) {
     add(9, nort::Glyph::Extensions,
         NortText(L"Extensions \u00b7 Chrome lab", L"Extensiones \u00b7 Chrome lab"));
+    add(60, nort::Glyph::Plus,
+        NortText(L"Add extension folder", L"A\u00f1adir carpeta de extensi\u00f3n"),
+        NortText(L"Restart", L"Reiniciar"));
+    std::size_t shown = 0;
+    for (const auto& folder : extension_folders) {
+      if (shown == kExtensionRows) break;
+      add(61 + static_cast<int>(shown), nort::Glyph::Close, LeafName(folder),
+          NortText(L"Remove", L"Quitar"));
+      ++shown;
+    }
   }
   section(NortText(L"SYSTEM", L"SISTEMA"));
   add(4, nort::Glyph::Power,

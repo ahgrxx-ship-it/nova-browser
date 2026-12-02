@@ -151,77 +151,136 @@ pub struct SiteData {
     pub downloads: i64,
 }
 
-/// Plain inventory derived from what is actually stored. `LIKE` is escaped so a
-/// host cannot widen the match; the trailing dot is the label boundary.
-pub fn inventory(db: &Connection) -> rusqlite::Result<Vec<SiteData>> {
-    let mut map: std::collections::BTreeMap<String, SiteData> = std::collections::BTreeMap::new();
-    let empty = |host: String| SiteData {
-        host,
-        visits: 0,
-        bookmarks: 0,
-        downloads: 0,
-    };
-    let add = |map: &mut std::collections::BTreeMap<String, SiteData>, url: &str, field: u8| {
-        if let Some(host) = host_of(url) {
-            let entry = map.entry(host.clone()).or_insert_with(|| empty(host));
-            match field {
-                0 => entry.visits += 1,
-                _ => entry.bookmarks += 1,
+/// Per-site counters collected before the output rows are built, so the owned
+/// host string is moved into `SiteData` exactly once: no clone per stored row.
+#[derive(Default)]
+struct Counters {
+    visits: i64,
+    bookmarks: i64,
+    downloads: i64,
+}
+
+/// v10: the host is stored beside each visit and bookmark so the inventory and
+/// a selective clear never parse URLs again. Existing rows are backfilled once;
+/// a URL this build refuses keeps an empty host and stays unattributed.
+pub fn migrate_hosts(tx: &rusqlite::Transaction<'_>) -> rusqlite::Result<()> {
+    // A minimal profile can predate one of these tables; only touch what exists.
+    for table in ["visits", "bookmarks"] {
+        let exists: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1)",
+            [table],
+            |r| r.get(0),
+        )?;
+        if !exists {
+            continue;
+        }
+        let sql = format!(
+            "ALTER TABLE {table} ADD COLUMN host TEXT NOT NULL DEFAULT '';
+             CREATE INDEX IF NOT EXISTS idx_{table}_host ON {table}(host);"
+        );
+        tx.execute_batch(&sql)?;
+    }
+    for table in ["visits", "bookmarks"] {
+        let exists: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1)",
+            [table],
+            |r| r.get(0),
+        )?;
+        if !exists {
+            continue;
+        }
+        let sql = format!("UPDATE {table} SET host=?2 WHERE id=?1");
+        let mut update = tx.prepare_cached(&sql)?;
+        // Bound memory during the transactional backfill, including profiles
+        // with a large history. Keyset paging visits every id exactly once.
+        let mut after = None::<i64>;
+        loop {
+            let rows: Vec<(i64, String)> = {
+                let predicate = if after.is_some() { "WHERE id>?1" } else { "" };
+                let sql = format!("SELECT id,url FROM {table} {predicate} ORDER BY id LIMIT 256");
+                let mut statement = tx.prepare(&sql)?;
+                let collected = statement
+                    .query_map(rusqlite::params_from_iter(after), |r| {
+                        Ok((r.get(0)?, r.get(1)?))
+                    })?
+                    .collect::<rusqlite::Result<Vec<_>>>()?;
+                collected
+            };
+            if rows.is_empty() {
+                break;
+            }
+            for (id, url) in rows {
+                after = Some(id);
+                if let Some(host) = host_of(&url) {
+                    update.execute(rusqlite::params![id, host])?;
+                }
             }
         }
-    };
+    }
+    tx.execute_batch("PRAGMA user_version=10;")
+}
+
+/// Plain inventory derived from what is actually stored. Counts are grouped by
+/// the stored host, so refreshing the panel costs one index scan instead of
+/// parsing every URL in the profile.
+pub fn inventory(db: &Connection) -> rusqlite::Result<Vec<SiteData>> {
+    let mut map: std::collections::BTreeMap<String, Counters> = std::collections::BTreeMap::new();
     for row in db
-        .prepare("SELECT url FROM visits")?
-        .query_map([], |r| r.get::<_, String>(0))?
+        .prepare_cached("SELECT host, COUNT(*) FROM visits WHERE host<>'' GROUP BY host")?
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?
     {
-        add(&mut map, &row?, 0);
+        let (host, count) = row?;
+        map.entry(host).or_default().visits += count;
     }
     for row in db
-        .prepare("SELECT url FROM bookmarks")?
-        .query_map([], |r| r.get::<_, String>(0))?
+        .prepare_cached("SELECT host, COUNT(*) FROM bookmarks WHERE host<>'' GROUP BY host")?
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?
     {
-        add(&mut map, &row?, 1);
+        let (host, count) = row?;
+        map.entry(host).or_default().bookmarks += count;
     }
     // Downloads store the normalized host directly (never a full URL), so a
     // row is already an attributed record. Rows from before v8 stay unattributed.
     for row in db
-        .prepare("SELECT source FROM download_records WHERE source<>''")?
+        .prepare_cached("SELECT source FROM download_records WHERE source<>''")?
         .query_map([], |r| r.get::<_, String>(0))?
     {
-        let host = row?;
-        map.entry(host.clone())
-            .or_insert_with(|| empty(host))
-            .downloads += 1;
+        map.entry(row?).or_default().downloads += 1;
     }
-    Ok(map.into_values().collect())
+    Ok(map
+        .into_iter()
+        .map(|(host, counters)| SiteData {
+            host,
+            visits: counters.visits,
+            bookmarks: counters.bookmarks,
+            downloads: counters.downloads,
+        })
+        .collect())
 }
 
 /// Selective clear of one site's local data. Returns rows removed.
-pub fn clear_site(db: &Connection, host: &str) -> rusqlite::Result<usize> {
+///
+/// One write transaction for the whole site: with `synchronous=FULL` every
+/// autocommitted DELETE would fsync on its own, so clearing a site with a few
+/// hundred visits used to cost hundreds of disk flushes. The SQL prefilter on
+/// the host text keeps the scan small, and the parsed authority still decides:
+/// a page that merely mentions the host in its path or query is never removed.
+pub fn clear_site(db: &mut Connection, host: &str) -> rusqlite::Result<usize> {
     let host = normalize_host(host)?;
-    // Match the parsed authority, never a substring: a page that merely
-    // mentions the host in its path or query must not lose its data.
+    let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     let mut removed = 0;
+    // The stored host is the parsed authority, so an indexed equality delete
+    // matches exactly the same rows a URL parse would, without touching pages
+    // that merely mention the host in a path or query.
     for table in ["visits", "bookmarks"] {
-        let rows = {
-            let sql = format!("SELECT id,url FROM {table}");
-            let mut statement = db.prepare(&sql)?;
-            let rows = statement
-                .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?
-                .collect::<rusqlite::Result<Vec<_>>>()?;
-            rows
-        };
-        let delete = format!("DELETE FROM {table} WHERE id=?1");
-        for (id, url) in rows {
-            if host_of(&url).as_deref() == Some(host.as_str()) {
-                removed += db.execute(&delete, [id])?;
-            }
-        }
+        let sql = format!("DELETE FROM {table} WHERE host=?1");
+        removed += tx.prepare_cached(&sql)?.execute([&host])?;
     }
     // The downloaded files stay on disk; only this profile's records go, and
     // only when the record is attributed to the same parsed host.
-    removed += db.execute("DELETE FROM download_records WHERE source=?1", [&host])?;
-    db.execute("DELETE FROM site_permissions WHERE host=?1", [&host])?;
+    removed += tx.execute("DELETE FROM download_records WHERE source=?1", [&host])?;
+    tx.execute("DELETE FROM site_permissions WHERE host=?1", [&host])?;
+    tx.commit()?;
     Ok(removed)
 }
 
@@ -250,6 +309,51 @@ pub(crate) fn normalize_host(host: &str) -> rusqlite::Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn host_backfill_spans_pages_and_rolls_back_atomically() {
+        let mut db = Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            "CREATE TABLE visits(id INTEGER PRIMARY KEY,url TEXT); PRAGMA user_version=9;",
+        )
+        .unwrap();
+        for id in 0..600 {
+            db.execute(
+                "INSERT INTO visits VALUES(?1,'https://example.com/path')",
+                [id],
+            )
+            .unwrap();
+        }
+        {
+            let tx = db.transaction().unwrap();
+            migrate_hosts(&tx).unwrap();
+            assert_eq!(
+                tx.query_row(
+                    "SELECT count(*) FROM visits WHERE host='example.com'",
+                    [],
+                    |r| r.get::<_, i64>(0)
+                )
+                .unwrap(),
+                600
+            );
+        }
+        assert_eq!(
+            db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            9
+        );
+        let tx = db.transaction().unwrap();
+        migrate_hosts(&tx).unwrap();
+        tx.commit().unwrap();
+        assert_eq!(
+            db.query_row(
+                "SELECT count(*) FROM visits WHERE host='example.com'",
+                [],
+                |r| r.get::<_, i64>(0)
+            )
+            .unwrap(),
+            600
+        );
+    }
     use crate::storage::Store;
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicU32, Ordering};
@@ -315,10 +419,51 @@ mod tests {
         );
     }
 
+    /// Cost guard for the two panel paths that touch every stored row: the
+    /// inventory refresh and a selective clear. Both used to copy and parse one
+    /// URL per row and to commit one DELETE per removed row.
+    #[test]
+    fn inventory_and_clear_scale_to_a_busy_profile() {
+        let fixture = Fixture::new();
+        let mut store = Store::open(&fixture.0).unwrap();
+        store.0.execute_batch("BEGIN").unwrap();
+        store
+            .0
+            .execute_batch(
+                "WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<20000)
+                 INSERT INTO visits(url,title,host)
+                 SELECT 'https://' || (CASE WHEN i%2=0 THEN 'a.example' ELSE 'b.example' END)
+                        || '/page/' || i, 'Synthetic',
+                        CASE WHEN i%2=0 THEN 'a.example' ELSE 'b.example' END FROM n;",
+            )
+            .unwrap();
+        store.0.execute_batch("COMMIT").unwrap();
+        let started = std::time::Instant::now();
+        let sites = inventory(&store.0).unwrap();
+        let inventory_elapsed = started.elapsed();
+        assert_eq!(sites.len(), 2);
+        let removed = {
+            let started = std::time::Instant::now();
+            let removed = clear_site(&mut store.0, "a.example").unwrap();
+            println!(
+                "inventory 20k rows: {inventory_elapsed:?}; clear 10k rows: {:?}",
+                started.elapsed()
+            );
+            removed
+        };
+        assert_eq!(removed, 10000);
+        let left = inventory(&store.0).unwrap();
+        assert_eq!(left.len(), 1);
+        assert_eq!(
+            (left[0].host.as_str(), left[0].visits),
+            ("b.example", 10000)
+        );
+    }
+
     #[test]
     fn inventory_counts_real_rows_and_clear_site_is_selective() {
         let fixture = Fixture::new();
-        let store = Store::open(&fixture.0).unwrap();
+        let mut store = Store::open(&fixture.0).unwrap();
         store.visit("https://a.example/x", "A").unwrap();
         store.visit("https://a.example/y", "A").unwrap();
         store.bookmark("https://a.example/z", "A").unwrap();
@@ -342,7 +487,7 @@ mod tests {
         let inv = inventory(&store.0).unwrap();
         let a = inv.iter().find(|s| s.host == "a.example").unwrap();
         assert_eq!((a.visits, a.bookmarks, a.downloads), (2, 1, 1));
-        let removed = clear_site(&store.0, "a.example").unwrap();
+        let removed = clear_site(&mut store.0, "a.example").unwrap();
         assert_eq!(removed, 4);
         assert!(inventory(&store.0)
             .unwrap()

@@ -14,7 +14,7 @@
 |---|---|---|
 | U-101 | Sentinel QA no se ejecutó contra este candidato. | Correr `tests/sentinel/run_all.py` en Windows; adjuntar resultados. |
 | U-102 | *(resuelto)* El Command Center consulta historial y favoritos por serial, recarga la lista al llegar la respuesta y limita a 12 por fuente. | Falta probarlo con datos reales en Windows. |
-| U-103 | Grupos plegables bloqueados por índices de `TabCtrl`. | Migrar la tira a identificadores antes de ocultar filas. |
+| U-103 | *(resuelto)* La tira migró a identificadores (`TabIdAt`, callbacks por id) y `TabManager::VisibleTabs` decide las filas: plegar oculta el grupo salvo la pestaña activa, borrar el grupo las libera y el menú contextual ofrece plegar/desplegar y borrar. Renombrar ya usa un diálogo de texto validado; falta verlo en Windows y dar el mismo diálogo a renombrar/borrar espacios guardados (hoy solo se abren y se restaura el último borrado). |
 | U-104 | *(resuelto)* La instantánea de sesión persiste fijadas, grupos (id/nombre/color/plegado), asignaciones y espacios con sus pestañas; la restauración reconstruye el registro antes de publicar el gestor. | Falta verlo en Windows: cerrar con grupos/espacios y reabrir. |
 | U-105 | *(resuelto)* Zoom persistente por host (`bdda850`) y atajos globales `Ctrl +/-/0` resueltos en `NativeShell::PostShortcut` antes del contenido. | Ver el zoom con foco dentro de la página en Windows. |
 | U-106 | *(resuelto)* FFI 32 `MaintenanceAuto`: poda a 50.000 visitas y compacta >64 MiB como máximo semanalmente en el trabajador de almacenamiento, tras restaurar la sesión (esquema v9). | Medir en Windows el primer arranque tras una semana con historial grande. |
@@ -28,7 +28,7 @@
 | U-201 | Fold de búsqueda solo usa locale de Windows; documentar y probar en CI Windows. |
 | U-202 | *(resuelto)* `menu_layout::Measure` fija el mínimo en cabecera+pie, así la banda de contenido nunca se invierte. |
 | U-203 | FFI de storage: `ApplyImport` conserva preview, pero no hay prueba específica. |
-| U-204 | Extensiones: CEF 156 **eliminó** `CefExtensionHandler`/`LoadExtension` (verificado en las cabeceras fijadas). Solo queda `--load-extension` al arrancar con Chrome runtime, ya usado por las pruebas. Lista persistente de carpetas = única vía viable; requiere reinicio. |
+| U-204 | *(parcial)* Extensiones: CEF 156 **eliminó** `CefExtensionHandler`/`LoadExtension`. Las carpetas ya se guardan en el perfil (`extensions.txt`) y se aplican como `--load-extension` en el siguiente arranque; el menú lab permite añadirlas y quitarlas. Falta verlo en Windows con una extensión real y decidir si se admite también una carpeta arrastrada. |
 | U-205 | CORE-X (`tools/*`) sin consumidor en el navegador; no eliminar, marcar experimental. |
 | U-206 | *(resuelto)* Esquema v8: `download_records.source` guarda el host normalizado; el inventario cuenta descargas y el borrado selectivo elimina solo las filas del host, nunca los archivos. |
 | U-207 | *(parcial)* Avisos reales fuera de `liquid/` corregidos (`maintenance`, `recovery`, `credentials`). Quedan ~95 avisos en `policy/src/liquid/` (imports sin usar, variantes nunca construidas) y tres stubs reales: `get_key_state` siempre 0, `star(_, filled)` ignora el relleno y `menu()` define un grosor que no usa. Limpiar por módulo y revisar visualmente los iconos antes de tocar el dibujo. |

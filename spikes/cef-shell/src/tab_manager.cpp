@@ -207,18 +207,25 @@ bool TabManager::ReopenClosed(int id) {
   return true;
 }
 
+bool TabManager::ValidName(const std::wstring& name) {
+  return !name.empty() && name.size() <= kMaxNameLength &&
+         std::none_of(name.begin(), name.end(),
+                      [](wchar_t unit) { return unit < 0x20 || unit == 0x7f; });
+}
+
 int TabManager::CreateGroup(std::wstring name, int color) {
   if (groups_.size() >= kGroupLimit) return 0;
   TabGroup group;
   group.id = next_group_id_++;
-  group.name = name.empty() ? L"Group " + std::to_wstring(group.id) : std::move(name);
+  if (!ValidName(name)) name = L"Group " + std::to_wstring(group.id);
+  group.name = std::move(name);
   group.color = std::clamp(color, 0, kMaxGroupColor);
   groups_.push_back(std::move(group));
   return groups_.back().id;
 }
 
 bool TabManager::RenameGroup(int id, std::wstring name) {
-  if (name.empty()) return false;
+  if (!ValidName(name)) return false;
   for (auto& group : groups_) {
     if (group.id != id) continue;
     group.name = std::move(name);
@@ -243,6 +250,21 @@ bool TabManager::SetGroupCollapsed(int id, bool collapsed) {
     return true;
   }
   return false;
+}
+
+std::vector<int> TabManager::VisibleTabs() const {
+  std::vector<int> visible;
+  visible.reserve(tabs_.size());
+  for (const auto& tab : tabs_) {
+    if (tab.group != 0 && tab.id != active_id_) {
+      const auto* group = FindGroup(tab.group);
+      // An assignment to a missing group is hidden nowhere: show it rather
+      // than lose access to a tab whose registry entry was deleted.
+      if (group && group->collapsed) continue;
+    }
+    visible.push_back(tab.id);
+  }
+  return visible;
 }
 
 bool TabManager::RemoveGroup(int id) {
@@ -272,7 +294,7 @@ bool TabManager::RestoreGroups(const std::vector<TabGroup>& groups) {
   std::vector<TabGroup> restored;
   restored.reserve(groups.size());
   for (const auto& group : groups) {
-    if (group.id <= 0 || group.name.empty() || group.name.size() > 80) return false;
+    if (group.id <= 0 || !ValidName(group.name)) return false;
     if (std::any_of(restored.begin(), restored.end(),
                     [&group](const TabGroup& saved) { return saved.id == group.id; })) {
       return false;
@@ -296,7 +318,7 @@ bool TabManager::RestoreWorkspaces(std::vector<Workspace> workspaces) {
   if (workspaces.size() > kWorkspaceLimit) return false;
   for (std::size_t index = 0; index < workspaces.size(); ++index) {
     auto& workspace = workspaces[index];
-    if (workspace.name.empty() || workspace.name.size() > 80 || workspace.tabs.empty() ||
+    if (!ValidName(workspace.name) || workspace.tabs.empty() ||
         workspace.tabs.size() > kWorkspaceTabLimit) {
       return false;
     }
@@ -441,7 +463,7 @@ std::vector<int> TabManager::Search(const std::wstring& query) const {
 }
 
 bool TabManager::SaveWorkspace(const std::wstring& name, WorkspaceKind kind) {
-  if (name.empty() || tabs_.empty() || tabs_.size() > kWorkspaceTabLimit) return false;
+  if (!ValidName(name) || tabs_.empty() || tabs_.size() > kWorkspaceTabLimit) return false;
   auto found = std::find_if(workspaces_.begin(), workspaces_.end(),
       [&name](const Workspace& workspace) { return workspace.name == name; });
   if (found == workspaces_.end()) {
@@ -462,7 +484,7 @@ bool TabManager::SaveWorkspace(const std::wstring& name, WorkspaceKind kind) {
 }
 
 bool TabManager::RenameWorkspace(const std::wstring& from, const std::wstring& to) {
-  if (to.empty() || from == to) return false;
+  if (!ValidName(to) || from == to) return false;
   const auto source = std::find_if(workspaces_.begin(), workspaces_.end(),
       [&from](const Workspace& workspace) { return workspace.name == from; });
   if (source == workspaces_.end()) return false;

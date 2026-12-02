@@ -270,6 +270,50 @@ int main() {
                "group count is bounded")) return 1;
   }
 
+  // Names are bounded and clean: the session snapshot rejects a longer or
+  // control-laden name, so creating one here would lose every saved group.
+  {
+    TabManager names;
+    names.Add(1);
+    const int group = names.CreateGroup(L"Ok", 1);
+    if (!Check(!names.RenameGroup(group, std::wstring(81, L'x')),
+               "a group name over the limit is refused")) return 1;
+    if (!Check(!names.RenameGroup(group, L"bad\nname"),
+               "a control character is refused in a group name")) return 1;
+    if (!Check(!names.SaveWorkspace(std::wstring(81, L'w')),
+               "a workspace name over the limit is refused")) return 1;
+    if (!Check(names.SaveWorkspace(L"ok"), "a valid workspace name is stored")) return 1;
+    if (!Check(!names.RenameWorkspace(L"ok", L"bad\tname"),
+               "a control character is refused in a workspace name")) return 1;
+    const auto long_title = std::wstring(200, L'z');
+    const int generated = names.CreateGroup(long_title, 3);
+    if (!Check(generated > 0 && names.FindGroup(generated)->name.size() <= 80,
+               "an unusable title falls back to a bounded group name")) return 1;
+  }
+
+  // A collapsed group hides its tabs from the strip but keeps them alive, and
+  // the active tab always stays reachable even when its own group is folded.
+  {
+    TabManager folding;
+    folding.Add(1); folding.Add(2); folding.Add(3);
+    const int group = folding.CreateGroup(L"Fold", 2);
+    folding.AssignGroupTo({1, 2}, group);
+    if (!Check(folding.VisibleTabs() == std::vector<int>({1, 2, 3}),
+               "expanded groups keep every tab visible")) return 1;
+    folding.SetGroupCollapsed(group, true);
+    if (!Check(folding.VisibleTabs() == std::vector<int>({3}),
+               "a collapsed group hides its tabs")) return 1;
+    folding.Select(2);
+    if (!Check(folding.VisibleTabs() == std::vector<int>({2, 3}),
+               "the active tab stays visible inside a collapsed group")) return 1;
+    folding.SetGroupCollapsed(group, false);
+    if (!Check(folding.VisibleTabs() == std::vector<int>({1, 2, 3}),
+               "expanding a group reveals its tabs again")) return 1;
+    folding.SetGroupCollapsed(group, true);
+    if (!Check(folding.RemoveGroup(group) && folding.VisibleTabs().size() == 3,
+               "deleting a collapsed group releases its hidden tabs")) return 1;
+  }
+
   // Saved group registry and workspaces return from a session snapshot.
   {
     TabManager saved;

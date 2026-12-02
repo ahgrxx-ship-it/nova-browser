@@ -1,5 +1,20 @@
 # NORT Architecture — ADR-0001: Engine and Shell Strategy
 
+## Current REBIRTH implementation (2026-12-02)
+
+The original ADR below is retained as history. The executable browser is now
+`spikes/cef-shell`: Win32 C++ UI/TabManager, CEF engine adapter, Rust policy and
+SQLite storage worker behind bounded FFI operations. Chrome Runtime remains
+experimental; CEF sandbox, Site Isolation and network AppContainer are retained.
+Session schema includes pinned tabs, groups/workspaces; site data schema v10
+indexes normalized hosts. There is one production TabManager and storage worker.
+Loaded pages are not discarded automatically when work state is unknown.
+Internal UI commands stay native; external pages cannot call a generic privileged
+bridge. UI owns no extra browser model. Experimental CORE-X/vault modules require
+real consumers and security/runtime evidence before product activation.
+Central routes and responsibilities are authoritative in AGENTS.md/BUILD.md;
+current validation and remaining gates are in REBIRTH-STATUS.md.
+
 **Date:** 2026-11-17
 **Status:** Proposed. This authorizes a Phase 1 feasibility spike, not a final product engine commitment.
 **Deciders:** NORT engineering, Mission 001 audit.
