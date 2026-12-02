@@ -1,0 +1,43 @@
+﻿{
+    "label":  "thin-cgu1-ipo",
+    "exe":  "<USERPROFILE>\\Desktop\\NORT-CoreX\\build-ascension\\build\\package\\NORT.exe",
+    "runs":  5,
+    "ok":  5,
+    "window_ms_median":  410,
+    "window_ms_min":  387,
+    "window_ms_max":  1192,
+    "ws_settle_kb_median":  146752,
+    "cpu_ms_median":  1297,
+    "detail":  [
+                   {
+                       "run":  1,
+                       "window_ms":  1192,
+                       "ws_settle_kb":  146300,
+                       "cpu_ms":  1594
+                   },
+                   {
+                       "run":  2,
+                       "window_ms":  531,
+                       "ws_settle_kb":  146752,
+                       "cpu_ms":  1500
+                   },
+                   {
+                       "run":  3,
+                       "window_ms":  410,
+                       "ws_settle_kb":  146836,
+                       "cpu_ms":  1203
+                   },
+                   {
+                       "run":  4,
+                       "window_ms":  387,
+                       "ws_settle_kb":  146888,
+                       "cpu_ms":  1297
+                   },
+                   {
+                       "run":  5,
+                       "window_ms":  410,
+                       "ws_settle_kb":  145864,
+                       "cpu_ms":  1250
+                   }
+               ]
+}

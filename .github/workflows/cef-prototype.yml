@@ -1,0 +1,166 @@
+name: Windows CEF prototype
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/cef-prototype.yml'
+      - 'spikes/cef-shell/**'
+      - 'src/**'
+      - 'Cargo.*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  prototype:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - name: Check out prototype
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Reuse the compiled application when only validation changes
+        id: reuse
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const source = '6dbd5554e2996fb33a13e6996892da932b2b9732';
+            try {
+              require('node:child_process').execFileSync('git', [
+                'diff', '--exit-code', source, 'HEAD', '--',
+                'src', 'Cargo.toml', 'Cargo.lock', 'spikes/cef-shell/src',
+                'spikes/cef-shell/resources', 'spikes/cef-shell/policy',
+                'spikes/cef-shell/CMakeLists.txt', 'spikes/cef-shell/build.ps1',
+                'spikes/cef-shell/distribution'
+              ]);
+              const result = await github.rest.actions.listWorkflowRunArtifacts({
+                ...context.repo, run_id: 45911994555
+              });
+              const artifact = result.data.artifacts.find(a => !a.expired &&
+                a.workflow_run?.head_sha === source &&
+                ['NORT-0.13.0-windows-x64', 'NORT-0.13.0-windows-x64-candidate'].includes(a.name));
+              if (!artifact) return false;
+              core.setOutput('artifact', artifact.name);
+              return true;
+            } catch { return false; }
+      - name: Retrieve the identical compiled distribution
+        id: prebuilt
+        if: steps.reuse.outputs.result == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          run-id: 45911994555
+          github-token: ${{ github.token }}
+          name: ${{ steps.reuse.outputs.artifact }}
+          path: ${{ runner.temp }}/distribution
+      - name: Prepare identical runtime for targeted validation
+        if: steps.reuse.outputs.result == 'true'
+        shell: pwsh
+        run: Expand-Archive -LiteralPath "${{ runner.temp }}/distribution/NORT-Portable-x64.zip" -DestinationPath "${{ runner.temp }}/nort-reused"
+      - name: Diagnose persistent restart using the identical compiled application
+        if: steps.reuse.outputs.result == 'true'
+        shell: pwsh
+        run: ./spikes/cef-shell/tests/smoke.ps1 -Persistent -Package "${{ runner.temp }}/nort-reused" -FixtureRoot "${{ runner.temp }}/nort-reused-persistent"
+      - name: Select Rust for the Windows ABI
+        if: steps.reuse.outputs.result != 'true'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - name: Test Rust storage with bundled SQLite on Windows MSVC
+        if: steps.reuse.outputs.result != 'true'
+        run: cargo test --locked --manifest-path spikes/cef-shell/policy/Cargo.toml
+      - name: Build against pinned CEF binaries
+        id: build
+        if: steps.reuse.outputs.result != 'true'
+        shell: pwsh
+        run: ./spikes/cef-shell/build.ps1 -BuildRoot "${{ runner.temp }}/nort-cef"
+      - name: Exercise HTTPS, shutdown and profile cleanup twice
+        if: steps.reuse.outputs.result != 'true'
+        shell: pwsh
+        run: ./spikes/cef-shell/tests/smoke.ps1 -Package "${{ runner.temp }}/nort-cef/build/package" -FixtureRoot "${{ runner.temp }}/nort-smoke"
+      - name: Check permanent profile restart
+        if: steps.reuse.outputs.result != 'true'
+        shell: pwsh
+        run: ./spikes/cef-shell/tests/smoke.ps1 -Persistent -Package "${{ runner.temp }}/nort-cef/build/package" -FixtureRoot "${{ runner.temp }}/nort-permanent"
+      - name: Check Connected runtime and permanent profile separately
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: ./spikes/cef-shell/tests/smoke.ps1 -Connected -Persistent -Package "${{ runner.temp }}/nort-cef/build/package" -FixtureRoot "${{ runner.temp }}/nort-connected-permanent"
+      - name: Check progressive restore without eager renderers
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: python ./spikes/cef-shell/tests/benchmark_tree.py --exe "${{ runner.temp }}/nort-cef/build/package/NORT.exe" --kind nort --root "${{ runner.temp }}/nort-lazy-restore" --tabs 20 --repeats 1 --mode memory --verify-lazy
+      - name: Check bounded background restore with delayed owned fixtures
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: python ./spikes/cef-shell/tests/restore_serial.py --exe "${{ runner.temp }}/nort-cef/build/package/NORT.exe" --root "${{ runner.temp }}/nort-serial-restore"
+      - name: Check restored HTTP error pages complete and remain navigable
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: python ./spikes/cef-shell/tests/restore_http_error.py --exe "${{ runner.temp }}/nort-cef/build/package/NORT.exe" --root "${{ runner.temp }}/nort-restore-http-error"
+      - name: Check confirmed unload and URL-only recovery of owned blank fixtures
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: python ./spikes/cef-shell/tests/benchmark_tree.py --exe "${{ runner.temp }}/nort-cef/build/package/NORT.exe" --kind nort --root "${{ runner.temp }}/nort-manual-unload" --tabs 5 --repeats 1 --mode memory --load-all --verify-unload
+      - name: Check onboarding and persisted preferences
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: ./spikes/cef-shell/tests/onboarding.ps1 -Package "${{ runner.temp }}/nort-cef/build/package" -FixtureRoot "${{ runner.temp }}/nort-onboarding"
+      - name: Check real downloads and cancellation
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: ./spikes/cef-shell/tests/downloads.ps1 -Package "${{ runner.temp }}/nort-cef/build/package" -FixtureRoot "${{ runner.temp }}/nort-downloads"
+      - name: Build private Windows distributions
+        id: package
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: ./spikes/cef-shell/distribution/package.ps1 -Package "${{ runner.temp }}/nort-cef/build/package" -Output "${{ runner.temp }}/distribution"
+      - name: Locate validated 0.12 upgrade fixture
+        id: previous
+        if: ${{ !cancelled() && (steps.package.outcome == 'success' || steps.prebuilt.outcome == 'success') && (startsWith(github.head_ref, 'mission-011/') || startsWith(github.head_ref, 'mission-012/') || startsWith(github.head_ref, 'mission-013/') || startsWith(github.head_ref, 'mission-014/')) }}
+        uses: actions/github-script@v7
+        with:
+          script: |
+            try {
+              const artifact = await github.rest.actions.getArtifact({ ...context.repo, artifact_id: 15154823257 });
+              return !artifact.data.expired;
+            } catch (error) {
+              if (error.status !== 404 && error.status !== 410) throw error;
+              return false;
+            }
+      - name: Retrieve previous private installer
+        if: ${{ !cancelled() && steps.previous.outputs.result == 'true' }}
+        uses: actions/download-artifact@v4
+        with:
+          run-id: 45897818168
+          github-token: ${{ github.token }}
+          name: NORT-0.12.0-windows-x64
+          path: ${{ runner.temp }}/nort-previous
+      - name: Exercise install, upgrade, uninstall and portable package
+        if: ${{ !cancelled() && (steps.package.outcome == 'success' || steps.prebuilt.outcome == 'success') }}
+        shell: pwsh
+        run: |
+          $previous = "${{ runner.temp }}/nort-previous/NORT-Setup-x64.exe"
+          $options = @{}
+          if (Test-Path -LiteralPath $previous) { $options.PreviousSetup = $previous }
+          ./spikes/cef-shell/tests/distribution.ps1 -Distribution "${{ runner.temp }}/distribution" -Root "${{ runner.temp }}/nort-install-test" @options
+      - name: Preserve compiled candidate when a runtime test fails
+        if: failure() && steps.build.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: NORT-0.20.0-preview.5-diagnostic-candidate
+          path: "${{ runner.temp }}/nort-cef/build/package"
+          if-no-files-found: error
+          retention-days: 1
+      # Test-only reuse already has an immutable artifact; do not upload the same
+      # 414 MB distribution again or consume storage for unchanged application bits.
+      - name: Upload Windows test package
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ job.status == 'success' && 'NORT-0.20.0-preview.5-windows-x64' || 'NORT-0.20.0-preview.5-windows-x64-candidate' }}
+          path: "${{ runner.temp }}/distribution"
+          if-no-files-found: error
+          retention-days: 3

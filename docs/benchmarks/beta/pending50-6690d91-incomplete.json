@@ -1,0 +1,13 @@
+{
+  "source_commit": "6690d91",
+  "scenario": "50 pending tabs in memory mode, requested three repetitions",
+  "result": "incomplete",
+  "completed_repetitions": 0,
+  "observed_fixture_pages_at_assertion": 7,
+  "expected_fixture_pages": 1,
+  "active_fixture_observed_after_failure": 36,
+  "cause": "not established; not interpreted as a controlled performance result",
+  "cpu": null,
+  "memory": null,
+  "owned_browser_closed_normally": true
+}

@@ -26,3 +26,7 @@ jobs:
         run: cargo check --locked
       - name: Test
         run: cargo test --locked
+      - name: Format CEF Rust bridge
+        run: cargo fmt --manifest-path spikes/cef-shell/policy/Cargo.toml --check
+      - name: Test the storage bridge
+        run: cargo test --locked --manifest-path spikes/cef-shell/policy/Cargo.toml

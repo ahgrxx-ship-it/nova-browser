@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NORT Home</title>
+<style>
+:root {
+  color-scheme: dark;
+  font: 15px/1.5 "Segoe UI Variable", "Segoe UI", sans-serif;
+  /* Palette - Liquid Signature */
+  --obsidian: #09090B;
+  --carbon: #111113;
+  --graphite: #1B1B1E;
+  --smoke: #303034;
+  --silver: #D6D6D8;
+  --text: #F5F5F5;
+  --muted: #A7A7AB;
+  --accent: var(--silver);
+  --surface: var(--graphite);
+  --border: var(--smoke);
+}
+* { box-sizing: border-box }
+body { margin: 0; min-height: 100vh; background: var(--obsidian); color: var(--text); }
+main { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: clamp(24px, 5vh, 64px) 20px; text-align: center; background: var(--wallpaper, radial-gradient(ellipse at 50% 60%, var(--graphite) 0%, var(--obsidian) 70%)); }
+.hero { display: flex; flex-direction: column; align-items: center; gap: 16px; width: 100%; max-width: 560px; }
+.mark { width: 72px; height: 72px; margin: 0 auto 4px; }
+.mark svg { width: 100%; height: 100%; }
+h1 { font-size: clamp(36px, 7vw, 64px); letter-spacing: 0.28em; text-indent: 0.28em; line-height: 1.1; margin: 0; font-weight: 200; }
+.motto { margin: 0; color: var(--muted); letter-spacing: 0.18em; font-size: 13px; text-transform: uppercase; }
+.search { width: 100%; max-width: 520px; margin: 20px auto 0; display: flex; align-items: center; gap: 12px; padding: 6px 8px 6px 18px; border: 1px solid var(--border); border-radius: 30px; background: linear-gradient(180deg, var(--carbon) 0%, var(--obsidian) 100%); box-shadow: 0 2px 8px -2px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.03); transition: border-color 150ms, box-shadow 150ms; }
+.search:focus-within { border-color: var(--silver); box-shadow: 0 4px 16px -4px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.05), 0 0 0 2px var(--silver); }
+.search input { background: none; border: 0; min-width: 0; flex: 1; outline: 0; color: var(--text); }
+.search input::placeholder { color: var(--muted); }
+.search svg.icon { width: 22px; height: 22px; color: var(--muted); flex-shrink: 0; }
+.iconbtn { display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; transition: background 120ms, color 120ms; }
+.iconbtn:hover, .iconbtn:focus-visible { background: var(--smoke); color: var(--text); }
+.iconbtn:focus-visible { outline: 2px solid var(--silver); outline-offset: 2px; }
+.iconbtn svg { width: 20px; height: 20px; }
+
+/* Floating shortcuts island */
+.shortcuts-island { margin-top: 28px; padding: 12px 20px; display: inline-flex; align-items: center; gap: 8px; background: linear-gradient(180deg, rgba(255,255,255,0.06) 0%, rgba(255,255,255,0.02) 100%); border: 1px solid var(--border); border-radius: 999px; box-shadow: 0 8px 32px -8px rgba(0,0,0,0.7), inset 0 1px 0 rgba(255,255,255,0.04); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); animation: island-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes island-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+.shortcuts-island .tile { display: grid; grid-auto-flow: column; align-items: center; gap: 8px; padding: 0 10px; height: 36px; min-width: 36px; border: 0; border-radius: 18px; background: transparent; color: var(--text); text-decoration: none; font-size: 13px; font-weight: 500; cursor: pointer; transition: background 120ms, transform 100ms; white-space: nowrap; }
+.shortcuts-island .tile:hover { background: var(--smoke); transform: scale(1.04); }
+.shortcuts-island .tile:active { transform: scale(0.98); }
+.shortcuts-island .tile:focus-visible { outline: 2px solid var(--silver); outline-offset: 2px; }
+.shortcuts-island .glyph { width: 32px; height: 32px; border-radius: 10px; border: 1px solid var(--border); background: linear-gradient(180deg, var(--carbon) 0%, var(--graphite) 100%); display: grid; place-items: center; flex-shrink: 0; transition: border-color 120ms, transform 100ms; }
+.shortcuts-island .tile:hover .glyph { border-color: var(--silver); transform: scale(1.06); }
+.shortcuts-island .tile svg.icon { width: 18px; height: 18px; stroke-width: 1.7; }
+.shortcuts-island .add-tile { color: var(--muted); font-weight: 500; }
+.shortcuts-island .add-tile:hover { color: var(--text); background: var(--smoke); }
+.shortcuts-island .add-tile .glyph { background: linear-gradient(180deg, var(--smoke) 0%, var(--carbon) 100%); }
+
+/* Wallpaper button */
+.wallpaper-btn { position: fixed; bottom: 24px; right: 24px; z-index: 10; }
+.wallpaper-btn .iconbtn { background: linear-gradient(180deg, var(--carbon) 0%, var(--graphite) 100%); border: 1px solid var(--border); box-shadow: 0 4px 16px -4px rgba(0,0,0,0.5); }
+
+/* Wallpaper dialog */
+dialog { width: min(480px, calc(100vw - 32px)); background: var(--carbon); color: var(--text); border: 1px solid var(--border); border-radius: 20px; padding: 24px; box-shadow: 0 24px 64px -16px rgba(0,0,0,0.8); }
+dialog::backdrop { background: rgba(9,9,11,0.85); }
+dialog header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+dialog h2 { font-size: 20px; font-weight: 400; margin: 0; letter-spacing: 0.02em; }
+dialog form { display: grid; gap: 14px; margin-top: 18px; }
+label { text-align: left; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+label input, label select { display: block; width: 100%; padding: 10px 14px; margin-top: 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--obsidian); color: var(--text); font: inherit; outline: none; transition: border-color 120ms, box-shadow 120ms; }
+label input:focus, label select:focus { border-color: var(--silver); box-shadow: 0 0 0 2px var(--silver); }
+.action { border: 0; background: var(--silver); color: var(--obsidian); padding: 12px; border-radius: 14px; font-weight: 600; font-size: 14px; cursor: pointer; transition: background 120ms, transform 80ms; }
+.action:hover { background: var(--text); }
+.action:active { transform: scale(0.98); }
+.action:disabled { opacity: 0.4; cursor: not-allowed; }
+.action.secondary { background: var(--smoke); color: var(--text); }
+.action.secondary:hover { background: var(--border); }
+
+/* Wallpaper preview */
+.wallpaper-preview { position: relative; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--obsidian); }
+.wallpaper-preview img { width: 100%; height: 120px; object-fit: var(--wp-fit, cover); object-position: var(--wp-pos, center); opacity: var(--wp-opacity, 1); filter: brightness(var(--wp-brightness, 1)) contrast(var(--wp-contrast, 1)); }
+.wallpaper-preview .wp-overlay { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,var(--wp-darken-top,0)) 0%, rgba(0,0,0,var(--wp-darken-bottom,0)) 100%); pointer-events: none; }
+
+/* Shortcuts editor dialog */
+.saved { border-bottom: 1px solid var(--border); padding-bottom: 10px; font-size: 14px; }
+.saved .iconbtn { width: 32px; height: 32px; border-radius: 10px; }
+#rows { max-height: 30vh; overflow: auto; margin-top: 10px; padding-right: 4px; }
+#rows .saved-row { display: flex; align-items: center; justify-content: space-between; padding: 8px 4px; gap: 10px; }
+#rows .saved-row .iconbtn:hover { background: rgba(237,96,104,0.15); color: #ED6068; }
+#feedback { font-size: 12px; color: var(--muted); min-height: 16px; }
+
+svg.icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+
+@media (forced-colors: active) {
+  .search, .glyph, .shortcuts-island { border: 1px solid CanvasText; }
+  .shortcuts-island { background: Canvas; }
+  .action { background: CanvasText; color: Canvas; }
+  .wallpaper-btn .iconbtn { background: Canvas; border: 1px solid CanvasText; }
+}
+</style>
+<svg id="defs" xmlns="http://www.w3.org/2000/svg" style="display:none"><defs>
+<symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></symbol>
+<symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+<symbol id="google" viewBox="0 0 24 24"><path d="M19 7a8 8 0 1 0 1 7v-2h-8"/></symbol>
+<symbol id="youtube" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="4"/><path d="m10 9 5 3-5 3z"/></symbol>
+<symbol id="gmail" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="m3 7 9 7 9-7"/></symbol>
+<symbol id="github" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5m8-10 5 5-5 5m-3-12-2 14"/></symbol>
+<symbol id="link" viewBox="0 0 24 24"><path d="m10 14 4-4m-5 2-2 2a3 3 0 0 0 4 4l2-2m2-4 2-2a3 3 0 0 0-4-4l-2 2"/></symbol>
+<symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+<symbol id="image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 17"/></symbol>
+<symbol id="rotate" viewBox="0 0 24 24"><path d="M2 12a10 10 0 1 1 20 0M22 12l-4 4M22 12l-4-4"/></symbol>
+<symbol id="reset" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M21 12a9 9 0 1 1-9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/></symbol>
+</defs></svg>
+<main>
+<section class="hero">
+<div class="mark">@NORT_COMPASS@</div>
+<h1>NORT</h1>
+<p class="motto">More speed. Less waste.</p>
+<form class="search" action="https://www.google.com/search" method="get" role="search">
+<svg class="icon" aria-hidden="true"><use href="#search"/></svg>
+<input id="query" name="q" type="search" required maxlength="512" aria-label="Search the web" placeholder="Search the web">
+<button class="iconbtn" id="submit" aria-label="Search"><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></button>
+</form>
+<div class="shortcuts-island" id="shortcuts-island" aria-label="Quick shortcuts"></div>
+</section>
+</main>
+<button class="wallpaper-btn iconbtn" id="wp-btn" aria-label="Wallpaper settings"><svg class="icon"><use href="#image"/></svg></button>
+<dialog id="wp-dialog"><header><h2>Wallpaper</h2><button class="iconbtn" id="wp-close" aria-label="Close"><svg class="icon"><use href="#x"/></svg></button></header>
+<form id="wp-form">
+<label>Source
+<select id="wp-source">
+<option value="default">Default gradient</option>
+<option value="solid">Solid color</option>
+<option value="abstract">Abstract mono</option>
+<option value="custom">Local image</option>
+</select></label>
+<label id="wp-file-label" style="display:none">Image file<input type="file" id="wp-file" accept="image/*"></label>
+<label>Fit<select id="wp-fit"><option value="cover">Cover</option><option value="contain">Contain</option><option value="fill">Fill</option></select></label>
+<label>Position<select id="wp-pos"><option value="center">Center</option><option value="top">Top</option><option value="bottom">Bottom</option><option value="left">Left</option><option value="right">Right</option></select></label>
+<label>Darkening top<input type="range" id="wp-darken-top" min="0" max="100" value="0" step="1"><output id="wp-darken-top-val">0%</output></label>
+<label>Darkening bottom<input type="range" id="wp-darken-bottom" min="0" max="100" value="0" step="1"><output id="wp-darken-bottom-val">0%</output></label>
+<label>Brightness<input type="range" id="wp-brightness" min="50" max="150" value="100" step="1"><output id="wp-brightness-val">100%</output></label>
+<label>Contrast<input type="range" id="wp-contrast" min="50" max="150" value="100" step="1"><output id="wp-contrast-val">100%</output></label>
+<div class="wallpaper-preview" id="wp-preview">
+<img id="wp-preview-img" src="" alt="Preview">
+<div class="wp-overlay"></div>
+</div>
+<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px">
+<button type="button" class="action secondary" id="wp-reset">Reset</button>
+<button type="button" class="action" id="wp-apply">Apply</button>
+</div>
+</form></dialog>
+<dialog id="editor"><header><h2 id="heading">Shortcuts</h2><button class="iconbtn" id="close" aria-label="Close"><svg class="icon"><use href="#x"/></svg></button></header><div id="rows"></div><form id="add"><label><span id="nameLabel">Name</span><input id="label" maxlength="40" required></label><label>URL<input id="address" type="url" maxlength="2048" placeholder="https://" required></label><button class="action" id="save">Add shortcut</button><p id="feedback" role="status"></p></form></dialog>
+<script src="/home.js" defer></script></html>

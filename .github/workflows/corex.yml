@@ -1,0 +1,90 @@
+# CORE-X additive CI for tools/ (M020). Complements — never replaces —
+# the shared foundation workflow in rust.yml, which stays untouched.
+name: CORE-X tools CI
+
+on:
+  push:
+    branches: ["mission-020/**"]
+    paths:
+      - "tools/**"
+      - "experiments/corex/**"
+      - "spikes/cef-shell/policy/**"
+      - "Cargo.lock"
+      - ".github/workflows/corex.yml"
+      - "rust-toolchain.toml"
+  pull_request:
+    paths:
+      - "tools/**"
+      - "experiments/corex/**"
+      - "spikes/cef-shell/policy/**"
+      - "Cargo.lock"
+      - ".github/workflows/corex.yml"
+      - "rust-toolchain.toml"
+
+permissions:
+  contents: read
+
+jobs:
+  corex-tools:
+    name: fmt, check, test (${{ matrix.tool }})
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - tool: corex-profiler
+            path: tools/corex-profiler
+          - tool: benchmark-lab
+            path: tools/benchmark-lab
+          - tool: corex-memory-lab
+            path: experiments/corex/memory-lab
+          - tool: corex-concurrency-lab
+            path: experiments/corex/concurrency-lab
+          - tool: corex-compiler-lab
+            path: experiments/corex/compiler-lab
+          - tool: corex-windows-lab
+            path: experiments/corex/windows-lab
+          - tool: corex-stress-engine
+            path: tools/stress-engine
+          - tool: corex-stability-lab
+            path: experiments/corex/stability-lab
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      # cargo/rustup auto-install the version pinned in rust-toolchain.toml
+      # (1.100.1, minimal profile, x86_64-pc-windows-msvc target).
+      - name: Format
+        run: cargo fmt --manifest-path ${{ matrix.path }}/Cargo.toml --check
+      - name: Check
+        run: cargo check --locked --manifest-path ${{ matrix.path }}/Cargo.toml --all-targets
+      - name: Test
+        run: cargo test --locked --manifest-path ${{ matrix.path }}/Cargo.toml
+      # The profiler's live tests (tests/live.rs) exercise the real Win32
+      # path; they are cfg(windows) and therefore meaningful only here.
+      - name: Clippy
+        run: cargo clippy --locked --manifest-path ${{ matrix.path }}/Cargo.toml --all-targets -- -D warnings
+
+  # Security gate (M020 Block J): RustSec advisories over EVERY Cargo.lock
+  # in the tree. `--deny warnings` also fails on unmaintained/unsound/yanked
+  # crates, so a new advisory blocks the next push without touching the repo.
+  security-audit:
+    name: cargo audit (RUSTSEC, all lockfiles)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked
+      - name: Audit every Cargo.lock
+        run: |
+          set -euo pipefail
+          count=0
+          while IFS= read -r lock; do
+            echo "::group::cargo audit --file $lock"
+            cargo audit --file "$lock" --deny warnings
+            echo "::endgroup::"
+            count=$((count + 1))
+          done < <(find . -name Cargo.lock -not -path '*/target/*' | sort)
+          echo "audited $count lockfiles"

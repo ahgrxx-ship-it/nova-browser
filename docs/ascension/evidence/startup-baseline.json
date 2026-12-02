@@ -1,0 +1,43 @@
+﻿{
+    "label":  "baseline",
+    "exe":  "<USERPROFILE>\\Desktop\\NORT-CoreX\\build-ascension\\build\\package\\NORT.exe",
+    "runs":  5,
+    "ok":  5,
+    "window_ms_median":  620,
+    "window_ms_min":  428,
+    "window_ms_max":  898,
+    "ws_settle_kb_median":  146492,
+    "cpu_ms_median":  1312,
+    "detail":  [
+                   {
+                       "run":  1,
+                       "window_ms":  898,
+                       "ws_settle_kb":  145860,
+                       "cpu_ms":  1484
+                   },
+                   {
+                       "run":  2,
+                       "window_ms":  589,
+                       "ws_settle_kb":  148532,
+                       "cpu_ms":  1312
+                   },
+                   {
+                       "run":  3,
+                       "window_ms":  780,
+                       "ws_settle_kb":  146712,
+                       "cpu_ms":  1500
+                   },
+                   {
+                       "run":  4,
+                       "window_ms":  620,
+                       "ws_settle_kb":  145580,
+                       "cpu_ms":  1281
+                   },
+                   {
+                       "run":  5,
+                       "window_ms":  428,
+                       "ws_settle_kb":  146492,
+                       "cpu_ms":  1297
+                   }
+               ]
+}

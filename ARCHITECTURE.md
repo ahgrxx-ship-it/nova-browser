@@ -5,6 +5,29 @@
 **Deciders:** NORT engineering, Mission 001 audit.
 **Related:** [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md), [ROADMAP.md](ROADMAP.md), [SECURITY.md](SECURITY.md), [BENCHMARKS.md](BENCHMARKS.md), [MARKET_RESEARCH.md](MARKET_RESEARCH.md).
 
+## Current implementation checkpoint · Mission 014 (29 November 2026)
+
+### Local Omnibox update · 30 November
+
+Rust resolves native address/search input and supplies up to eight deduplicated
+suggestions through BrowserData operation 20. Its existing storage worker searches
+at most 256 recent bookmarks and 512 recent visits, using bound literal parameters;
+no schema migration, remote autocomplete or UI-thread disk access is added.
+SQLite lower() folds ASCII case; this is a bounded recent window, not full-library
+search. A 150 ms one-shot UI timer coalesces edits, with one worker request in
+flight and one latest replacement. Replies must match current text, focus and
+eligibility before appearing in the native owner-drawn list. Escape/focus loss,
+submission and layout changes invalidate presentation. Acceptance reuses Rust
+navigation routing and final CEF policy. No operation is exposed to web JavaScript.
+
+The initial scaffold description below is historical. The implemented browser now lives in `spikes/cef-shell`: Win32/Slate owns native controls; independent CEF browsers render tabs; the Rust static library owns SQLite persistence and deterministic navigation/resource policy. `BrowserData` copies request data into a bounded worker queue and posts completion notifications; disk work runs outside the UI thread. CEF objects, tab state and windows remain UI-thread-owned. `TabManager::Park` only follows CEF `OnBeforeClose`; unloading retains URL/title/order, not DOM, form values or back/forward history. There is no general privileged JavaScript bridge.
+
+Audit checkpoint 2e47510: `CreateBrowserSync` still runs on the UI thread, but background restoration now admits one view at a time, blocks over foreground edits/navigation or constrained/unknown memory, and retains demand activation. Windows CI 46293811553 passed the delayed five-page serial fixture, pending restore, persistent restart and portable restart. HTTP error completion also passed. The earlier restart race is no longer reproduced in that run; Home readiness and background admission changed together, so an exact single cause is not established. Actual creation latency remains to be measured; no nonblocking or RAM-saving claim follows from bounded scheduling alone. SQLite migrations and persistent/temporary profile separation are retained. The standalone GNU SQLite 0xc0000005 probe is not established as fixed by passing MSVC integration tests.
+
+The current adapter explicitly selects **Alloy style**. Modern CEF shares Chrome bootstrap; saying “switch runtime” is therefore insufficient. [CEF architecture](https://github.com/chromiumembedded/cef/blob/master/docs/architecture.md) describes the chrome-layer functionality; [CEF issue 3859](https://github.com/chromiumembedded/cef/issues/3859) documents limitations for extension UI in Alloy. A separate Chrome-style evaluation must demonstrate native embedding, lifecycle, profile isolation, sandbox, resource cost and benign local extensions before any migration. It does not grant Google authentication approval, Chrome Sync access or codec licensing. Keep the current engine while Foundation is repaired. Passwords, personal autofill, extensions and Sync are not active product capabilities.
+
+The pinned engine is CEF 156.0.30 / Chromium 156.0.8078.96. Its continued security support requires checking the [official build index](https://cef-builds.spotifycdn.com/index.html) and upstream security releases at release time; this checkpoint does not certify that it is the latest patched version. No engine download or migration was performed for this audit.
+
 ## 1. Context
 
 NORT is a Windows-first browser project for modest computers (4 GB, 8 GB, and 16 GB RAM). The product promise is not a single low idle-memory number; it is a computer that **feels faster while browsing**: fast startup, immediate interface response, fluid tab switching, intelligent memory management, progressive session restoration, strong web compatibility, a premium interface, and credible security and privacy.

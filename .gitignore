@@ -14,6 +14,10 @@ Thumbs.db
 .nova/
 profiles/
 user-data/
+*.sqlite3
+*.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
 
 # Secrets and local credentials
 .env
@@ -44,3 +48,16 @@ backups/
 /dist/
 /build/
 /out/
+__pycache__/
+*.py[cod]
+
+# Standalone Rust bridge build products
+/spikes/cef-shell/policy/target/
+
+# Raw developer traces may contain sensitive metadata; keep only audited summaries.
+nort-trace-*/
+*.pftrace
+
+# Local agent/tool config
+opencode.json
+build-ascension/

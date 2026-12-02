@@ -1,0 +1,135 @@
+cmake_minimum_required(VERSION 3.21)
+set(CMAKE_CONFIGURATION_TYPES Release CACHE STRING "CEF configurations" FORCE)
+set(CMAKE_BUILD_TYPE Release CACHE STRING "CEF configuration" FORCE)
+project(nort_cef_spike LANGUAGES C CXX)
+
+if(NOT WIN32 OR NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+  message(FATAL_ERROR "Use a Windows x64 MSVC toolchain")
+endif()
+if(NOT IS_DIRECTORY "${CEF_ROOT}/cmake")
+  message(FATAL_ERROR "Set CEF_ROOT to the pinned Windows x64 binary distribution")
+endif()
+
+file(TO_CMAKE_PATH "${CEF_ROOT}" CEF_ROOT)
+list(APPEND CMAKE_MODULE_PATH "${CEF_ROOT}/cmake")
+find_package(CEF REQUIRED)
+if(NOT USE_SANDBOX)
+  message(FATAL_ERROR "This target requires the CEF sandbox")
+endif()
+add_subdirectory("${CEF_LIBCEF_DLL_WRAPPER_PATH}" libcef_dll_wrapper)
+ADD_LOGICAL_TARGET("libcef_lib" "${CEF_LIB_DEBUG}" "${CEF_LIB_RELEASE}")
+
+find_program(CARGO_EXECUTABLE cargo REQUIRED)
+set(policy_manifest "${CMAKE_CURRENT_SOURCE_DIR}/policy/Cargo.toml")
+set(rust_target "${CMAKE_CURRENT_BINARY_DIR}/rust-target")
+set(policy_lib "${rust_target}/x86_64-pc-windows-msvc/release/nort_spike_policy.lib")
+add_custom_target(nort_policy
+  COMMAND "${CMAKE_COMMAND}" -E env "RUSTFLAGS=-C target-feature=+crt-static"
+    "${CARGO_EXECUTABLE}" build --locked --release
+    --target x86_64-pc-windows-msvc --manifest-path "${policy_manifest}"
+    --target-dir "${rust_target}"
+  BYPRODUCTS "${policy_lib}"
+  VERBATIM)
+
+set(CEF_TARGET_OUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/package")
+set(nort_resources "${CMAKE_CURRENT_SOURCE_DIR}/resources")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+  "${nort_resources}/new_tab.html" "${nort_resources}/compass.svg" "${nort_resources}/home.js")
+file(READ "${nort_resources}/home.js" NORT_HOME_SCRIPT)
+file(READ "${nort_resources}/new_tab.html" NORT_NEW_TAB_TEMPLATE)
+file(READ "${nort_resources}/compass.svg" NORT_COMPASS)
+string(CONFIGURE "${NORT_NEW_TAB_TEMPLATE}" NORT_NEW_TAB_HTML @ONLY)
+string(REPLACE "action=\"https://duckduckgo.com/\"" "action=\"https://www.google.com/search\"" NORT_GOOGLE_TAB_HTML "${NORT_NEW_TAB_HTML}")
+string(REPLACE "<html lang=\"en\">" "<html lang=\"es\">" NORT_ES_TAB_HTML "${NORT_NEW_TAB_HTML}")
+string(REPLACE "<html lang=\"en\">" "<html lang=\"es\">" NORT_ES_GOOGLE_TAB_HTML "${NORT_NEW_TAB_HTML}")
+configure_file(resources/new_tab.h.in "${CMAKE_CURRENT_BINARY_DIR}/new_tab_html.h" @ONLY)
+# M0021/A2: interprocedural optimization for the C++ shell (the C++ analogue
+# of Rust thin LTO). Measured A/B; reverted here only if the measurement
+# shows a regression.
+include(CheckIPOSupported)
+check_ipo_supported(RESULT nort_ipo_ok OUTPUT nort_ipo_msg)
+if(nort_ipo_ok)
+  set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
+else()
+  message(WARNING "IPO/LTCG unavailable: ${nort_ipo_msg}")
+endif()
+
+add_library(nort-spike SHARED src/cef_host.cpp src/cef_page_commands.cpp src/native_shell.cpp src/site_icons.cpp src/tab_manager.cpp src/find_bar.cpp
+  src/temporary_profile.cpp src/browser_data.cpp src/profiles.cpp src/package_access.cpp src/bookmark_import.cpp
+  src/download_manager.cpp src/feather_engine.cpp src/trace_probe.cpp src/library_panel.cpp src/main_menu.cpp
+  src/liquid_paint.cpp src/liquid_material.cpp resources/main_menu.rc resources/library.rc resources/downloads.rc resources/profiles.rc resources/feather.rc)
+SET_LIBRARY_TARGET_PROPERTIES(nort-spike)
+target_compile_features(nort-spike PRIVATE cxx_std_20)
+set_target_properties(nort-spike PROPERTIES
+  OUTPUT_NAME NORT RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CEF_TARGET_OUT_DIR}")
+target_compile_definitions(nort-spike PRIVATE NOMINMAX)
+target_include_directories(nort-spike PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+add_dependencies(nort-spike nort_policy libcef_dll_wrapper)
+target_link_libraries(nort-spike PRIVATE
+  libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS} "${policy_lib}"
+  psapi userenv ntdll dbghelp synchronization ole32 dwmapi d2d1 shell32 uuid comdlg32 advapi32)
+
+find_program(POWERSHELL_EXECUTABLE NAMES pwsh powershell.exe REQUIRED)
+set(nort_executable "${CEF_TARGET_OUT_DIR}/NORT.exe")
+set(nort_icon "${nort_resources}/nort.ico")
+set(nort_icon_script "${nort_resources}/set-bootstrap-icon.ps1")
+add_custom_command(
+  OUTPUT "${nort_executable}"
+  COMMAND "${CMAKE_COMMAND}" -E copy "${CEF_BINARY_DIR}/bootstrap.exe" "${nort_executable}"
+  COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -File "${nort_icon_script}"
+    -Executable "${nort_executable}" -Icon "${nort_icon}"
+  DEPENDS nort-spike "${CEF_BINARY_DIR}/bootstrap.exe" "${nort_icon}" "${nort_icon_script}"
+  VERBATIM)
+add_custom_target(nort_bootstrap ALL DEPENDS "${nort_executable}")
+COPY_FILES(nort-spike "${CEF_BINARY_FILES}" "${CEF_BINARY_DIR}" "${CEF_TARGET_OUT_DIR}")
+COPY_FILES(nort-spike "${CEF_RESOURCE_FILES}" "${CEF_RESOURCE_DIR}" "${CEF_TARGET_OUT_DIR}")
+COPY_SINGLE_FILE(nort-spike "${CEF_ROOT}/LICENSE.txt" "${CEF_TARGET_OUT_DIR}/CEF-LICENSE.txt")
+COPY_SINGLE_FILE(nort-spike "${CEF_ROOT}/CREDITS.html" "${CEF_TARGET_OUT_DIR}/CEF-CREDITS.html")
+SET_LPAC_ACLS(nort-spike)
+
+add_executable(nort-profile-cleaner src/profile_cleaner_main.cpp src/temporary_profile.cpp)
+target_compile_features(nort-profile-cleaner PRIVATE cxx_std_20)
+target_link_libraries(nort-profile-cleaner PRIVATE ntdll ole32)
+set_target_properties(nort-profile-cleaner PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CEF_TARGET_OUT_DIR}"
+  MSVC_RUNTIME_LIBRARY MultiThreaded)
+
+enable_testing()
+add_executable(page_commands_test tests/page_commands_test.cpp)
+target_compile_features(page_commands_test PRIVATE cxx_std_20)
+target_include_directories(page_commands_test PRIVATE src)
+add_test(NAME page_commands COMMAND page_commands_test)
+add_executable(temporary_profile_test tests/temporary_profile_test.cpp src/temporary_profile.cpp)
+target_compile_features(temporary_profile_test PRIVATE cxx_std_20)
+target_include_directories(temporary_profile_test PRIVATE src)
+target_link_libraries(temporary_profile_test PRIVATE ntdll ole32)
+add_test(NAME temporary_profile COMMAND temporary_profile_test)
+set_tests_properties(temporary_profile PROPERTIES TIMEOUT 15)
+
+add_executable(tab_manager_test tests/tab_manager_test.cpp src/tab_manager.cpp)
+target_compile_features(tab_manager_test PRIVATE cxx_std_20)
+target_include_directories(tab_manager_test PRIVATE src)
+add_test(NAME tab_manager COMMAND tab_manager_test)
+set_tests_properties(tab_manager PROPERTIES TIMEOUT 15)
+
+add_executable(nort-connected WIN32 src/connected_main.cpp resources/connected.rc)
+target_compile_features(nort-connected PRIVATE cxx_std_20)
+target_include_directories(nort-connected PRIVATE resources)
+target_link_libraries(nort-connected PRIVATE user32)
+set_target_properties(nort-connected PROPERTIES OUTPUT_NAME NORT-Connected
+  RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CEF_TARGET_OUT_DIR}" MSVC_RUNTIME_LIBRARY MultiThreaded)
+
+# Security prototype only; deliberately absent from the browser and page APIs.
+add_executable(credential_vault_test tests/credential_vault_test.cpp src/credential_vault.cpp)
+target_compile_features(credential_vault_test PRIVATE cxx_std_20)
+target_include_directories(credential_vault_test PRIVATE src)
+target_compile_definitions(credential_vault_test PRIVATE NOMINMAX)
+target_link_libraries(credential_vault_test PRIVATE crypt32 winhttp)
+add_test(NAME credential_vault COMMAND credential_vault_test)
+set_tests_properties(credential_vault PROPERTIES TIMEOUT 15)
+
+add_executable(package_members_test tests/package_members_test.cpp)
+target_compile_features(package_members_test PRIVATE cxx_std_20)
+target_link_libraries(package_members_test PRIVATE advapi32)
+add_test(NAME package_members COMMAND package_members_test)
+set_tests_properties(package_members PROPERTIES TIMEOUT 15)

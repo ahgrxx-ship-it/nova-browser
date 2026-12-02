@@ -1,0 +1,37 @@
+{
+  "can_play": {
+    "h264": "",
+    "vp9": "probably",
+    "av1": "probably",
+    "aac": ""
+  },
+  "media_source": {
+    "h264": false,
+    "vp9": true,
+    "av1": true,
+    "aac": false
+  },
+  "h264": {
+    "powerEfficient": false,
+    "smooth": false,
+    "supported": false,
+    "keySystemAccess": null
+  },
+  "vp9": {
+    "powerEfficient": true,
+    "smooth": true,
+    "supported": true,
+    "keySystemAccess": null
+  },
+  "av1": {
+    "powerEfficient": false,
+    "smooth": true,
+    "supported": true,
+    "keySystemAccess": null
+  },
+  "limitations": [
+    "CEF 156 pinned build, 8383468, Windows 11 / GTX 1650",
+    "API capability report at 1920x1080, 60 fps, 8 Mbps; not a playback benchmark",
+    "No browser permissions or account required; loopback fixture stops after one result"
+  ]
+}
