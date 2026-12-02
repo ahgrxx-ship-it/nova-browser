@@ -51,8 +51,9 @@
   cerrando una pestaña. No se elige como runtime principal.
 - `smoke.ps1 -Persistent -CrossOriginRedirects` no completa 127.0.0.1 a localhost;
   el diario sintético solo muestra la primera petición. Causa sin determinar.
-- Formato global del puente falla en Liquid heredado. Check compila con 83
-  advertencias heredadas. No se alteran los módulos visuales de Eclipse.
+- Formato global del puente corregido en un commit separado de rustfmt,
+  sin cambios de comportamiento. Check mantiene 83 advertencias heredadas.
+  Se preservan las implementaciones visuales de Eclipse y sus carpetas.
 - Google autenticado, Meet, ChatGPT, MV3 tras reinicio, Jump Lists y asociaciones
   en el perfil del propietario siguen pendientes de validación.
 - Revisión automática rechazó abrir manualmente ATLAS con perfil de prueba,
@@ -64,7 +65,13 @@
   y perfiles originales intactos. NORT.portable conserva la ubicación previa
   LocalAppData/NORT Portable. No ejecutar dos versiones sobre ese perfil.
 
-Siguiente paso exacto: terminar build/CTest de las rutas de extensiones,
-actualizar el paquete conservando su checkpoint 5ec364d y verificar hashes.
-Después resolver el cierre Connected y aislar el fallo de redirección entre
-orígenes con Fortress, antes de validar Google/MV3 y declarar la misión completa.
+Paquete final d3d34ad actualizado, con checkpoint 5ec364d conservado. Release,
+CTest y un ciclo persistente sobre el paquete final aprobaron tras el cambio
+de rutas de extensiones. SHA256 de los artefactos y 239 archivos registrados.
+La prueba completa de instalación/actualización corresponde a 5ec364d, anterior
+al ajuste de rutas internas. No se repitió esa instalación por ese ajuste.
+
+Siguiente paso exacto: comprobar la nueva CI tras el formato, resolver el cierre
+Connected y aislar la redirección entre orígenes con Fortress. Después validar
+Google/MV3 con intervención manual autorizada y revisar los comandos visuales.
+La misión completa permanece abierta.
