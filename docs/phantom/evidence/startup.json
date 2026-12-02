@@ -1,0 +1,26 @@
+{
+  "exe": "C:\\Users\\Admin\\Desktop\\NORT-Builds\\M0026-Phantom\\build\\package\\NORT.exe",
+  "repeats": 3,
+  "runs": [
+    {
+      "run": 0,
+      "window_ms": 668.4375000004366,
+      "ui_ready_ms": null
+    },
+    {
+      "run": 1,
+      "window_ms": 1591.790000000401,
+      "ui_ready_ms": null
+    },
+    {
+      "run": 2,
+      "window_ms": 770.5210000003717,
+      "ui_ready_ms": null
+    }
+  ],
+  "limitations": [
+    "First window and enabled address bar are readiness proxies",
+    "OS file cache not cleared between runs",
+    "No GPU/paint/input latency attribution"
+  ]
+}
