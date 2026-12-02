@@ -41,6 +41,12 @@ enum class Glyph {
   Info,
   External,
   More,
+  ZoomIn,
+  ZoomOut,
+  ZoomReset,
+  Tabs,
+  Activity,
+  Compass,
 };
 
 namespace detail {
@@ -307,6 +313,47 @@ inline void Build(Glyph glyph, ID2D1Factory* factory, ID2D1RenderTarget* target,
     case Glyph::More:
       for (int i = -1; i <= 1; ++i) circle(static_cast<float>(i) * 4.6f, 0.0f, 1.35f, true);
       break;
+    case Glyph::ZoomIn:
+    case Glyph::ZoomOut: {
+      circle(-1.0f, -1.0f, 5.4f);
+      line(3.0f, 3.0f, 7.2f, 7.2f);
+      if (glyph == Glyph::ZoomIn) {
+        line(-1.0f, -4.0f, -1.0f, 2.0f);
+        line(-4.0f, -1.0f, 2.0f, -1.0f);
+      } else {
+        line(-4.0f, -1.0f, 2.0f, -1.0f);
+      }
+      break;
+    }
+    case Glyph::ZoomReset: {
+      circle(-1.0f, -1.0f, 5.4f);
+      line(3.0f, 3.0f, 7.2f, 7.2f);
+      line(-3.4f, -1.0f, 1.4f, -1.0f);
+      circle(-1.0f, -1.0f, 0.9f, true);
+      break;
+    }
+    case Glyph::Tabs: {
+      const D2D1_POINT_2F back[] = {{-6.6f, -4.4f}, {3.4f, -4.4f}, {3.4f, 5.6f}, {-6.6f, 5.6f}, {-6.6f, -4.4f}};
+      polyline(back, 5);
+      line(-3.4f, -1.6f, 6.6f, -1.6f);
+      line(6.6f, -1.6f, 6.6f, 7.0f);
+      line(6.6f, 7.0f, -3.4f, 7.0f);
+      line(-3.4f, 7.0f, -3.4f, -1.6f);
+      break;
+    }
+    case Glyph::Activity: {
+      const D2D1_POINT_2F beat[] = {{-7.4f, 0.4f}, {-3.0f, 0.4f}, {-1.0f, -5.4f},
+                                    {1.6f, 6.0f}, {3.6f, 0.4f}, {7.4f, 0.4f}};
+      polyline(beat, 6);
+      break;
+    }
+    case Glyph::Compass: {
+      const D2D1_POINT_2F diamond[] = {{0.0f, -7.6f}, {6.2f, 0.0f}, {0.0f, 7.6f}, {-6.2f, 0.0f}, {0.0f, -7.6f}};
+      polyline(diamond, 5);
+      const D2D1_POINT_2F needle[] = {{0.0f, -4.4f}, {2.4f, 0.0f}, {0.0f, 4.4f}, {-2.4f, 0.0f}, {0.0f, -4.4f}};
+      polygon(needle, 5);
+      break;
+    }
   }
   if (marked) circle(7.4f, -7.4f, 1.9f, true);
 }

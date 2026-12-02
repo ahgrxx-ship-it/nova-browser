@@ -45,6 +45,7 @@ class NativeShell {
  public:
   explicit NativeShell(BrowserCommands& browser) : browser_(browser) {}
   bool Create(HINSTANCE instance);
+  void ShowTabList();
   HWND Window() const { return window_; }
   RECT ContentBounds() const;
   enum class Transport { Unknown, Http, Https };
@@ -110,7 +111,6 @@ class NativeShell {
   void LayoutSidebar();
   void LayoutAddressEdit(const RECT& field);
   RECT AddressBounds() const;
-  void ShowTabList();
   bool AdvanceToolbarFocus(HWND current, bool backwards);
   void PaintTransport(HDC dc, const RECT& field);
 

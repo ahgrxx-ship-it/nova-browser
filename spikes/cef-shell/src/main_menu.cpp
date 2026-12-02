@@ -133,7 +133,7 @@ void Paint(Panel& panel) {
 
   // Header: brand mark, title, hint.
   RECT icon{panel.Px(18), panel.Px(18), panel.Px(44), panel.Px(44)};
-  nort::DrawGlyphEx(dc, icon, nort::Glyph::Feather, panel.dark ? kAccentRef : RGB(40, 60, 160), 1.8f);
+  nort::DrawGlyphEx(dc, icon, nort::Glyph::Compass, panel.dark ? kAccentRef : RGB(40, 60, 160), 1.8f);
   RECT title{panel.Px(52), panel.Px(14), client.right - panel.Px(16), panel.Px(38)};
   Text(dc, L"NORT", title, panel.dark ? kTextRef : RGB(20, 22, 30), panel.heading);
   RECT subtitle{panel.Px(52), panel.Px(36), client.right - panel.Px(16), panel.Px(58)};
@@ -425,16 +425,23 @@ int ShowNortMenu(HWND owner, bool previous_restored, bool restore_at_start, bool
       restore_at_start ? NortText(L"Startup: restore tabs", L"Inicio: restaurar pesta\u00f1as")
                        : NortText(L"Startup: NORT Home", L"Inicio: NORT Home"),
       NortText(L"Change", L"Cambiar"));
-  section(NortText(L"ACCOUNT", L"CUENTA"));
-  add(5, nort::Glyph::Profile, NortText(L"Profiles", L"Perfiles"));
-  add(6, nort::Glyph::Import, NortText(L"Import favorites (HTML)", L"Importar favoritos (HTML)"));
-  section(NortText(L"SYSTEM", L"SISTEMA"));
-  add(7, nort::Glyph::Settings, NortText(L"Settings", L"Ajustes"));
+  section(NortText(L"ZOOM", L"ZOOM"));
+  add(10, nort::Glyph::ZoomOut, NortText(L"Zoom out", L"Reducir"));
+  add(11, nort::Glyph::ZoomReset, NortText(L"Reset zoom", L"Restablecer zoom"));
+  add(12, nort::Glyph::ZoomIn, NortText(L"Zoom in", L"Aumentar"));
+  section(NortText(L"TABS", L"PESTA\u00d1AS"));
+  add(13, nort::Glyph::Tabs, NortText(L"List open tabs", L"Lista de pesta\u00f1as"));
+  section(NortText(L"DOWNLOADS", L"DESCARGAS"));
   add(8, nort::Glyph::Download, NortText(L"Downloads", L"Descargas"));
   if (chrome_lab) {
+    section(NortText(L"EXTENSIONS", L"EXTENSIONES"));
     add(9, nort::Glyph::Extensions,
         NortText(L"Extensions \u00b7 Chrome lab", L"Extensiones \u00b7 Chrome lab"));
   }
+  section(NortText(L"SETTINGS", L"AJUSTES"));
+  add(7, nort::Glyph::Settings, NortText(L"Settings", L"Ajustes"));
+  add(5, nort::Glyph::Profile, NortText(L"Profiles", L"Perfiles"));
+  add(6, nort::Glyph::Import, NortText(L"Import favorites (HTML)", L"Importar favoritos (HTML)"));
 
   panel.body = CreateFontW(-panel.Px(14), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
                            DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,

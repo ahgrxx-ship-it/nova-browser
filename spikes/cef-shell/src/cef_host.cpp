@@ -273,6 +273,10 @@ class CefHost final : public BrowserCommands,
   void OpenLibrary() override {
     const auto selected = ShowNortMenu(shell_.Window(), restored_previous_, restore_on_start_,UseChromeRuntime());
     if(selected==9 && UseChromeRuntime()){Navigate(L"chrome://extensions/");return;}
+    if (selected == 10) { ExecutePageCommand(nort::atlas::PageCommand::ZoomOut); return; }
+    if (selected == 11) { ExecutePageCommand(nort::atlas::PageCommand::ZoomReset); return; }
+    if (selected == 12) { ExecutePageCommand(nort::atlas::PageCommand::ZoomIn); return; }
+    if (selected == 13) { shell_.ShowTabList(); return; }
     if (selected == 7) OpenSettings();
     if (selected == 8) OpenDownloads();
     if (selected == 6) ChooseBookmarkFile(shell_.Window(), data_);
