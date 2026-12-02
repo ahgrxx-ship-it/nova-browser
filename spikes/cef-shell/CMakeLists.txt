@@ -43,6 +43,17 @@ string(REPLACE "action=\"https://duckduckgo.com/\"" "action=\"https://www.google
 string(REPLACE "<html lang=\"en\">" "<html lang=\"es\">" NORT_ES_TAB_HTML "${NORT_NEW_TAB_HTML}")
 string(REPLACE "<html lang=\"en\">" "<html lang=\"es\">" NORT_ES_GOOGLE_TAB_HTML "${NORT_NEW_TAB_HTML}")
 configure_file(resources/new_tab.h.in "${CMAKE_CURRENT_BINARY_DIR}/new_tab_html.h" @ONLY)
+# M0021/A2: interprocedural optimization for the C++ shell (the C++ analogue
+# of Rust thin LTO). Measured A/B; reverted here only if the measurement
+# shows a regression.
+include(CheckIPOSupported)
+check_ipo_supported(RESULT nort_ipo_ok OUTPUT nort_ipo_msg)
+if(nort_ipo_ok)
+  set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
+else()
+  message(WARNING "IPO/LTCG unavailable: ${nort_ipo_msg}")
+endif()
+
 add_library(nort-spike SHARED src/cef_host.cpp src/native_shell.cpp src/site_icons.cpp src/tab_manager.cpp
   src/temporary_profile.cpp src/browser_data.cpp src/profiles.cpp src/package_access.cpp src/bookmark_import.cpp
   src/download_manager.cpp src/feather_engine.cpp src/trace_probe.cpp src/library_panel.cpp src/main_menu.cpp
