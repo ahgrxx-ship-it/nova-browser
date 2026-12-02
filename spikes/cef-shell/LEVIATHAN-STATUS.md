@@ -25,10 +25,11 @@ se conservaron sin commit.
 
 | Commit | Componente | Cambio | Prueba |
 |---|---|---|---|
-| pendiente | Home | wallpaper WebP persistente, saneado y feedback; URL sin comillas/ángulos | `home_settings_test` |
-| pendiente | Menú/Ctrl+K | Feather accesible y sin duplicar el lambda de estadísticas | revisión + C++ tests existentes |
-| pendiente | CTest | `home_settings` (Node) y `no_sidebar` (CMake) | ejecutados en Linux |
-| pendiente | Informes | backlog, estado, benchmarks, integración | — |
+| `159b825` | Home | wallpaper WebP persistente, saneado y feedback | `home_settings_test` |
+| `159b825` | Menú/Ctrl+K | Feather accesible sin duplicar estadísticas; overflow de espacios; preview FFI | C++ tests |
+| `159b825` | CTest | `home_settings`, `no_sidebar`; informes | ejecutados en Linux |
+| `f0e8e8d` | Home · CSP | `img-src data:` para el fondo local; `Fold` con locale de Windows | `home_csp`, tests C++ |
+| `f0e8e8d` | CI | `leviathan-contracts` Linux | YAML validado; ejecución no observada |
 
 ## Límites reales
 
