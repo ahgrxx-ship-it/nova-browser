@@ -189,19 +189,25 @@ pub fn migrate_hosts(tx: &rusqlite::Transaction<'_>) -> rusqlite::Result<()> {
         if !exists {
             continue;
         }
-        let rows: Vec<(i64, String)> = {
-            let sql = format!("SELECT id,url FROM {table}");
-            let mut statement = tx.prepare(&sql)?;
-            let collected = statement
-                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
-                .collect::<rusqlite::Result<Vec<_>>>()?;
-            collected
-        };
         let sql = format!("UPDATE {table} SET host=?2 WHERE id=?1");
         let mut update = tx.prepare_cached(&sql)?;
-        for (id, url) in rows {
-            if let Some(host) = host_of(&url) {
-                update.execute(rusqlite::params![id, host])?;
+        // Bound memory during the transactional backfill, including profiles
+        // with a large history. Keyset paging visits every id exactly once.
+        let mut after = None::<i64>;
+        loop {
+            let rows: Vec<(i64, String)> = {
+                let sql = format!("SELECT id,url FROM {table} WHERE (?1 IS NULL OR id>?1) ORDER BY id LIMIT 256");
+                let mut statement = tx.prepare(&sql)?;
+                let collected = statement.query_map([after], |r| Ok((r.get(0)?, r.get(1)?)))?
+                    .collect::<rusqlite::Result<Vec<_>>>()?;
+                collected
+            };
+            if rows.is_empty() { break; }
+            for (id, url) in rows {
+                after = Some(id);
+                if let Some(host) = host_of(&url) {
+                    update.execute(rusqlite::params![id, host])?;
+                }
             }
         }
     }
