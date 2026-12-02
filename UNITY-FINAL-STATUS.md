@@ -57,6 +57,19 @@ Five-second idle samples are noisy; no memory/CPU improvement is demonstrated.
 Measurements precede the final WM_WINDOWPOSCHANGED dispatch correction.
 Raw results remain outside Git; no personal profiles were inspected.
 
-Next: resolve compiler errors, run CTest and isolated persistent smoke, then
-Sentinel and equivalent before/after measurements. Connected and authenticated
-Google/MV3 require their own runtime evidence. This checkpoint is not a Beta.
+## Delivery checkpoint
+
+Maximization visually rechecked: Home/CEF and navigation fill the new client
+area. Added child-layout regression assertion: P1 now five pass, zero failures,
+two informational. Final packaged Revision2 passes persistent cross-origin smoke.
+Release, setup, portable and SHA256 are under
+`<Desktop>/NORT-Builds/M0051-Unity-Final/Revision2`; source includes 9a4d409.
+Only `NORT Browser.lnk` remains on desktop and targets Revision2/Application.
+Previous shortcut archived; previous builds and profiles retained. Opened via
+the actual shortcut with an isolated synthetic profile. Real captures are in
+the delivery Evidence directory, including the maximization failure and fix.
+
+Next: verify installation/update/uninstall of this package, authenticated Google
+and MV3 persistence, Connected close, remaining menu/permission interactions and
+CI. Spectre code remains unavailable; CORE-X experiments are not automatically
+runtime improvements. Full mission acceptance remains open. This is a Preview.
