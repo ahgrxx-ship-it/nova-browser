@@ -1,10 +1,13 @@
+#![deny(unsafe_op_in_unsafe_fn)]
+
 use std::{
+    collections::HashMap,
     ffi::c_void,
     panic::{catch_unwind, AssertUnwindSafe},
     path::PathBuf,
     sync::{
         mpsc::{self, Receiver},
-        Arc,
+        Arc, Mutex, OnceLock,
     },
     thread::{self, JoinHandle},
 };
@@ -79,6 +82,48 @@ pub struct Worker {
     commands: Arc<crate::scheduler::Scheduler<Request>>,
     replies: Receiver<String>,
     thread: Option<JoinHandle<()>>,
+}
+
+struct RegisteredWorker {
+    owner: thread::ThreadId,
+    worker: Worker,
+}
+
+struct Registry {
+    next: usize,
+    workers: HashMap<usize, RegisteredWorker>,
+}
+
+// The C ABI retains its pointer-sized opaque handle, but the value is only a
+// non-reused integer token. Caller-supplied values are never dereferenced.
+fn registry() -> &'static Mutex<Registry> {
+    static REGISTRY: OnceLock<Mutex<Registry>> = OnceLock::new();
+    REGISTRY.get_or_init(|| {
+        Mutex::new(Registry {
+            next: 1,
+            workers: HashMap::new(),
+        })
+    })
+}
+
+fn register(worker: Worker) -> Result<*mut Worker, Worker> {
+    let mut registry = registry().lock().unwrap_or_else(|e| e.into_inner());
+    let Some(next) = registry.next.checked_add(1) else {
+        return Err(worker);
+    };
+    if registry.workers.len() >= 32 {
+        return Err(worker);
+    }
+    let id = registry.next;
+    registry.next = next;
+    registry.workers.insert(
+        id,
+        RegisteredWorker {
+            owner: thread::current().id(),
+            worker,
+        },
+    );
+    Ok(id as *mut Worker)
 }
 
 impl Worker {
@@ -220,6 +265,8 @@ impl Drop for Worker {
 
 /// The path must point to `length` readable UTF-16 code units. The callback may run on the
 /// worker thread and must remain callable until stop returns. Context is an opaque value.
+/// The returned token must only be used by this calling UI thread. It carries
+/// no allocation address and must never be dereferenced or freed by C++.
 #[no_mangle]
 pub unsafe extern "C" fn nort_storage_start(
     path: *const u16,
@@ -245,7 +292,8 @@ pub unsafe extern "C" fn nort_storage_start(
             return std::ptr::null_mut();
         }
         Worker::start(directory, notify, context)
-            .map(|worker| Box::into_raw(Box::new(worker)))
+            .ok()
+            .and_then(|worker| register(worker).ok())
             .unwrap_or(std::ptr::null_mut())
     })
     .unwrap_or(std::ptr::null_mut())
@@ -265,12 +313,17 @@ pub unsafe extern "C" fn nort_storage_request(
     title_len: usize,
 ) -> bool {
     catch_unwind(AssertUnwindSafe(|| {
-        if !worker.is_aligned() {
-            return false;
-        }
-        let Some((worker, operation)) =
-            (unsafe { worker.as_ref() }).zip(Operation::parse(operation))
-        else {
+        let commands = {
+            let registry = registry().lock().unwrap_or_else(|e| e.into_inner());
+            let Some(entry) = registry.workers.get(&(worker as usize)) else {
+                return false;
+            };
+            if entry.owner != thread::current().id() {
+                return false;
+            }
+            entry.worker.commands.clone()
+        };
+        let Some(operation) = Operation::parse(operation) else {
             return false;
         };
         let url_limit = if matches!(operation, Operation::Suggest) {
@@ -296,6 +349,9 @@ pub unsafe extern "C" fn nort_storage_request(
             if ptr.is_null() {
                 return None;
             }
+            // SAFETY: a nonempty region is owned and kept readable by the C
+            // caller for this call. Bounds and nullness were checked; arbitrary
+            // non-null buffer validity cannot be established by this ABI.
             std::str::from_utf8(unsafe { std::slice::from_raw_parts(ptr, len) }).ok()
         };
         let Some((url, title)) = as_text(url, url_len).zip(as_text(title, title_len)) else {
@@ -308,8 +364,7 @@ pub unsafe extern "C" fn nort_storage_request(
         {
             return false;
         }
-        worker
-            .commands
+        commands
             .submit(
                 Request {
                     operation,
@@ -330,7 +385,7 @@ pub unsafe extern "C" fn nort_storage_request(
 }
 
 /// A reply slice is valid only inside this synchronous callback. The callback
-/// must not stop the worker or unwind across the boundary.
+/// must not unwind across the boundary. No registry lock is held during it.
 #[no_mangle]
 pub unsafe extern "C" fn nort_storage_poll(
     worker: *mut Worker,
@@ -338,35 +393,171 @@ pub unsafe extern "C" fn nort_storage_poll(
     context: *mut c_void,
 ) -> bool {
     catch_unwind(AssertUnwindSafe(|| {
-        if !worker.is_aligned() {
-            return false;
-        }
-        let Some(worker) = (unsafe { worker.as_ref() }) else {
-            return false;
+        let reply = {
+            let registry = registry().lock().unwrap_or_else(|e| e.into_inner());
+            let Some(entry) = registry.workers.get(&(worker as usize)) else {
+                return false;
+            };
+            if entry.owner != thread::current().id() {
+                return false;
+            }
+            let Ok(reply) = entry.worker.replies.try_recv() else {
+                return false;
+            };
+            entry.worker.commands.complete();
+            reply
         };
-        let Ok(reply) = worker.replies.try_recv() else {
-            return false;
-        };
-        worker.commands.complete();
         read(context, reply.as_ptr(), reply.len());
         true
     }))
     .unwrap_or(false)
 }
 
-/// The UI owner stops this worker once, after it has stopped sending requests.
+/// The UI owner stops this worker after it has stopped sending requests.
+/// Invalid, stale, repeated and wrong-thread stop requests are harmless no-ops.
+/// Removal precedes shutdown; no registry lock is held while draining or joining.
 #[no_mangle]
 pub unsafe extern "C" fn nort_storage_stop(worker: *mut Worker) {
-    if !worker.is_null() {
-        let _ = catch_unwind(AssertUnwindSafe(|| drop(unsafe { Box::from_raw(worker) })));
-    }
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        let removed = {
+            let mut registry = registry().lock().unwrap_or_else(|e| e.into_inner());
+            if !registry
+                .workers
+                .get(&(worker as usize))
+                .is_some_and(|entry| entry.owner == thread::current().id())
+            {
+                return;
+            }
+            registry.workers.remove(&(worker as usize))
+        };
+        drop(removed);
+    }));
 }
 
 #[cfg(test)]
 mod boundary_tests {
     use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     extern "C" fn notify(_: usize) {}
     extern "C" fn read(_: *mut c_void, _: *const u8, _: usize) {}
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+
+    fn start_fixture() -> (PathBuf, *mut Worker) {
+        let directory = std::env::temp_dir().join(format!(
+            "nort-worker-handle-{}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::create_dir(&directory).unwrap();
+        let path: Vec<u16> = directory.to_string_lossy().encode_utf16().collect();
+        // SAFETY: path is a live UTF-16 allocation for its exact length; notify
+        // remains callable until the test stops its owned worker.
+        let worker = unsafe { nort_storage_start(path.as_ptr(), path.len(), notify, 0) };
+        assert!(!worker.is_null());
+        (directory, worker)
+    }
+
+    unsafe fn check_request(worker: *mut Worker) -> bool {
+        let url = b"https://example.com/";
+        // SAFETY: static byte input remains valid during the synchronous copy.
+        unsafe {
+            nort_storage_request(
+                worker,
+                1,
+                1,
+                1,
+                url.as_ptr(),
+                url.len(),
+                std::ptr::null(),
+                0,
+            )
+        }
+    }
+
+    #[test]
+    fn stale_random_and_repeated_stop_never_dereference_handles() {
+        let (directory, worker) = start_fixture();
+        // SAFETY: all input byte buffers are valid; arbitrary handles are tokens
+        // and must be rejected without being used as memory addresses.
+        unsafe {
+            assert!(!check_request(usize::MAX as *mut Worker));
+            assert!(!nort_storage_poll(
+                usize::MAX as *mut Worker,
+                read,
+                std::ptr::null_mut()
+            ));
+            nort_storage_stop(usize::MAX as *mut Worker);
+            assert!(check_request(worker));
+            nort_storage_stop(worker);
+            nort_storage_stop(worker);
+            assert!(!check_request(worker));
+            assert!(!nort_storage_poll(worker, read, std::ptr::null_mut()));
+        }
+        let (other_directory, other) = start_fixture();
+        assert_ne!(worker, other);
+        unsafe {
+            nort_storage_stop(other);
+        }
+        std::fs::remove_dir_all(directory).unwrap();
+        std::fs::remove_dir_all(other_directory).unwrap();
+    }
+
+    #[test]
+    fn wrong_thread_cannot_stop_owner_and_full_replies_do_not_deadlock_shutdown() {
+        let (directory, worker) = start_fixture();
+        let token = worker as usize;
+        std::thread::spawn(move || {
+            // SAFETY: no caller memory is passed. The wrong-thread token must
+            // be rejected before any worker operation occurs.
+            unsafe {
+                nort_storage_stop(token as *mut Worker);
+                assert!(!check_request(token as *mut Worker));
+            }
+        })
+        .join()
+        .unwrap();
+        unsafe {
+            for _ in 0..128 {
+                assert!(check_request(worker));
+            }
+            assert!(!check_request(worker));
+            // The accepted outstanding bound also bounds replies. Shutdown can
+            // drain all accepted requests without waiting for UI polling.
+            nort_storage_stop(worker);
+        }
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    extern "C" fn stop_while_reading(context: *mut c_void, _: *const u8, _: usize) {
+        // SAFETY: context is an opaque token, not dereferenced caller memory.
+        unsafe {
+            nort_storage_stop(context.cast());
+        }
+    }
+
+    #[test]
+    fn reply_callback_can_stop_without_registry_lock_or_dangling_borrow() {
+        let (directory, worker) = start_fixture();
+        assert!(unsafe { check_request(worker) });
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let mut received = false;
+        while std::time::Instant::now() < deadline {
+            // SAFETY: the callback handles only its token and the reply slice
+            // stays owned by poll until callback completion.
+            if unsafe { nort_storage_poll(worker, stop_while_reading, worker.cast()) } {
+                received = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(received);
+        assert!(!unsafe { check_request(worker) });
+        std::fs::remove_dir_all(directory).unwrap();
+    }
     #[test]
     fn invalid_handles_and_lengths_fail_before_reading_input() {
         unsafe {
