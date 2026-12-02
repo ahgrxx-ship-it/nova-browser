@@ -201,16 +201,13 @@ const wchar_t* AddressPrompt() {
   return NortText(L"Search or enter an address", L"Busca o introduce una direcci\u00f3n");
 }
 enum ControlId { kBack = 100, kForward, kReload, kAddress, kGo, kTabs, kNewTab,
-                 kFavorite, kLibrary, kDownloads, kSettings, kOverflow, kSuggestions,
-                 kSidebarHome, kSidebarFavorites, kSidebarHistory, kSidebarDownloads,
-                 kSidebarExtensions, kSidebarPerformance, kSidebarSync, kSidebarProfile, kSidebarSettings };
+                 kFavorite, kLibrary, kDownloads, kSettings, kOverflow, kSuggestions };
 constexpr UINT_PTR kSuggestionTimer=1;
-enum Shortcut { kOpen, kClose, kNext, kPrevious, kLocation, kShowDownloads, kReopen, kTabSearch, kCommandCenter, kFullscreen };
+enum Shortcut { kOpen, kClose, kNext, kPrevious, kLocation, kShowDownloads, kReopen, kTabSearch, kCommandCenter, kFullscreen, kHome };
 constexpr UINT kShortcutMessage = WM_APP + 1;
 constexpr UINT kFinishTabCloseMessage = WM_APP + 2;
 constexpr UINT kContinueWindowCloseMessage = WM_APP + 3;
 constexpr UINT kAddressFocusMessage = WM_APP + 4;
-constexpr UINT kSidebarToggleMessage = WM_APP + 5;
 thread_local NativeShell* active_shell = nullptr;
 }  // namespace
 
@@ -317,75 +314,8 @@ bool NativeShell::CreateControls() {
   UpdateTheme();
   UpdateFont();
   SetHistory(false, false);
-  if (!CreateSidebar()) return false;
   Layout();
   return original_address_proc_ != nullptr;
-}
-
-bool NativeShell::CreateSidebar() {
-  const auto instance = GetModuleHandleW(nullptr);
-  WNDCLASSEXW sidebar_class{};
-  sidebar_class.cbSize = sizeof(sidebar_class);
-  sidebar_class.hInstance = instance;
-  sidebar_class.lpszClassName = L"NortSidebar";
-  sidebar_class.lpfnWndProc = [](HWND w, UINT m, WPARAM wp, LPARAM lp) -> LRESULT {
-    return DefWindowProcW(w, m, wp, lp);
-  };
-  sidebar_class.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-  sidebar_class.hbrBackground = nullptr;
-  if (!RegisterClassExW(&sidebar_class)) return false;
-
-  // Create as child window so it moves with main window and shares Z-order
-  // Hidden until requested: the compact sidebar is opt-in, so it must not
-  // flash over the page during startup.
-  sidebar_ = CreateWindowExW(0,
-                             L"NortSidebar", L"", WS_CHILD,
-                             0, 0, Px(kSidebarWidth), 400,
-                             window_, nullptr, instance, this);
-  if (!sidebar_) return false;
-  SetWindowSubclass(sidebar_, SidebarProc, 1, reinterpret_cast<DWORD_PTR>(this));
-
-  // Compact sidebar. Only actions that the shell can actually perform are
-  // listed: every button opens an existing panel or navigation target.
-  const auto add = [this, instance](const wchar_t* label, ControlId id) -> HWND {
-    const auto btn = CreateWindowExW(0, L"BUTTON", label,
-                                     WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
-                                     0, 0, Px(kSidebarWidth), Px(36),
-                                     sidebar_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
-                                     instance, nullptr);
-    if (btn) {
-      SendMessageW(btn, WM_SETFONT, reinterpret_cast<WPARAM>(GetStockObject(DEFAULT_GUI_FONT)), TRUE);
-      sidebar_buttons_.push_back(btn);
-      if (!SetWindowSubclass(btn, SurfaceProc, 1, reinterpret_cast<DWORD_PTR>(this))) {
-        return nullptr;
-      }
-    }
-    return btn;
-  };
-
-  add(NortText(L"Home", L"Inicio"), kSidebarHome);
-  add(NortText(L"Favorites", L"Favoritos"), kSidebarFavorites);
-  add(NortText(L"History", L"Historial"), kSidebarHistory);
-  add(NortText(L"Downloads", L"Descargas"), kSidebarDownloads);
-  add(NortText(L"Settings", L"Ajustes"), kSidebarSettings);
-
-  // Add tooltips
-  if (tips_) {
-    for (auto btn : sidebar_buttons_) {
-      TTTOOLINFOW tip{};
-      tip.cbSize = sizeof(tip);
-      tip.uFlags = TTF_IDISHWND | TTF_SUBCLASS;
-      tip.hwnd = sidebar_;
-      tip.uId = reinterpret_cast<UINT_PTR>(btn);
-      tip.lpszText = LPSTR_TEXTCALLBACKW;
-      SendMessageW(tips_, TTM_ADDTOOLW, 0, reinterpret_cast<LPARAM>(&tip));
-    }
-  }
-
-  if (!sidebar_visible_) {
-    ShowWindow(sidebar_, SW_HIDE);
-  }
-  return true;
 }
 
 RECT NativeShell::ContentBounds() const {
@@ -464,28 +394,6 @@ void NativeShell::Layout() {
   InvalidateRect(window_, nullptr, FALSE);
   browser_.Resize(bounds);
   UpdateVeil(window_, veil_, dpi_);
-  LayoutSidebar();
-}
-
-void NativeShell::LayoutSidebar() {
-  if (!sidebar_ || !sidebar_visible_) return;
-  RECT client{};
-  GetClientRect(window_, &client);
-  const int sidebar_w = Px(kSidebarWidth);
-  const int x = sidebar_right_ ? client.right - sidebar_w : 0;
-  const int y = Px(kToolbarHeight);
-  const int h = client.bottom - y;
-  SetWindowPos(sidebar_, HWND_TOP, x, y, sidebar_w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
-
-  const int btn_w = sidebar_w - Px(8);
-  const int btn_h = Px(36);
-  const int gap = Px(4);
-  int y_pos = Px(12);
-  for (size_t i = 0; i < sidebar_buttons_.size(); ++i) {
-    MoveWindow(sidebar_buttons_[i], Px(4), y_pos, btn_w, btn_h, TRUE);
-    y_pos += btn_h + gap;
-  }
-  InvalidateRect(sidebar_, nullptr, FALSE);
 }
 
 void NativeShell::LayoutAddressEdit(const RECT& field) {
@@ -857,78 +765,6 @@ LRESULT CALLBACK NativeShell::SurfaceProc(HWND window, UINT message, WPARAM wpar
   return DefSubclassProc(window, message, wparam, lparam);
 }
 
-LRESULT CALLBACK NativeShell::SidebarProc(HWND window, UINT message, WPARAM wparam,
-    LPARAM lparam, UINT_PTR, DWORD_PTR data) {
-  auto* shell = reinterpret_cast<NativeShell*>(data);
-  if (message == WM_COMMAND && HIWORD(wparam) == BN_CLICKED) {
-    switch (LOWORD(wparam)) {
-      case kSidebarHome: shell->browser_.Navigate(L"nort://home"); return 0;
-      case kSidebarFavorites: shell->browser_.OpenFavorites(); return 0;
-      case kSidebarHistory: shell->browser_.OpenHistory(); return 0;
-      case kSidebarDownloads: shell->browser_.OpenDownloads(); return 0;
-      case kSidebarSettings: shell->browser_.OpenSettings(); return 0;
-      default: return 0;
-    }
-  }
-  if (message == WM_PAINT) {
-    PAINTSTRUCT ps{};
-    BeginPaint(window, &ps);
-    shell->DrawSidebar(ps.hdc);
-    EndPaint(window, &ps);
-    return 0;
-  }
-  if (message == WM_ERASEBKGND) return 1;
-  if (message == WM_MOUSEMOVE || message == WM_MOUSELEAVE ||
-      message == WM_SETFOCUS || message == WM_KILLFOCUS) {
-    InvalidateRect(window, nullptr, FALSE);
-  }
-  if (message == WM_SIZE) {
-    // Invalidate to repaint with new size
-    InvalidateRect(window, nullptr, FALSE);
-  }
-  if (message == WM_WINDOWPOSCHANGED) {
-    // Ensure sidebar stays properly positioned within parent
-    shell->LayoutSidebar();
-  }
-  return DefSubclassProc(window, message, wparam, lparam);
-}
-
-void NativeShell::DrawSidebar(HDC dc) {
-  if (!sidebar_) return;
-  RECT bounds{};
-  GetClientRect(sidebar_, &bounds);
-  if (bounds.right <= bounds.left || bounds.bottom <= bounds.top) return;
-
-  if (high_contrast_) {
-    PaintRect(dc, bounds, kBackground);
-    return;
-  }
-  if (!nort::liquid::GlassEnabled() || !nort::liquid::CompositionAvailable()) {
-    PaintRect(dc, bounds, nort::liquid::kCrystalRef);
-    return;
-  }
-  const auto style = nort::liquid::PanelSurface(12.0f);
-  nort::liquid::PaintSurface(dc, bounds, style);
-}
-
-void NativeShell::ToggleSidebar() {
-  SetSidebarVisible(!sidebar_visible_);
-}
-
-void NativeShell::SetSidebarVisible(bool visible) {
-  if (sidebar_visible_ == visible) return;
-  sidebar_visible_ = visible;
-  if (sidebar_) {
-    if (visible) {
-      ShowWindow(sidebar_, SW_SHOWNA);
-    } else {
-      ShowWindow(sidebar_, SW_HIDE);
-    }
-    LayoutSidebar();
-    InvalidateRect(window_, nullptr, FALSE);
-  }
-}
-
 void NativeShell::ToggleFullscreen() {
   if (!window_) return;
   if (!fullscreen_) {
@@ -951,13 +787,6 @@ void NativeShell::ToggleFullscreen() {
     fullscreen_ = false;
   }
   Layout();
-}
-
-void NativeShell::SetSidebarPosition(bool right) {
-  if (sidebar_right_ == right) return;
-  sidebar_right_ = right;
-  LayoutSidebar();
-  InvalidateRect(window_, nullptr, FALSE);
 }
 
 void NativeShell::SetTabs(const std::vector<std::wstring>& titles, const std::vector<int>& ids) {
@@ -1156,6 +985,12 @@ LRESULT CALLBACK NativeShell::MessageHook(int code, WPARAM wparam, LPARAM lparam
         GetKeyState(VK_CONTROL) >= 0 && GetKeyState(VK_MENU) >= 0 &&
         active_shell->AdvanceToolbarFocus(message->hwnd, GetKeyState(VK_SHIFT) < 0)) {
       message->message = WM_NULL;
+    }
+    if (message->message == WM_KEYDOWN && message->wParam == VK_HOME &&
+        GetKeyState(VK_MENU) < 0 && GetKeyState(VK_CONTROL) >= 0 &&
+        (message->hwnd == window || IsChild(window, message->hwnd))) {
+      message->message = WM_NULL;
+      PostMessageW(window, kShortcutMessage, kHome, 0);
     }
     if (message->message == WM_KEYDOWN && message->wParam == VK_F11 &&
         (message->hwnd == window || IsChild(window, message->hwnd))) {
@@ -1379,12 +1214,10 @@ LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
       break;
     case WM_SIZE:
       if (address_) Layout();
-      if (sidebar_) LayoutSidebar();
       return 0;
     case WM_MOVE:
     case WM_WINDOWPOSCHANGED:
       UpdateVeil(window_, veil_, dpi_);
-      if (sidebar_) LayoutSidebar();
       return 0;
     case WM_SHOWWINDOW:
       UpdateVeil(window_, veil_, dpi_);
@@ -1447,6 +1280,7 @@ LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
         case kTabSearch: browser_.SearchTabs(); return 0;
         case kCommandCenter: browser_.CommandCenter(); return 0;
         case kFullscreen: ToggleFullscreen(); return 0;
+        case kHome: browser_.OpenHome(); return 0;
       }
       return 0;
     case kFinishTabCloseMessage:

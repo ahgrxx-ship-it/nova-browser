@@ -22,6 +22,7 @@ class BrowserCommands {
   virtual void FinishTabClose(int browser_id) = 0;
   virtual void ContinueWindowClose() = 0;
   virtual void Navigate(const std::wstring& address) = 0;
+  virtual void OpenHome() = 0;
   virtual void SuggestAddress(const std::wstring& query) = 0;
   virtual void Back() = 0;
   virtual void Forward() = 0;
@@ -37,6 +38,10 @@ class BrowserCommands {
   virtual void OpenSettings() = 0;
   virtual void StorageReply() = 0;
   virtual void RestoreIdle() = 0;
+  virtual void ZoomIn() = 0;
+  virtual void ZoomOut() = 0;
+  virtual void ZoomReset() = 0;
+  virtual void AboutNort() = 0;
 };
 
 class NativeShell {
@@ -75,11 +80,6 @@ class NativeShell {
   bool PostShortcut(int key, bool control, bool shift, bool alt, bool repeat);
   void Destroy();
 
-  // Sidebar
-  void ToggleSidebar();
-  void SetSidebarVisible(bool visible);
-  bool SidebarVisible() const { return sidebar_visible_; }
-  void SetSidebarPosition(bool right);
   // F11: borderless monitor-sized window, restoring the previous frame on exit.
   void ToggleFullscreen();
 
@@ -88,26 +88,21 @@ class NativeShell {
                                      LPARAM lparam);
   static LRESULT CALLBACK AddressProc(HWND window, UINT message, WPARAM wparam,
                                       LPARAM lparam);
-  static LRESULT CALLBACK SidebarProc(HWND window, UINT message, WPARAM wparam,
-                                      LPARAM lparam, UINT_PTR, DWORD_PTR);
   static LRESULT CALLBACK MessageHook(int code, WPARAM wparam, LPARAM lparam);
   LRESULT HandleMessage(UINT message, WPARAM wparam, LPARAM lparam);
   static LRESULT CALLBACK SurfaceProc(HWND window, UINT message, WPARAM wparam,
       LPARAM lparam, UINT_PTR id, DWORD_PTR data);
   bool CreateControls();
-  bool CreateSidebar();
   int Px(int value) const;
   void UpdateTheme();
   void UpdateFont();
   void DrawTabs(HWND window);
-  void DrawSidebar(HDC dc);
   void DrawButton(const DRAWITEMSTRUCT& item);
   void SubmitAddress();
   void HideSuggestions();
   void ScheduleSuggestions();
   bool AcceptSuggestion();
   void Layout();
-  void LayoutSidebar();
   void LayoutAddressEdit(const RECT& field);
   RECT AddressBounds() const;
   void ShowTabList();
@@ -152,14 +147,7 @@ class NativeShell {
   HHOOK key_hook_ = nullptr;
   WNDPROC original_address_proc_ = nullptr;
 
-  // Sidebar
-  HWND sidebar_ = nullptr;
-  std::vector<HWND> sidebar_buttons_;
-  bool sidebar_visible_ = false;
-  bool sidebar_right_ = false;
   bool fullscreen_ = false;
   LONG_PTR window_style_ = 0;
   RECT window_rect_{};
-  enum class SidebarItem { Home, Favorites, History, Downloads, Extensions, Performance, Sync, Profile, Settings };
-  static constexpr int kSidebarWidth = 168;
 };

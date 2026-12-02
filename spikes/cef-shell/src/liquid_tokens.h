@@ -82,10 +82,6 @@ struct Metrics {
   static constexpr int kRadiusPanel = 14;
   static constexpr int kSpacing = 4;
   static constexpr int kGutter = 8;
-  // Sidebar metrics
-  static constexpr int kSidebarWidth = 48;
-  static constexpr int kSidebarIcon = 20;
-  static constexpr int kSidebarItemHeight = 36;
   // Island metrics
   static constexpr int kIslandHeight = 52;
   static constexpr int kIslandPadding = 12;

@@ -463,7 +463,7 @@ POINT Anchor(HWND owner, int width, int height) {
 
 int ShowNortMenu(HWND owner, bool previous_restored, bool restore_at_start, bool chrome_lab,
                  bool can_reopen, bool tab_pinned, bool tab_muted,
-                 const std::vector<std::wstring>& workspaces, bool sidebar_visible) {
+                 const std::vector<std::wstring>& workspaces) {
   Trace("enter");
   if (!owner) { Trace("no-owner"); return 0; }
   if (!Register()) { Trace("register-failed"); return 0; }
@@ -497,15 +497,15 @@ int ShowNortMenu(HWND owner, bool previous_restored, bool restore_at_start, bool
     panel.rows.push_back(std::move(row));
   };
 
+  // Every row maps to a handler in CefHost::OpenLibrary; sections only group
+  // functions that already exist, so nothing here is decorative.
   section(NortText(L"NAVIGATION", L"NAVEGACI\u00d3N"));
+  add(18, nort::Glyph::Home, NortText(L"Home", L"Inicio"), L"Alt+Home");
   add(1, nort::Glyph::Star, NortText(L"Favorites", L"Favoritos"));
   add(2, nort::Glyph::History, NortText(L"History", L"Historial"));
+  add(8, nort::Glyph::Download, NortText(L"Downloads", L"Descargas"), L"Ctrl+J");
   add(3, nort::Glyph::Restore, NortText(L"Restore session", L"Restaurar sesi\u00f3n"),
       previous_restored ? NortText(L"Saved", L"Guardada") : std::wstring(), !previous_restored);
-  add(4, nort::Glyph::Power,
-      restore_at_start ? NortText(L"Startup: restore tabs", L"Inicio: restaurar pesta\u00f1as")
-                       : NortText(L"Startup: NORT Home", L"Inicio: NORT Home"),
-      NortText(L"Change", L"Cambiar"));
   section(NortText(L"TABS", L"PESTA\u00d1AS"));
   add(10, nort::Glyph::Restore, NortText(L"Reopen closed tab", L"Reabrir pesta\u00f1a cerrada"),
       L"Ctrl+Shift+T", can_reopen);
@@ -516,14 +516,15 @@ int ShowNortMenu(HWND owner, bool previous_restored, bool restore_at_start, bool
   add(13, nort::Glyph::Info,
       tab_muted ? NortText(L"Unmute tab", L"Activar sonido")
                 : NortText(L"Mute tab", L"Silenciar pesta\u00f1a"));
-  add(14, nort::Glyph::Import, NortText(L"Save workspace", L"Guardar espacio"));
   add(15, nort::Glyph::Search, NortText(L"Search tabs", L"Buscar pesta\u00f1as"),
       L"Ctrl+Shift+A");
   add(16, nort::Glyph::Menu, NortText(L"Command center", L"Centro de mandos"),
       L"Ctrl+K");
-  add(17, nort::Glyph::Menu,
-      sidebar_visible ? NortText(L"Hide sidebar", L"Ocultar barra lateral")
-                      : NortText(L"Show compact sidebar", L"Mostrar barra compacta"));
+  add(14, nort::Glyph::Import, NortText(L"Save workspace", L"Guardar espacio"));
+  section(NortText(L"ZOOM", L"ZOOM"));
+  add(30, nort::Glyph::Plus, NortText(L"Zoom in", L"Acercar"), L"Ctrl++");
+  add(31, nort::Glyph::Close, NortText(L"Zoom out", L"Alejar"), L"Ctrl+-");
+  add(32, nort::Glyph::Reload, NortText(L"Reset zoom", L"Restablecer zoom"), L"Ctrl+0");
   if (!workspaces.empty()) {
     section(NortText(L"WORKSPACES", L"ESPACIOS"));
     std::size_t shown = 0;
@@ -536,13 +537,18 @@ int ShowNortMenu(HWND owner, bool previous_restored, bool restore_at_start, bool
   section(NortText(L"ACCOUNT", L"CUENTA"));
   add(5, nort::Glyph::Profile, NortText(L"Profiles", L"Perfiles"));
   add(6, nort::Glyph::Import, NortText(L"Import favorites (HTML)", L"Importar favoritos (HTML)"));
-  section(NortText(L"SYSTEM", L"SISTEMA"));
-  add(7, nort::Glyph::Settings, NortText(L"Settings", L"Ajustes"));
-  add(8, nort::Glyph::Download, NortText(L"Downloads", L"Descargas"));
   if (chrome_lab) {
     add(9, nort::Glyph::Extensions,
         NortText(L"Extensions \u00b7 Chrome lab", L"Extensiones \u00b7 Chrome lab"));
   }
+  section(NortText(L"SYSTEM", L"SISTEMA"));
+  add(4, nort::Glyph::Power,
+      restore_at_start ? NortText(L"Startup: restore tabs", L"Inicio: restaurar pesta\u00f1as")
+                       : NortText(L"Startup: NORT Home", L"Inicio: NORT Home"),
+      NortText(L"Change", L"Cambiar"));
+  add(7, nort::Glyph::Settings, NortText(L"Settings", L"Ajustes"));
+  section(NortText(L"HELP", L"AYUDA"));
+  add(19, nort::Glyph::Info, NortText(L"About NORT", L"Acerca de NORT"));
 
   panel.body = CreateFontW(-panel.Px(14), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
                            DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,

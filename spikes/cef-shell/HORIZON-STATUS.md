@@ -1,4 +1,4 @@
-# HORIZON — estado de integración (M0029 + M0031 + M0037)
+# HORIZON — estado de integración (M0029 + M0031 + M0037 + M0040)
 
 ## Base y rama
 
@@ -8,21 +8,34 @@
   merge; su modelo Rust de pestañas se retiró por duplicar `TabManager`.
 - Modelo único: `spikes/cef-shell/src/tab_manager.{h,cpp}`.
 
-## M0037 — Project Supernova
+## M0040 — NORT Clean
 
 ### Implementado
 
-- Phase A (sidebar): el panel lateral deja de mostrarse al arrancar
-  (`sidebar_visible_ = false`, ventana creada sin `WS_VISIBLE`). No reserva
-  espacio ni deja franja: la omnibox usa el ancho completo y los botones de
-  favorito/menú se anclan a `bounds.right`.
-- Barra lateral compacta opcional (168 px) con cinco acciones reales —
-  Inicio, Favoritos, Historial, Descargas, Ajustes — como `BS_PUSHBUTTON`
-  estándar; antes eran `BS_OWNERDRAW` sin `WM_DRAWITEM` ni `WM_COMMAND`, así
-  que no se dibujaban ni respondían. `SidebarProc` gestiona ahora
-  `WM_COMMAND/BN_CLICKED` y cada botón abre el panel existente.
-- Alternar sidebar: fila 17 del menú NORT y `Ctrl+Shift+S` vía
-  `ToggleSidebar`/`SetSidebarVisible`.
+- **Sidebar eliminada por completo** (no oculta): fuera `CreateSidebar`, la
+  ventana `NortSidebar`, sus botones, `SidebarProc`, `DrawSidebar`,
+  `LayoutSidebar`, `SetSidebarVisible`/`ToggleSidebar`,
+  `SetSidebarPosition`, sus tooltips, callbacks de `WM_SIZE`/
+  `WM_WINDOWPOSCHANGED` y las constantes `kSidebar*`. No se crea ningún HWND
+  lateral ni se registra clase: no hay franja, rectángulos ni repintados
+  asociados. `Layout` usa el ancho completo del cliente.
+- **Home funcional**: `OpenHome` carga `https://nort.invalid/` directamente,
+  sin pasar por el resolvedor del omnibox (que rechazaba `nort://home` y
+  dejaba el botón inerte). Fila «Home» en el menú y `Alt+Home`.
+- **Motor de búsqueda correcto**: la plantilla usa DuckDuckGo por defecto y
+  CMake genera la variante Google; la variante española de Google ya parte de
+  la de Google (antes se generaba desde la plantilla base).
+- **Menú reorganizado** en NAVEGACIÓN (Home, Favoritos, Historial, Descargas,
+  Restaurar sesión), PESTAÑAS (reabrir, duplicar, fijar, silenciar, buscar,
+  centro de mandos, guardar espacio), ZOOM (acercar/alejar/restablecer),
+  ESPACIOS, CUENTA (perfiles, importar, extensiones en Chrome lab), SISTEMA
+  (inicio, ajustes) y AYUDA (Acerca de NORT con `ShellAboutW`). Cada fila
+  tiene handler real; sin duplicados de Descargas.
+- **Reentradas**: `OpenLibrary` ignora una segunda apertura mientras el panel
+  modal vive, porque su bucle de mensajes podría recibir otro atajo.
+- F11: `NativeShell::ToggleFullscreen` guarda estilo y rectángulo, cubre el
+  monitor con `SWP_FRAMECHANGED` y restaura al salir. Se maneja en el hook de
+  mensajes (foco en chrome) y en `CefHost::OnPreKeyEvent` (foco en contenido).
 - F11: `NativeShell::ToggleFullscreen` guarda estilo y rectángulo, cubre el
   monitor con `SWP_FRAMECHANGED` y restaura al salir. Se maneja en el hook de
   mensajes (foco en chrome) y en `CefHost::OnPreKeyEvent` (foco en contenido).
@@ -55,7 +68,10 @@
   descargas); no hay modelo de pestañas nuevo ni motor gráfico nuevo.
 - `PageCommand` amplía `ZoomIn/ZoomOut/ZoomReset`; los atajos de contenido
   siguen resolviéndose en un único punto (`PageShortcut`).
-- El menú conserva todas las funciones que antes ofrecía la barra lateral.
+- El menú conserva todas las funciones que antes ofrecía la barra lateral y
+  añade navegación a Home, zoom y Acerca de mediante `BrowserCommands`.
+- Sin dependencias externas: el Home sigue siendo HTML/CSS/JS embebido y el
+  menú usa Win32/D2D existentes.
 
 ### Probado
 
@@ -81,6 +97,10 @@
   visible sin desplazar.
 - Movimiento reducido emulado en el navegador: `animation-name: none` en la
   isla y transiciones de 0,00001 s; tabulación y Escape comprobados.
+- Variantes del Home generadas como en CMake (DuckDuckGo/Google, EN/ES)
+  renderizadas en navegador Cloud: `lang`, `action`, placeholder, logo,
+  5 accesos y fondo obsidiana correctos en las cuatro combinaciones; ninguna
+  queda vacía ni conserva el marcador `@NORT_COMPASS@`.
 - Capturas: `artifacts/home-1366.png`, `artifacts/home-1920.png`,
   `artifacts/home-1024.png`.
 

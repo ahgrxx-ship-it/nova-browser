@@ -7,5 +7,4 @@
 int ShowNortMenu(HWND owner, bool previous_restored, bool restore_at_start,
                  bool chrome_lab = false, bool can_reopen = false,
                  bool tab_pinned = false, bool tab_muted = false,
-                 const std::vector<std::wstring>& workspaces = {},
-                 bool sidebar_visible = false);
+                 const std::vector<std::wstring>& workspaces = {});

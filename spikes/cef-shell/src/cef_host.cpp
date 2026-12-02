@@ -254,12 +254,20 @@ class CefHost final : public BrowserCommands,
   }
 
   void OpenLibrary() override {
+    // The panel runs a nested message loop, so a second shortcut or click must
+    // not open another instance on top of the current one.
+    if (nort_menu_open_) return;
+    nort_menu_open_ = true;
+    struct MenuGuard {
+      bool& open;
+      ~MenuGuard() { open = false; }
+    } guard{nort_menu_open_};
     const auto* menu_tab = tabs_.Find(tabs_.ActiveId());
     std::vector<std::wstring> workspace_names;
     for (const auto& workspace : tabs_.Workspaces()) workspace_names.push_back(workspace.name);
     const auto selected = ShowNortMenu(shell_.Window(), restored_previous_, restore_on_start_,UseChromeRuntime(),
         tabs_.ClosedCount() > 0, menu_tab && menu_tab->pinned, menu_tab && menu_tab->muted,
-        workspace_names, shell_.SidebarVisible());
+        workspace_names);
     if(selected==9 && UseChromeRuntime()){Navigate(L"chrome://extensions/");return;}
     if (selected == 10) { ReopenClosedTab(); return; }
     if (selected == 11) { DuplicateTab(); return; }
@@ -268,7 +276,11 @@ class CefHost final : public BrowserCommands,
     if (selected == 14) { SaveWorkspace(); return; }
     if (selected == 15) { SearchTabs(); return; }
     if (selected == 16) { CommandCenter(); return; }
-    if (selected == 17) { shell_.ToggleSidebar(); return; }
+    if (selected == 18) { OpenHome(); return; }
+    if (selected == 19) { AboutNort(); return; }
+    if (selected == 30) { ZoomIn(); return; }
+    if (selected == 31) { ZoomOut(); return; }
+    if (selected == 32) { ZoomReset(); return; }
     if (selected >= 20 && selected < 20 + static_cast<int>(std::min<std::size_t>(3, workspace_names.size()))) {
       OpenWorkspace(workspace_names[static_cast<std::size_t>(selected - 20)]);
       return;
@@ -528,6 +540,23 @@ class CefHost final : public BrowserCommands,
     if (CreateTab(target, id) && neighbor) restore_neighbor_started_ = true;
   }
 
+  // Home is an internal scheme, so it never goes through the omnibox resolver.
+  // Load the start page directly and reuse the tab that is already there.
+  void OpenHome() override {
+    const auto browser = ActiveBrowser();
+    if (!browser) {
+      CreateTab(kStartPage);
+      return;
+    }
+    const auto frame = browser->GetMainFrame();
+    if (!frame) return;
+    external_launch_ = true;
+    if (browser->GetIdentifier() == initial_browser_id_ && !initial_home_ready_) {
+      return;  // The initial Home navigation is still in flight.
+    }
+    frame->LoadURL(kStartPage);
+  }
+
   void Navigate(const std::wstring& address) override {
     const auto browser = ActiveBrowser();
     if (!browser) { shell_.NavigationDiagnostic(1,initial_home_ready_,false); return; }
@@ -767,6 +796,17 @@ class CefHost final : public BrowserCommands,
       case kPaletteZoomReset: ApplyZoom(nort::atlas::PageCommand::ZoomReset); break;
       default: break;
     }
+  }
+
+  void ZoomIn() override { ApplyZoom(nort::atlas::PageCommand::ZoomIn); }
+  void ZoomOut() override { ApplyZoom(nort::atlas::PageCommand::ZoomOut); }
+  void ZoomReset() override { ApplyZoom(nort::atlas::PageCommand::ZoomReset); }
+
+  void AboutNort() override {
+    ShellAboutW(shell_.Window(), L"NORT Browser",
+                NortText(L"More speed. Less waste.\nCEF/Chromium engine",
+                         L"More speed. Less waste.\nMotor CEF/Chromium"),
+                nullptr);
   }
 
   bool ApplyZoom(nort::atlas::PageCommand command) {
@@ -1553,6 +1593,7 @@ class CefHost final : public BrowserCommands,
   DownloadManager downloads_{shell_, data_};
   TabManager tabs_;
   FindBar find_bar_;
+  bool nort_menu_open_ = false;
   TabSearch tab_search_;
   std::map<int, BrowserEntry> browsers_;
   std::map<std::pair<int, int>, HWND> pending_popups_;
