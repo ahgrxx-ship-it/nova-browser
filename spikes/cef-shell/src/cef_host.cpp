@@ -78,6 +78,7 @@ class StartPageFactory final : public CefSchemeHandlerFactory {
     CefResponse::HeaderMap headers;
     headers.emplace("Content-Security-Policy",
         "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; "
+        "img-src 'self' data:; "
         "form-action https://duckduckgo.com https://www.google.com; frame-ancestors 'none'; base-uri 'none'");
     headers.emplace("Referrer-Policy", "no-referrer");
     headers.emplace("X-Content-Type-Options", "nosniff");

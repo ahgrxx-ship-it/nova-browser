@@ -177,6 +177,11 @@ int main() {
                grouped.Search(L"news.example").size() == 1 &&
                grouped.Search(L"").size() == 3 && grouped.Search(L"missing").empty(),
                "case-insensitive tab search")) return 1;
+#if defined(_WIN32)
+    grouped.Find(3)->title = L"\u00d1AND\u00da";
+    if (!Check(grouped.Search(L"\u00f1and\u00fa").size() == 1,
+               "accented search folds with the thread locale")) return 1;
+#endif
   }
 
   // Workspaces snapshot the current tabs and reopen them as pending tabs.

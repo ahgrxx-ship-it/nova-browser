@@ -5,11 +5,30 @@
 #include <limits>
 #include <unordered_map>
 
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
+
 namespace {
 std::wstring Fold(std::wstring value) {
+#if defined(_WIN32)
+  // CharLowerBuffW follows the thread locale, so accented capitals (Ñ, Á,
+  // Ü) fold correctly in search; std::towlower stays in the "C" locale.
+  if (!value.empty()) {
+    CharLowerBuffW(value.data(), static_cast<DWORD>(value.size()));
+  }
+  return value;
+#else
   std::transform(value.begin(), value.end(), value.begin(),
                  [](wchar_t ch) { return static_cast<wchar_t>(std::towlower(ch)); });
   return value;
+#endif
 }
 
 std::size_t PinnedCount(const std::vector<TabState>& tabs) {

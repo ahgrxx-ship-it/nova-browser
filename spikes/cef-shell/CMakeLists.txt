@@ -130,6 +130,11 @@ add_test(NAME no_sidebar COMMAND "${CMAKE_COMMAND}"
   -DNORT_ROOT=${CMAKE_CURRENT_SOURCE_DIR} -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/no_sidebar.cmake")
 set_tests_properties(no_sidebar PROPERTIES TIMEOUT 15)
 
+# Local wallpapers are data: URLs; the Home CSP must allow them.
+add_test(NAME home_csp COMMAND "${CMAKE_COMMAND}"
+  -DNORT_ROOT=${CMAKE_CURRENT_SOURCE_DIR} -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/home_csp.cmake")
+set_tests_properties(home_csp PROPERTIES TIMEOUT 15)
+
 add_executable(tab_manager_perf_test tests/tab_manager_perf_test.cpp src/tab_manager.cpp)
 target_compile_features(tab_manager_perf_test PRIVATE cxx_std_20)
 target_include_directories(tab_manager_perf_test PRIVATE src)

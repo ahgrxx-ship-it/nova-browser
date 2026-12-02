@@ -17,10 +17,12 @@
 | `tests/home_settings_test.mjs` | regresiones de saneado y URL |
 | `src/tab_manager.cpp` | rechazo de desbordamiento de ids en `OpenWorkspace` |
 | `tests/tab_manager_test.cpp` | regresión del desbordamiento |
-| `src/cef_host.cpp` | `ShowFeather()` reutilizable, comando de palette y fila de menú 40 |
+| `src/cef_host.cpp` | `ShowFeather()` reutilizable, comando de palette, fila de menú 40 y `img-src data:` en el CSP de Home |
 | `src/main_menu.cpp` | sección RENDIMIENTO con Feather |
 | `tests/no_sidebar.cmake` | guard de regresión de la sidebar |
-| `CMakeLists.txt` | CTest `home_settings` (si hay Node) y `no_sidebar` |
+| `tests/home_csp.cmake` | guard del CSP que permite el wallpaper local |
+| `CMakeLists.txt` | CTest `home_settings` (si hay Node), `no_sidebar` y `home_csp` |
+| `.github/workflows/leviathan.yml` | CI Linux de contratos puros (sin CEF); primera ejecución sin observar |
 | `policy/src/storage_ffi.rs` | un `key` erróneo conserva el preview de importación |
 | `LEVIATHAN-*.md` | auditoría, estado, benchmarks, integración |
 

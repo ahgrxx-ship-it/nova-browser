@@ -13,6 +13,9 @@
 - **Feather accesible**: sección RENDIMIENTO en el menú (fila 40) y comando
   en Ctrl+K; el lambda de estadísticas se extrajo a `ShowFeather()` sin
   duplicarlo.
+- **CSP de Home**: `default-src 'none'` bloqueaba las imágenes `data:`/`blob:`
+  del fondo; se añadió `img-src 'self' data:` y el wallpaper queda limitado a
+  imágenes locales codificadas. Guard `home_csp`.
 - **Regresión de sidebar**: `tests/no_sidebar.cmake` falla si vuelve cualquier
   símbolo del panel eliminado; probado con CMake 4.5.1, incluido un fallo
   inducido.

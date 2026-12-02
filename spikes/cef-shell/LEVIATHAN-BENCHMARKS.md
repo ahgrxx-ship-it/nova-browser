@@ -35,6 +35,7 @@ margen. Son estructuras de datos, no renderizadores: no se crean 1.000 vistas.
 | `page_commands` | `g++ … tests/page_commands_test.cpp` | OK |
 | `home_settings` | `node tests/home_settings_test.mjs` | `home_settings: ok` |
 | `no_sidebar` | `cmake -DNORT_ROOT=$PWD -P tests/no_sidebar.cmake` | `no_sidebar: ok`; fallo inducido verificado |
+| `home_csp` | `cmake -DNORT_ROOT=$PWD -P tests/home_csp.cmake` | `home_csp: ok` |
 | Rust raíz | `cargo fmt --check && cargo check --locked && cargo test --locked` | 29/29 |
 | Rust policy | `cargo test --locked` en `policy/` | 46/46 |
 

@@ -17,7 +17,7 @@ assert.ok(sanitizeWallpaper && validWallpaperUrl, "home.js must expose its setti
 const DATA_URL = "data:image/webp;base64,UklGRg==";
 
 assert.equal(validWallpaperUrl(DATA_URL), true);
-assert.equal(validWallpaperUrl("https://images.example.invalid/a.webp"), true);
+assert.equal(validWallpaperUrl("https://images.example.invalid/a.webp"), false);
 for (const value of [
   "",
   "javascript:alert(1)",
@@ -27,6 +27,7 @@ for (const value of [
   "https://user:secret@images.example.invalid/a.png",
   "https://images.example.invalid/a<script>",
   `data:image/webp;base64,${"A".repeat(3_000_001)}`,
+  "data:image/svg+xml;base64,PHN2Zz4=",
   null,
   42,
 ]) {

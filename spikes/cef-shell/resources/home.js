@@ -24,16 +24,10 @@
     return Number.isFinite(parsed) ? Math.min(max, Math.max(min, Math.round(parsed))) : fallback;
   }
   function validWallpaperUrl(value) {
-    if (typeof value !== "string" || value.length > MAX_WALLPAPER_CHARS) return false;
-    if (DATA_IMAGE.test(value)) return true;
-    // The value reaches a CSS url("...") and an img src, so quotes, angle
-    // brackets, backslashes, spaces and control characters are refused.
-    if (/[\s"'<>\\\u0000-\u001f\u007f]/.test(value) || !/^https?:\/\//i.test(value)) return false;
-    try {
-      const url = new URL(value);
-      return !url.username && !url.password &&
-        url.hostname.toLowerCase().replace(/\.$/, "") !== "nort.invalid";
-    } catch { return false; }
+    // Local-only by design: the Home CSP has no remote img-src, so an https
+    // wallpaper would silently fail. Only encoded image data is accepted.
+    return typeof value === "string" && value.length <= MAX_WALLPAPER_CHARS &&
+      DATA_IMAGE.test(value);
   }
   function sanitizeWallpaper(raw) {
     const source = raw && typeof raw === "object" ? raw : {};
@@ -150,7 +144,7 @@
       root.style.setProperty("--wallpaper", "var(--obsidian)");
     } else if (settings.source === "abstract") {
       root.style.setProperty("--wallpaper", "radial-gradient(ellipse at 50% 50%, var(--graphite) 0%, var(--obsidian) 100%)");
-    } else if (settings.source === "custom" && settings.customUrl) {
+    } else if (settings.source === "custom" && validWallpaperUrl(settings.customUrl)) {
       root.style.setProperty("--wallpaper", `url("${settings.customUrl}")`);
     }
     root.style.setProperty("--wp-fit", settings.fit);
@@ -177,7 +171,7 @@
       img.src = "";
       img.style.display = "none";
       overlay.style.background = "linear-gradient(180deg, rgba(0,0,0," + (settings.darkenTop/100) + ") 0%, rgba(0,0,0," + (settings.darkenBottom/100) + ") 100%)";
-    } else if (settings.source === "custom" && settings.customUrl) {
+    } else if (settings.source === "custom" && validWallpaperUrl(settings.customUrl)) {
       img.src = settings.customUrl;
       img.style.display = "block";
       img.style.objectFit = settings.fit;

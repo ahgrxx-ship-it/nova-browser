@@ -18,7 +18,7 @@ se conservaron sin commit.
 | G–T | BLOQUEADO / PENDIENTE | Requieren Windows/CEF, Fortress o motores que no existen; ver backlog. |
 | N · Menú | MEJORADO | Sección RENDIMIENTO + Feather (fila 40) y comando de palette. |
 | AD · Pruebas | HECHO | Node + C++ + Cargo; guard CMake. |
-| AE · CI Windows | BLOQUEADO | Sin MSVC/CEF/token de GitHub. |
+| AE · CI Windows | BLOQUEADO | Sin MSVC/CEF/token de GitHub. CI Linux `leviathan-contracts` añadida para las pruebas puras; no observada. |
 | AF · Benchmarks | HECHO (modelo) | `LEVIATHAN-BENCHMARKS.md`; sin cifras de navegador. |
 
 ## Cambios de esta sesión
