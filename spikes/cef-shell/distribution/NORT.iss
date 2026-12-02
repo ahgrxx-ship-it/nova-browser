@@ -12,9 +12,9 @@ DefaultDirName={localappdata}\Programs\NORT Browser
 DefaultGroupName=NORT Browser
 OutputBaseFilename=NORT-Setup-x64
 #endif
-AppVersion=0.28.0-atlas.1
+AppVersion=0.51.0-unity-final-preview
 AppPublisher=NORT Browser
-VersionInfoVersion=0.28.0.1
+VersionInfoVersion=0.51.0.0
 VersionInfoProductName=NORT Browser
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
