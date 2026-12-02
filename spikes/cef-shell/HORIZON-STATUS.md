@@ -138,7 +138,7 @@
 | G | no | Focus Mode requiere preferencias persistentes y UI |
 | H | no | reglas locales pendientes de diseño de Gravity |
 | I | auditoría | Atlas ya importa/exporta favoritos, historial, sesiones e impresión |
-| J | parcial | pruebas de latencia con 500 pestañas |
+| J | parcial | pruebas de latencia con 100/500/1.000 pestañas |
 
 ## Integrado en el modelo real
 
@@ -163,8 +163,9 @@
 - Ctrl+Shift+A: selector de pestañas con filtro.
 - Ctrl+K: centro de mandos local (comandos, pestañas, espacios, recientes,
   zoom).
-- Menú NORT: reabrir, duplicar, fijar, silenciar, guardar/abrir espacio,
-  buscar pestañas, centro de mandos, alternar sidebar.
+- Menú NORT: secciones NAVEGACIÓN/PESTAÑAS/ZOOM/ESPACIOS/CUENTA/SISTEMA/
+  AYUDA; Home y Alt+Home, reabrir, duplicar, fijar, silenciar, buscar,
+  centro de mandos, guardar/abrir espacio, zoom y Acerca de.
 - Menú contextual de pestaña: reabrir, duplicar, fijar, silenciar, nuevo grupo
   o quitar del grupo, deshacer, cerrar.
 - Marcadores de tira: `•` fijada, `▣` grupo, `×` silenciada.
@@ -175,8 +176,9 @@
 - `tab_manager_test` (g++ C++20): modelo completo, grupos, selección, orden,
   duplicados, undo, espacios y regresiones previas.
 - `page_commands_test`: atajos de contenido, pestañas, búsqueda, Ctrl+K y zoom.
-- `tab_manager_perf_test`, 500 pestañas: 200 búsquedas 15 ms, 100 reórdenes
-  0 ms, orden por título 0 ms, 20 escaneos de duplicados 1 ms.
+- `menu_layout_test`: geometría del menú a 720/600 px, scroll y DPI.
+- `tab_manager_perf_test`, 100/500/1.000 pestañas: búsquedas 6/12/23 ms,
+  reórdenes 0 ms, orden 0 ms, duplicados 0/1/3 ms.
 - No se compiló ni ejecutó Windows/CEF en Cloud. Sin MSVC, SDK ni cabeceras.
 
 ## Límites declarados
