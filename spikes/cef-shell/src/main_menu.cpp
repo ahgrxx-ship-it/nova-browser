@@ -41,7 +41,6 @@ void Trace(const char* stage) {
 }
 
 constexpr wchar_t kClass[] = L"NortLiquidMenu";
-constexpr UINT kItemBase = 1;
 
 struct Row {
   enum class Kind { Section, Action } kind = Kind::Action;
