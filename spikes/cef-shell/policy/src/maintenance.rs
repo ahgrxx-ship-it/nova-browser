@@ -1,9 +1,25 @@
 //! M0049/FORTRESS SQLite singularity: bounded growth and safe compaction.
 //! No durability guarantee is weakened; VACUUM only runs on an idle connection
 //! with no open transaction. Synthetic profiles only.
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 use serde::Serialize;
 use std::path::Path;
+
+/// Weekly automatic maintenance: bound history growth and reclaim free pages.
+/// The work runs on the storage worker, never on the UI thread.
+pub const AUTO_INTERVAL_SECS: i64 = 7 * 24 * 60 * 60;
+pub const AUTO_KEEP_VISITS: i64 = 50_000;
+pub const AUTO_MAX_BYTES: u64 = 64 * 1024 * 1024;
+
+pub fn migrate(tx: &rusqlite::Transaction<'_>) -> rusqlite::Result<()> {
+    tx.execute_batch(
+        "CREATE TABLE maintenance_state(
+            id INTEGER PRIMARY KEY CHECK(id=1),
+            last_run INTEGER NOT NULL DEFAULT 0
+         ) STRICT;
+         PRAGMA user_version=9;",
+    )
+}
 
 #[derive(Serialize)]
 pub struct DbStats {
@@ -40,6 +56,45 @@ pub fn prune_visits(db: &Connection, keep_last: i64) -> rusqlite::Result<usize> 
         return Ok(0);
     }
     db.execute("DELETE FROM visits WHERE id <= ?1", [cutoff])
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct AutoReport {
+    pub ran: bool,
+    pub pruned: usize,
+    pub compacted: bool,
+}
+
+/// Runs at most once per interval. `now` comes from the caller so the policy is
+/// testable; a clock that moved backwards simply runs maintenance again.
+pub fn auto(db: &Connection, directory: &Path, now: i64) -> rusqlite::Result<AutoReport> {
+    let last: i64 = db
+        .query_row(
+            "SELECT last_run FROM maintenance_state WHERE id=1",
+            [],
+            |r| r.get(0),
+        )
+        .optional()?
+        .unwrap_or(0);
+    if last > 0 && now >= last && now - last < AUTO_INTERVAL_SECS {
+        return Ok(AutoReport {
+            ran: false,
+            pruned: 0,
+            compacted: false,
+        });
+    }
+    let pruned = prune_visits(db, AUTO_KEEP_VISITS)?;
+    let compacted = compact_if_wasteful(db, directory, AUTO_MAX_BYTES)?;
+    db.execute(
+        "INSERT INTO maintenance_state(id,last_run) VALUES(1,?1)
+         ON CONFLICT(id) DO UPDATE SET last_run=excluded.last_run",
+        [now],
+    )?;
+    Ok(AutoReport {
+        ran: true,
+        pruned,
+        compacted,
+    })
 }
 
 /// Run VACUUM when the file is mostly free pages or very large. Skips when a
@@ -125,6 +180,58 @@ mod tests {
         assert_eq!(rows[0].id, "50");
         assert_eq!(prune_visits(&store.0, 0).unwrap(), 10);
         assert!(store.list(true, i64::MAX, "").unwrap().is_empty());
+    }
+
+    #[test]
+    fn automatic_maintenance_runs_once_per_interval() {
+        let fixture = Fixture::new();
+        let store = Store::open(&fixture.0).unwrap();
+        for i in 0..40 {
+            store
+                .visit(&format!("https://example.com/{i}"), "v")
+                .unwrap();
+        }
+        // First run is cheap on a small profile and records the timestamp.
+        let first = auto(&store.0, &fixture.0, 1_000_000).unwrap();
+        assert!(first.ran && first.pruned == 0 && !first.compacted);
+        // A different `now` means the clock moved; the throttle still applies.
+        let early = auto(&store.0, &fixture.0, 1_000_000 + 60).unwrap();
+        assert_eq!(
+            early,
+            AutoReport {
+                ran: false,
+                pruned: 0,
+                compacted: false
+            }
+        );
+        let due = auto(&store.0, &fixture.0, 1_000_000 + AUTO_INTERVAL_SECS + 1).unwrap();
+        assert!(due.ran && due.pruned == 0);
+        // Backwards clock: run rather than silently skip for a week.
+        assert!(auto(&store.0, &fixture.0, 5).unwrap().ran);
+    }
+
+    #[test]
+    fn automatic_prune_keeps_the_newest_window() {
+        let fixture = Fixture::new();
+        let store = Store::open(&fixture.0).unwrap();
+        store.0.execute_batch("BEGIN").unwrap();
+        for i in 0..(AUTO_KEEP_VISITS + 25) {
+            store
+                .0
+                .execute(
+                    "INSERT INTO visits(url,title) VALUES('https://example.com/x','v')",
+                    [],
+                )
+                .unwrap_or_else(|_| panic!("insert {i}"));
+        }
+        store.0.execute_batch("COMMIT").unwrap();
+        let report = auto(&store.0, &fixture.0, 2_000_000).unwrap();
+        assert!(report.ran && report.pruned == 25);
+        let left: i64 = store
+            .0
+            .query_row("SELECT count(*) FROM visits", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(left, AUTO_KEEP_VISITS);
     }
 
     #[test]

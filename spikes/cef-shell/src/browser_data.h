@@ -19,7 +19,7 @@ class BrowserData {
     SaveSession, StartupSession, PreviousSession, SetRestore, PreviewImport, ApplyImport, CancelImport, Download, EditBookmark, Feather, ExportBookmarks, Suggest,
     PrivacyGet = 21, PrivacySet = 22, PrivacyInventory = 23, PrivacyClear = 24, Backup = 25,
     MaintenanceStats = 26, MaintenancePrune = 27, MaintenanceCompact = 28,
-    ZoomGet = 29, ZoomSet = 30, PrivacyList = 31
+    ZoomGet = 29, ZoomSet = 30, PrivacyList = 31, MaintenanceAuto = 32
   };
   static constexpr UINT kReplyMessage = WM_APP + 5;
   static constexpr std::int64_t kFirstPage = std::numeric_limits<std::int64_t>::max();
