@@ -135,9 +135,11 @@ U-207 en vez de cambiar el dibujo sin poder verlo.
 Sin `sudo` no hay MinGW del sistema, pero Zig trae cabeceras MinGW-w64 y el
 archivo CEF fijado por `build.ps1` es público. Con eso **sí se compiló** cada
 unidad de `src/*.cpp` para `x86_64-windows-gnu` contra las cabeceras CEF 156
-reales (`-c`, no enlace): las 21 unidades compilan sin errores, incluidas
+reales (`-c`, no enlace): las **24** unidades compilan sin errores, incluidas
 `privacy_panel.cpp`, `cef_host.cpp`, `find_bar.cpp`, `main_menu.cpp`,
-`browser_data.cpp` y `feather_engine.cpp`.
+`browser_data.cpp`, `feather_engine.cpp`, `extension_folders.cpp` y
+`text_prompt.cpp`. Los archivos `.rc` **no** se compilan en este host: no hay
+`rc.exe`/windres, así que una plantilla nueva solo se valida en Windows.
 
 Esa comprobación encontró un error real introducido en este bloque: el ternario
 de `RequestZoom` mezclaba `std::wstring` con `std::string`. Corregido. No
@@ -149,7 +151,9 @@ compilación de traducción, no de enlace ni de ejecución.
 - `cargo fmt --check` y `cargo check --locked --examples` (policy): OK.
 - `cargo test --locked` (policy): **63/63** (origen de descarga solo-host, metadatos de sesión y mantenimiento automático).
 - `cargo test --locked` (raíz): **29/29**.
-- `tab_manager`, `menu_layout`, `page_commands`, `extension_folders`, `host_key`: OK con `-Werror`.
+- `tab_manager`, `menu_layout`, `page_commands`, `extension_folders`, `host_key`,
+  `permission_policy`: OK con `-Werror` (32 casos en `tab_manager`, 25 en permisos,
+  20 en carpetas, 12 en la clave de sitio).
 - `home_settings`, `no_sidebar`, `home_csp`: OK.
 - `ffi_operations_test.py`: 32 operaciones C++/Rust idénticas.
 - `permission_policy_test.cpp`: **25 casos**, incluida la regresión del prompt mixto con un permiso bloqueado.
@@ -170,7 +174,11 @@ compilación de traducción, no de enlace ni de ejecución.
 
 1. Compilación Windows del candidato (`build.ps1`), CTest y smoke de CI.
 2. Sentinel P0/P1 sobre este candidato.
-3. Revisión visual del panel de privacidad, del menú y de Home en Windows.
+3. Revisión visual del panel de privacidad, del menú y de Home en Windows, y de
+   lo nuevo de este bloque: raíl de grupo en la tira, plegado/borrado/renombrado
+   de grupos, diálogo de texto, filas de extensiones en el menú y Restaurar
+   espacio borrado. Nada de eso se ha visto funcionar, y las plantillas `.rc`
+   nuevas (`prompt.rc`) no se compilaron aquí.
 
 El candidato sigue siendo una base de integración, no una estable.
 
