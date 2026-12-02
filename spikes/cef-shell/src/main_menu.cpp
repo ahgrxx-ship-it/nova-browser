@@ -549,6 +549,8 @@ int ShowNortMenu(HWND owner, bool previous_restored, bool restore_at_start, bool
       restore_at_start ? NortText(L"Startup: restore tabs", L"Inicio: restaurar pesta\u00f1as")
                        : NortText(L"Startup: NORT Home", L"Inicio: NORT Home"),
       NortText(L"Change", L"Cambiar"));
+  add(41, nort::Glyph::Info, NortText(L"Privacy and storage", L"Privacidad y almacenamiento"),
+      NortText(L"Permissions, backup", L"Permisos, copia"));
   add(7, nort::Glyph::Settings, NortText(L"Settings", L"Ajustes"));
   section(NortText(L"HELP", L"AYUDA"));
   add(19, nort::Glyph::Info, NortText(L"About NORT", L"Acerca de NORT"));

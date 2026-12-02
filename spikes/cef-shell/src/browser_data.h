@@ -12,9 +12,13 @@ struct StorageWorker;
 
 class BrowserData {
  public:
+  // Values are the C ABI contract with policy/src/storage_ffi.rs. Keep the two
+  // tables identical; tests/ffi_operations_test.py compares them.
   enum class Op : std::uint32_t {
     Check = 1, Toggle, Visit, Bookmarks, History, RemoveBookmark, RemoveVisit, ClearHistory,
-    SaveSession, StartupSession, PreviousSession, SetRestore, PreviewImport, ApplyImport, CancelImport, Download, EditBookmark, Feather, ExportBookmarks, Suggest
+    SaveSession, StartupSession, PreviousSession, SetRestore, PreviewImport, ApplyImport, CancelImport, Download, EditBookmark, Feather, ExportBookmarks, Suggest,
+    PrivacyGet = 21, PrivacySet, PrivacyInventory, PrivacyClear, Backup,
+    MaintenanceStats = 26, MaintenancePrune, MaintenanceCompact
   };
   static constexpr UINT kReplyMessage = WM_APP + 5;
   static constexpr std::int64_t kFirstPage = std::numeric_limits<std::int64_t>::max();

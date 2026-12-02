@@ -99,7 +99,7 @@ pub fn get(db: &Connection, host: &str) -> rusqlite::Result<Permissions> {
 
 pub fn set(db: &Connection, host: &str, kind: u8, value: i64) -> rusqlite::Result<Permissions> {
     let host = normalize_host(host)?;
-    if !(ASK..=BLOCK).contains(&value) {
+    if kind > NOTIFICATIONS || !(ASK..=BLOCK).contains(&value) {
         return Err(rusqlite::Error::InvalidQuery);
     }
     let mut current = get(db, &host)?;
@@ -175,15 +175,25 @@ pub fn inventory(db: &Connection) -> rusqlite::Result<Vec<SiteData>> {
 /// Selective clear of one site's local data. Returns rows removed.
 pub fn clear_site(db: &Connection, host: &str) -> rusqlite::Result<usize> {
     let host = normalize_host(host)?;
-    let like = format!("%{}%", escape_like(&host));
+    // Match the parsed authority, never a substring: a page that merely
+    // mentions the host in its path or query must not lose its data.
     let mut removed = 0;
-    for sql in [
-        "DELETE FROM visits WHERE instr(lower(url),lower(?1))>0",
-        "DELETE FROM bookmarks WHERE instr(lower(url),lower(?1))>0",
-    ] {
-        removed += db.execute(sql, [&host])?;
+    for table in ["visits", "bookmarks"] {
+        let rows = {
+            let sql = format!("SELECT id,url FROM {table}");
+            let mut statement = db.prepare(&sql)?;
+            let rows = statement
+                .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            rows
+        };
+        let delete = format!("DELETE FROM {table} WHERE id=?1");
+        for (id, url) in rows {
+            if host_of(&url).as_deref() == Some(host.as_str()) {
+                removed += db.execute(&delete, [id])?;
+            }
+        }
     }
-    let _ = like; // host match is literal via instr; LIKE kept for clarity only.
     db.execute("DELETE FROM site_permissions WHERE host=?1", [&host])?;
     Ok(removed)
 }
@@ -208,10 +218,6 @@ fn normalize_host(host: &str) -> rusqlite::Result<String> {
         return Err(rusqlite::Error::InvalidQuery);
     }
     Ok(host)
-}
-
-fn escape_like(input: &str) -> String {
-    input.replace(['\\', '%', '_'], " ")
 }
 
 #[cfg(test)]
@@ -266,6 +272,8 @@ mod tests {
         let p = get(&store.0, "example.com").unwrap();
         assert_eq!((p.camera, p.microphone, p.location), (BLOCK, ALLOW, ASK));
         assert!(set(&store.0, "example.com", CAMERA, 9).is_err());
+        assert!(set(&store.0, "example.com", 4, ALLOW).is_err());
+        assert!(set(&store.0, "allowed.example", CAMERA, ALLOW).is_ok());
         assert!(set(&store.0, "bad host", CAMERA, ALLOW).is_err());
         drop(store);
         assert_eq!(
@@ -284,6 +292,8 @@ mod tests {
         store.visit("https://a.example/y", "A").unwrap();
         store.bookmark("https://a.example/z", "A").unwrap();
         store.visit("https://b.example/x", "B").unwrap();
+        // The host appears only in another site's query: it must survive.
+        store.visit("https://c.example/?u=a.example", "C").unwrap();
         let inv = inventory(&store.0).unwrap();
         let a = inv.iter().find(|s| s.host == "a.example").unwrap();
         assert_eq!((a.visits, a.bookmarks), (2, 1));
@@ -293,6 +303,6 @@ mod tests {
             .unwrap()
             .iter()
             .all(|s| s.host != "a.example"));
-        assert_eq!(store.list(true, i64::MAX, "").unwrap().len(), 1);
+        assert_eq!(store.list(true, i64::MAX, "").unwrap().len(), 2);
     }
 }

@@ -5,6 +5,7 @@
 #include "browser_data.h"
 #include "download_manager.h"
 #include "feather_engine.h"
+#include "privacy_panel.h"
 #include "profiles.h"
 #include "package_access.h"
 #include "bookmark_import.h"
@@ -231,6 +232,16 @@ class CefHost final : public BrowserCommands,
 
   void OpenDownloads() override { downloads_.Show(); }
 
+  std::wstring ActiveHost() const {
+    const auto* tab = tabs_.Find(tabs_.ActiveId());
+    if (!tab) return {};
+    CefURLParts parts;
+    if (!CefParseURL(tab->address, parts)) return {};
+    return CefString(&parts.host).ToWString();
+  }
+
+  void OpenPrivacy() { privacy_.Show(shell_.Window(), ActiveHost()); }
+
   void ShowFeather() {
     feather_.Show([this] {
       unsigned render_tasks = 0;
@@ -286,6 +297,7 @@ class CefHost final : public BrowserCommands,
     if (selected == 15) { SearchTabs(); return; }
     if (selected == 16) { CommandCenter(); return; }
     if (selected == 40) { ShowFeather(); return; }
+    if (selected == 41) { OpenPrivacy(); return; }
     if (selected == 18) { OpenHome(); return; }
     if (selected == 19) { AboutNort(); return; }
     if (selected == 30) { ZoomIn(); return; }
@@ -337,6 +349,7 @@ class CefHost final : public BrowserCommands,
         }
         continue;
       }
+      if (privacy_.Reply(serial, reply)) continue;
       if (feather_.Reply(serial, reply)) continue;
       if (library_.Reply(serial, reply)) continue;
       if (reply->HasKey("download_key")) { downloads_.Reply(reply); continue; }
@@ -674,7 +687,8 @@ class CefHost final : public BrowserCommands,
     kPaletteZoomReset = -16,
     kPaletteHome = -17,
     kPaletteAbout = -18,
-    kPaletteFeather = -19
+    kPaletteFeather = -19,
+    kPalettePrivacy = -20
   };
 
   static const std::vector<int>& PaletteCommands() {
@@ -683,7 +697,7 @@ class CefHost final : public BrowserCommands,
         kPaletteMute, kPaletteSearchTabs, kPaletteSaveWorkspace, kPaletteUndo,
         kPaletteSettings, kPaletteDownloads, kPaletteHistory, kPaletteFavorites,
         kPaletteCloseTab, kPaletteHome, kPaletteAbout, kPaletteFeather,
-        kPaletteZoomIn, kPaletteZoomOut, kPaletteZoomReset};
+        kPalettePrivacy, kPaletteZoomIn, kPaletteZoomOut, kPaletteZoomReset};
     return commands;
   }
 
@@ -714,6 +728,7 @@ class CefHost final : public BrowserCommands,
       case kPaletteHome: return NortText(L"Open Home", L"Abrir Inicio");
       case kPaletteAbout: return NortText(L"About NORT", L"Acerca de NORT");
       case kPaletteFeather: return NortText(L"Performance \u00b7 Feather", L"Rendimiento \u00b7 Feather");
+      case kPalettePrivacy: return NortText(L"Privacy and storage", L"Privacidad y almacenamiento");
       default: return L"";
     }
   }
@@ -817,6 +832,7 @@ class CefHost final : public BrowserCommands,
       case kPaletteHome: OpenHome(); break;
       case kPaletteAbout: AboutNort(); break;
       case kPaletteFeather: ShowFeather(); break;
+      case kPalettePrivacy: OpenPrivacy(); break;
       default: break;
     }
   }
@@ -1612,6 +1628,7 @@ class CefHost final : public BrowserCommands,
   SiteIcons site_icons_{shell_};
   BrowserData data_;
   FeatherEngine feather_{data_};
+  PrivacyPanel privacy_{data_};
   LibraryPanel library_{data_};
   DownloadManager downloads_{shell_, data_};
   TabManager tabs_;

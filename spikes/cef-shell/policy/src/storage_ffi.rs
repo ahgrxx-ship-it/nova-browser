@@ -45,6 +45,9 @@ enum Operation {
     PrivacyInventory,
     PrivacyClear,
     Backup,
+    MaintenanceStats,
+    MaintenancePrune,
+    MaintenanceCompact,
 }
 
 impl Operation {
@@ -75,6 +78,9 @@ impl Operation {
             23 => Self::PrivacyInventory,
             24 => Self::PrivacyClear,
             25 => Self::Backup,
+            26 => Self::MaintenanceStats,
+            27 => Self::MaintenancePrune,
+            28 => Self::MaintenanceCompact,
             _ => return None,
         })
     }
@@ -261,6 +267,18 @@ impl Worker {
                             Backup => crate::recovery::create(store, &directory).map(|path| {
                                 reply["backup"] = path.to_string_lossy().to_string().into()
                             }),
+                            MaintenanceStats => crate::maintenance::stats(&store.0, &directory)
+                                .map(|s| reply["maintenance"] = serde_json::json!(s)),
+                            MaintenancePrune => {
+                                crate::maintenance::prune_visits(&store.0, request.key.max(1))
+                                    .map(|n| reply["pruned"] = n.into())
+                            }
+                            MaintenanceCompact => crate::maintenance::compact_if_wasteful(
+                                &store.0,
+                                &directory,
+                                64 * 1024 * 1024,
+                            )
+                            .map(|c| reply["compacted"] = c.into()),
                         };
                         if outcome.is_ok() {
                             if matches!(request.operation, Visit | SaveSession) {
@@ -368,7 +386,13 @@ pub unsafe extern "C" fn nort_storage_request(
         } else {
             8192
         };
-        if serial == 0 || key <= 0 || url_len > url_limit || title_len > 4096 {
+        // Per-site permission kinds and history retention counts are valid at
+        // zero; every other operation needs a positive key.
+        let zero_key = matches!(
+            operation,
+            Operation::PrivacySet | Operation::MaintenancePrune
+        );
+        if serial == 0 || (key <= 0 && !zero_key) || url_len > url_limit || title_len > 4096 {
             return false;
         }
         let as_text = |ptr: *const u8, len| {
