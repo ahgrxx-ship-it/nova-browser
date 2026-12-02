@@ -1,0 +1,44 @@
+{
+  "profile": "C:\\Users\\Admin\\Desktop\\NORT-Builds\\M0026-Phantom\\bench\\idle-5-base\\storage\\NORT Browser",
+  "is_iconic": true,
+  "minimized": {
+    "duration_seconds": 12.006006000003254,
+    "logical_processors": 6,
+    "stable_endpoint_cohort": true,
+    "cpu_one_core_percent": 1.1712887699703123,
+    "cpu_machine_percent": 0.19521479499505204,
+    "private_commit_bytes_end": 261496832,
+    "working_set_sum_bytes_end": 368877568,
+    "per_process": [
+      {
+        "pid": 18312,
+        "cpu_seconds": 0.09375
+      },
+      {
+        "pid": 13752,
+        "cpu_seconds": 0.03125
+      },
+      {
+        "pid": 4068,
+        "cpu_seconds": 0.015625
+      },
+      {
+        "pid": 10716,
+        "cpu_seconds": 0
+      },
+      {
+        "pid": 5908,
+        "cpu_seconds": 0
+      },
+      {
+        "pid": 7068,
+        "cpu_seconds": 0
+      }
+    ],
+    "limitations": [
+      "Endpoint sampling can miss short-lived processes",
+      "Working sets sum shared pages",
+      "No GPU attribution"
+    ]
+  }
+}

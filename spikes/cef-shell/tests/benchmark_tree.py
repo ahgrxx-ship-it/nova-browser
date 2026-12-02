@@ -40,7 +40,6 @@ u.EnumWindows.argtypes=[ENUM,w.LPARAM]
 u.GetWindowThreadProcessId.argtypes=[w.HWND,c.POINTER(w.DWORD)]
 u.GetDlgItem.argtypes=[w.HWND,c.c_int];u.GetDlgItem.restype=w.HWND
 u.GetWindowTextW.argtypes=[w.HWND,w.LPWSTR,c.c_int]
-u.GetClassNameW.argtypes=[w.HWND,w.LPWSTR,c.c_int]
 u.IsWindowVisible.argtypes=u.IsWindowEnabled.argtypes=[w.HWND]
 u.PostMessageW.argtypes=[w.HWND,w.UINT,w.WPARAM,w.LPARAM]
 u.SendMessageTimeoutW.argtypes=[w.HWND,w.UINT,w.WPARAM,w.LPARAM,w.UINT,w.UINT,c.POINTER(c.c_size_t)]
@@ -82,15 +81,12 @@ def sample(root):
             "system_total_bytes":system.total,"system_available_bytes":system.available,
             "system_memory_load_percent":system.load}
 
-def windows(pid, nort=False):
+def windows(pid):
     found=[]
     @ENUM
     def inspect(hwnd,_):
         ident=w.DWORD();u.GetWindowThreadProcessId(hwnd,c.byref(ident))
-        if ident.value==pid and u.IsWindowVisible(hwnd):
-            name=c.create_unicode_buffer(128)
-            u.GetClassNameW(hwnd,name,len(name))
-            if not nort or name.value=="NortCefPrototype":found.append(hwnd)
+        if ident.value==pid and u.IsWindowVisible(hwnd):found.append(hwnd)
         return True
     u.EnumWindows(inspect,0);return found
 
@@ -98,7 +94,7 @@ def title(hwnd):
     text=c.create_unicode_buffer(512);u.GetWindowTextW(hwnd,text,len(text));return text.value
 
 def close(proc):
-    for hwnd in (windows(proc.pid, True) or windows(proc.pid)):u.PostMessageW(hwnd,0x10,0,0)
+    for hwnd in windows(proc.pid):u.PostMessageW(hwnd,0x10,0,0)
     try:proc.wait(timeout=20)
     except subprocess.TimeoutExpired:raise RuntimeError("Browser did not close normally; retained for inspection")
     if proc.returncode:raise RuntimeError("Browser exited unsuccessfully")
@@ -135,7 +131,7 @@ def run(args):
             bootstrap=subprocess.Popen([str(exe)],cwd=exe.parent,env=env)
             deadline=time.monotonic()+35
             while time.monotonic()<deadline:
-                ws=windows(bootstrap.pid, True)
+                ws=windows(bootstrap.pid)
                 if ws and "NORT Home" in title(ws[0]) and u.IsWindowEnabled(u.GetDlgItem(ws[0],110)):break
                 if bootstrap.poll() is not None:raise RuntimeError("Bootstrap failed")
                 time.sleep(.05)
@@ -165,7 +161,7 @@ def run(args):
             first_window=ui_ready=usable=None
             deadline=time.monotonic()+45
             while time.monotonic()<deadline:
-                ws=windows(proc.pid, args.kind=="nort")
+                ws=windows(proc.pid)
                 if ws:
                     if first_window is None:first_window=(time.perf_counter()-started)*1000
                     address=u.GetDlgItem(ws[0],103)
@@ -177,7 +173,7 @@ def run(args):
             if usable is None:close(proc);raise RuntimeError("First fixture did not become usable")
             if args.load_all:
                 if args.kind=="nort":
-                    hwnd=windows(proc.pid, True)[0]
+                    hwnd=windows(proc.pid)[0]
                     for step in range(args.tabs):
                         selected=(args.tabs//2+step+1)%args.tabs
                         if not u.PostMessageW(hwnd,0x8001,2,0):raise RuntimeError("Cycle failed")
@@ -216,7 +212,7 @@ def run(args):
             if args.verify_lazy:
                 if args.kind != "nort" or args.tabs < 5:raise RuntimeError("Lazy check requires NORT 5/10/20")
                 if len(Page.hits)!=1:raise RuntimeError(f"Expected one loaded page, observed {len(Page.hits)} in {args.mode} mode")
-                hwnd=windows(proc.pid, True)[0];strip=u.GetDlgItem(hwnd,105);count=c.c_size_t()
+                hwnd=windows(proc.pid)[0];strip=u.GetDlgItem(hwnd,105);count=c.c_size_t()
                 if not u.SendMessageTimeoutW(strip,0x1304,0,0,2,1000,c.byref(count)) or count.value!=args.tabs:
                     raise RuntimeError("Pending tab metadata missing from strip")
                 active=args.tabs//2;selected=(active+1)%args.tabs

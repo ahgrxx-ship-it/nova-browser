@@ -85,6 +85,9 @@ void FeatherEngine::Observe() {
   using Clock=std::chrono::steady_clock;
   std::map<std::pair<DWORD,std::uint64_t>,std::uint64_t> previous;
   std::set<DWORD> known_own;
+  std::map<DWORD,DWORD> parents;
+  std::set<DWORD> ids;
+  unsigned tick=0;
   auto last=Clock::now();
   unsigned pressure=3;
   wchar_t image[32768]{};GetModuleFileNameW(nullptr,image,32768);
@@ -109,18 +112,26 @@ void FeatherEngine::Observe() {
     next.eco=eco_applied;
     PERFORMANCE_INFORMATION system{sizeof(system)};
     if(GetPerformanceInfo(&system,sizeof(system))){next.commit=system.CommitTotal*system.PageSize;next.commit_valid=true;}
-    const HANDLE snapshot=CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS,0);
-    std::map<DWORD,DWORD> parents;
-    if(snapshot!=INVALID_HANDLE_VALUE) {
-      PROCESSENTRY32W entry{sizeof(entry)};
-      if(Process32FirstW(snapshot,&entry))do {parents[entry.th32ProcessID]=entry.th32ParentProcessID;}while(Process32NextW(snapshot,&entry));
-      CloseHandle(snapshot);
+    // Rebuild the full-system parent map only every 4th tick (or when empty):
+    // per-PID memory/CPU sampling still runs every tick on the cached tree, so
+    // a new renderer is discovered within four intervals while the expensive
+    // TH32CS_SNAPPROCESS enumeration drops by 75%.
+    if(tick % 4 == 0 || ids.empty()) {
+      parents.clear();
+      const HANDLE snapshot=CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS,0);
+      if(snapshot!=INVALID_HANDLE_VALUE) {
+        PROCESSENTRY32W entry{sizeof(entry)};
+        if(Process32FirstW(snapshot,&entry))do {parents[entry.th32ProcessID]=entry.th32ParentProcessID;}while(Process32NextW(snapshot,&entry));
+        CloseHandle(snapshot);
+      }
+      ids.clear();
+      ids.insert(GetCurrentProcessId());
+      for(bool changed=true;changed;) {
+        changed=false;
+        for(const auto& [pid,parent]:parents)if(ids.count(parent) && !ids.count(pid)){ids.insert(pid);changed=true;}
+      }
     }
-    std::set<DWORD> ids{GetCurrentProcessId()};
-    for(bool changed=true;changed;) {
-      changed=false;
-      for(const auto& [pid,parent]:parents)if(ids.count(parent) && !ids.count(pid)){ids.insert(pid);changed=true;}
-    }
+    ++tick;
     std::map<std::pair<DWORD,std::uint64_t>,std::uint64_t> current;
     std::uint64_t delta=0;
     bool matching_counters=true;
