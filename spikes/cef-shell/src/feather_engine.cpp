@@ -13,7 +13,7 @@
 extern "C" std::uint32_t nort_feather_sample_seconds(std::uint32_t,std::uint64_t,std::uint64_t,bool);
 extern "C" bool nort_feather_can_warm(std::uint32_t,std::uint64_t,std::uint64_t);
 extern "C" std::uint32_t nort_feather_pressure(std::uint32_t,std::uint64_t,std::uint64_t);
-extern "C" std::uint32_t nort_feather_observation_seconds(std::uint32_t,std::uint64_t,std::uint64_t,bool,bool,std::uint32_t);
+extern "C" std::uint32_t nort_feather_observation_seconds(std::uint32_t,std::uint64_t,std::uint64_t,bool,bool,std::uint32_t,bool);
 namespace {
 std::uint64_t Ticks(FILETIME t) { return (static_cast<std::uint64_t>(t.dwHighDateTime)<<32)|t.dwLowDateTime; }
 std::wstring MiB(std::uint64_t bytes) { return std::to_wstring(bytes/(1024*1024))+L" MiB"; }
@@ -170,7 +170,8 @@ void FeatherEngine::Observe() {
     next.cpu=next.cpu_valid ? 100.0*static_cast<double>(delta)/10000000.0/seconds/cores : 0;
     next.valid=memory_ok && !parents.empty() && next.processes>0;
     next.sampled_at=GetTickCount64();
-    next.interval=nort_feather_observation_seconds(mode_,next.total,next.available,showing_,game_sense_,next.pressure);
+    const bool idle=!showing_ && (owner_==nullptr || IsIconic(owner_) || !IsWindowVisible(owner_));
+    next.interval=nort_feather_observation_seconds(mode_,next.total,next.available,showing_,game_sense_,next.pressure,idle);
     previous=std::move(current);last=now;
     std::unique_lock lock(mutex_);sample_=next;
     const auto generation=generation_;

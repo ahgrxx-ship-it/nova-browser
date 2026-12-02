@@ -224,6 +224,7 @@ pub extern "C" fn nort_feather_observation_seconds(
     panel: bool,
     game: bool,
     pressure: u32,
+    idle: bool,
 ) -> u32 {
     if panel || pressure == 2 {
         return 5;
@@ -233,6 +234,12 @@ pub extern "C" fn nort_feather_observation_seconds(
     }
     if game {
         return 60;
+    }
+    // No consumer is reading the sample while the window is idle and the panel
+    // is closed: restore decisions recheck live memory, so a longer interval is
+    // safe and removes avoidable wakeups on modest hardware.
+    if idle && pressure == 0 {
+        return 30;
     }
     nort_feather_sample_seconds(mode, total, available, false)
 }
@@ -265,20 +272,42 @@ mod lifecycle_tests {
     #[test]
     fn game_mode_reduces_observer_work_but_respects_pressure_and_panel() {
         assert_eq!(
-            nort_feather_observation_seconds(0, 8 << 30, 4 << 30, false, true, 0),
+            nort_feather_observation_seconds(0, 8 << 30, 4 << 30, false, true, 0, false),
             60
         );
         assert_eq!(
-            nort_feather_observation_seconds(0, 8 << 30, 4 << 30, true, true, 0),
+            nort_feather_observation_seconds(0, 8 << 30, 4 << 30, true, true, 0, false),
             5
         );
         assert_eq!(
-            nort_feather_observation_seconds(0, 8 << 30, 100 << 20, false, true, 2),
+            nort_feather_observation_seconds(0, 8 << 30, 100 << 20, false, true, 2, false),
             5
         );
         assert_eq!(
-            nort_feather_observation_seconds(0, 8 << 30, 1 << 30, false, true, 1),
+            nort_feather_observation_seconds(0, 8 << 30, 1 << 30, false, true, 1, false),
             10
+        );
+    }
+    #[test]
+    fn idle_backoff_only_when_no_consumer_and_no_pressure() {
+        // Idle + closed panel + normal pressure backs off to 30 s.
+        assert_eq!(
+            nort_feather_observation_seconds(0, 16 << 30, 8 << 30, false, false, 0, true),
+            30
+        );
+        // Active window keeps the normal cadence.
+        assert_eq!(
+            nort_feather_observation_seconds(0, 16 << 30, 8 << 30, false, false, 0, false),
+            15
+        );
+        // Pressure or open panel always wins over the idle backoff.
+        assert_eq!(
+            nort_feather_observation_seconds(0, 16 << 30, 100 << 20, false, false, 1, true),
+            10
+        );
+        assert_eq!(
+            nort_feather_observation_seconds(0, 16 << 30, 100 << 20, true, false, 0, true),
+            5
         );
     }
 }
