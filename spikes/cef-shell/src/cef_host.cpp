@@ -13,6 +13,7 @@
 #include "temporary_profile.h"
 #include "trace_probe.h"
 #include "cef_page_commands.h"
+#include "internal_navigation.h"
 
 #include <shellapi.h>
 #include <algorithm>
@@ -83,12 +84,11 @@ class StartPageFactory final : public CefSchemeHandlerFactory {
 };
 
 bool IsDiagnosticUrl(const CefURLParts& parts) {
-  const auto scheme = CefString(&parts.scheme);
-  const auto host = CefString(&parts.host);
-  return scheme == "chrome" && CefString(&parts.path) == "/" &&
-         CefString(&parts.query).empty() &&
-         (host == "sandbox" || host == "process-internals" || host == "gpu" ||
-          (UseChromeRuntime() && host == "extensions"));
+  return CefString(&parts.username).empty() && CefString(&parts.password).empty() &&
+      CefString(&parts.port).empty() && nort::atlas::InternalPageAllowed(
+          CefString(&parts.scheme).ToString(), CefString(&parts.host).ToString(),
+          CefString(&parts.path).ToString(), CefString(&parts.query).ToString(),
+          UseChromeRuntime());
 }
 
 bool IsProbeExtensionUrl(const CefURLParts& parts) {

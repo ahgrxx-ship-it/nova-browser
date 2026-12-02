@@ -1,40 +1,70 @@
-# ATLAS — checkpoint de integración
+# ATLAS — estado recuperable
 
-## Base recuperada
+## Integración
 
-- Rama independiente `mission-028/atlas`, directorio `<Desktop>/NORT-Atlas`.
-- Base Ascension `84e2650`. CORE-X `bfa70c9`, Liquid Titan `eb3c54e`
-  y Connected `0ebb6f9` son antecesores comprobados con Git.
-- PR #18 conserva CORE-X. PR #19 anuncia Eclipse, pero su SHA revisado
-  sigue siendo `eb3c54e`, ya integrado en Ascension. No se atribuyen al
-  ejecutable cambios anunciados únicamente en el texto de una PR.
-- Proyecto original conserva sus cuatro archivos modificados, incluidos
-  avances FFI y cambios visuales. Se recupera aquí únicamente el trabajador
-  Rust y la selección exacta de ventana del smoke test para validarlos.
-- Repositorio privado comprobado. `main` intacto.
+- Rama `mission-028/atlas`, copia independiente `<Desktop>/NORT-Atlas`.
+- Base Ascension `84e2650`, con CORE-X `bfa70c9`, Titan `eb3c54e`
+  y Connected `0ebb6f9` comprobados como antecesores.
+- Integración selectiva de Fortress `ffa83c8` como `5ec364d`: SQLite
+  WAL/FULL, claves externas, rechazo de corrupción y tres regresiones nuevas.
+- Eclipse remoto sigue en `eb3c54e`, ya incluido. Phantom conserva cinco
+  commits locales de medición; revisados sin atribuirlos al ejecutable ATLAS.
+- Original `nova-browser` conserva sus cambios locales. Ninguna carpeta de
+  otro agente ni `main` ha sido modificada. PR privada #20 en borrador.
 
-## Bloque actual
+## Código ATLAS
 
-- Backend nativo de comandos para Eclipse, sin puente JavaScript. Impresión
-  usa CEF. Buscar, siguiente/anterior y guardar usan los comandos oficiales
-  disponibles de Chrome Runtime con comprobación de capacidad. El backend
-  de búsqueda explícita también admite Alloy.
-- Atajos de contenido Ctrl+F/P/S y F3/Shift+F3. La disponibilidad visual en
-  cada runtime todavía requiere prueba real.
-- Enlaces respetan pestaña actual y apertura en segundo plano. Disposiciones
-  privadas o no soportadas no se convierten en pestañas persistentes normales.
-- Frontera storage recuperada usa tokens opacos registrados, propiedad de
-  hilo y retirada previa al cierre. Validación focal en curso.
+- `cef_page_commands.h` ofrece a Eclipse `ExecutePageCommand` y `FindInPage`,
+  exclusivamente nativos y en el hilo UI de CEF. No existe puente web.
+- Ctrl+F/P/S, F3/Shift+F3 se resuelven desde contenido. Impresión usa CEF;
+  búsqueda/guardado con interfaz requieren Chrome Runtime y capacidad real.
+  Alloy dispone del backend de búsqueda para los controles de Eclipse.
+  La interacción visual con estos comandos sigue pendiente.
+- Apertura en segundo plano conserva la selección. Disposiciones privadas
+  no se convierten silenciosamente en pestañas persistentes normales.
+- Las redirecciones válidas de pestaña actual continúan en el navegador de
+  origen, incluso sin gesto, conservando el manejo de Chromium.
+- Identificadores FFI recuperados de M0017: registro de tokens no reutilizados,
+  propiedad de hilo, stop repetido inocuo, sin dereferenciar handles ajenos.
+- Rutas de detalles/errores del gestor oficial de extensiones admitidas con
+  consulta acotada; otras páginas internas continúan fuera de la lista.
+  Esto no demuestra instalación o persistencia real de extensiones.
 
-## Validación pendiente
+## Evidencia local
 
-Release MSVC independiente configurada con CEF binario local fijado, sin
-descargar otro motor. Primera compilación y pruebas FFI en curso.
+- Release Windows x64 MSVC compilada con CEF binario local fijado.
+- Núcleo Rust: fmt/check y 24 pruebas aprobadas.
+- Puente: check, 48 pruebas aprobadas, formato del archivo FFI modificado OK.
+- CTest: 5/5. Dos ciclos finales Alloy persistente aprobados, incluidos HTTPS,
+  AppContainer del servicio de red, favoritos, restauración, pestañas, cierre
+  sin procesos propios residuales y conservación de la base persistente.
+- Redirección HTTP + JavaScript del mismo origen: recorrido completo aprobado.
+- Instalación aislada, actualización desde binarios 0.12, datos/preferencias/
+  segundo perfil/cookies, desinstalación y portable: aprobados en el arnés local.
+  El intento con preview.5 falló arrancando el binario ANTIGUO, antes de actualizar.
+- 239 archivos de Application registrados en PACKAGE-SHA256SUMS.txt. Setup,
+  ZIP, EXE y DLL en SHA256SUMS.txt. Paquetes sin Authenticode.
 
-Siguiente paso exacto: terminar ambas ejecuciones, recompilar con los comandos
-ATLAS, ejecutar CTest y smoke Alloy/Connected persistente. Resolver cualquier
-fallo antes de empaquetar en `<Desktop>/NORT-Builds/M0028-Atlas`.
+## Limitaciones y siguiente paso
 
-Google autenticado, Meet, ChatGPT, extensiones tras reinicio, instalación,
-actualización y asociaciones Windows permanecen pendientes de validación.
-Conservar el acceso directo actual hasta verificar el paquete nuevo.
+- Connected supera el anterior bloqueo de navegación del ensayo, pero falla
+  cerrando una pestaña. No se elige como runtime principal.
+- `smoke.ps1 -Persistent -CrossOriginRedirects` no completa 127.0.0.1 a localhost;
+  el diario sintético solo muestra la primera petición. Causa sin determinar.
+- Formato global del puente falla en Liquid heredado. Check compila con 83
+  advertencias heredadas. No se alteran los módulos visuales de Eclipse.
+- Google autenticado, Meet, ChatGPT, MV3 tras reinicio, Jump Lists y asociaciones
+  en el perfil del propietario siguen pendientes de validación.
+- Revisión automática rechazó abrir manualmente ATLAS con perfil de prueba,
+  con motivo genérico blocked by policy. No hay captura ni apertura manual
+  final verificadas. Los ensayos automatizados existentes sí se ejecutaron.
+- El escritorio conserva únicamente `NORT Browser.lnk`, apuntando a
+  `<Desktop>/NORT-Builds/M0028-Atlas/Application/NORT.exe`, WindowStyle 3.
+  Los accesos anteriores están archivados en `PreviousShortcuts`; ejecutables
+  y perfiles originales intactos. NORT.portable conserva la ubicación previa
+  LocalAppData/NORT Portable. No ejecutar dos versiones sobre ese perfil.
+
+Siguiente paso exacto: terminar build/CTest de las rutas de extensiones,
+actualizar el paquete conservando su checkpoint 5ec364d y verificar hashes.
+Después resolver el cierre Connected y aislar el fallo de redirección entre
+orígenes con Fortress, antes de validar Google/MV3 y declarar la misión completa.

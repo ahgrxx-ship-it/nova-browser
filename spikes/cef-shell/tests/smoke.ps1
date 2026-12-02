@@ -5,6 +5,8 @@ param(
     [string] $FixtureRoot,
     [switch] $Persistent,
     [switch] $Connected,
+    [switch] $Redirects,
+    [switch] $CrossOriginRedirects,
     [ValidateRange(1,2)][int] $Cycles = 2,
     [switch] $LegacyStartup
 )
@@ -202,6 +204,8 @@ try {
             $result = [UIntPtr]::Zero
             if ($Persistent) {
                 $target="http://127.0.0.1:$port/"
+                if ($CrossOriginRedirects) { $target += 'cross-origin-redirect' }
+                elseif ($Redirects) { $target += 'redirect' }
                 $script:fixtureTarget=$target
                 if ($go -eq [IntPtr]::Zero -or $address -eq [IntPtr]::Zero) { throw 'Missing navigation controls for loopback fixture.' }
                 if (!$LegacyStartup) { Wait-WindowTitle $process 'NORT Home' }
