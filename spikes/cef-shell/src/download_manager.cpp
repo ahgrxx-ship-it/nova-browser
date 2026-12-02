@@ -1,4 +1,5 @@
 #include "download_manager.h"
+#include "folder_picker.h"
 #include "profiles.h"
 #include "include/cef_parser.h"
 #include <shlobj.h>
@@ -20,17 +21,6 @@ std::wstring DefaultFolder() {
   std::wstring path(raw);
   CoTaskMemFree(raw);
   return path;
-}
-std::wstring PickFolder(HWND owner) {
-  Microsoft::WRL::ComPtr<IFileOpenDialog> picker;
-  if(FAILED(CoCreateInstance(CLSID_FileOpenDialog,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&picker))))return {};
-  DWORD options=0;
-  if(FAILED(picker->GetOptions(&options)) || FAILED(picker->SetOptions(options|FOS_PICKFOLDERS|FOS_FORCEFILESYSTEM|FOS_DONTADDTORECENT)) ||
-     FAILED(picker->Show(owner)))return {};
-  Microsoft::WRL::ComPtr<IShellItem> selected;
-  PWSTR raw=nullptr;
-  if(FAILED(picker->GetResult(&selected)) || FAILED(selected->GetDisplayName(SIGDN_FILESYSPATH,&raw)))return {};
-  std::wstring path(raw);CoTaskMemFree(raw);return path;
 }
 bool Reveal(const std::wstring& path) {
   if(path.size()<4 || path[1]!=L':' || path[2]!=L'\\' || path.find(L':',2)!=std::wstring::npos) return false;

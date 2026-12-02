@@ -122,6 +122,12 @@ U-207 en vez de cambiar el dibujo sin poder verlo.
 | Altura mínima del panel (U-202) | `menu::Measure` no permite que el límite recorte cabecera y pie: la altura mínima es su suma, así la banda de contenido nunca se invierte y las filas siguen alcanzables por scroll | `menu_layout` con `-Werror` (caso degenerado actualizado) |
 | Sesión completa (U-104) | El instantánea de sesión guarda ahora fijadas por pestaña, grupos (id, nombre, color, plegado), asignación pestaña→grupo y los espacios guardados con sus pestañas. Al restaurar se reconstruye el registro de grupos conservando ids y numeración, y se reaplican fijadas, asignaciones y espacios antes de publicar el gestor. Valores fuera del esquema se rechazan y nunca sustituyen la instantánea anterior. Borrar un grupo limpia también las semillas de pestañas cerradas y de espacios, y ninguna semilla puede revivir un id inexistente | policy 63/63; `tab_manager` con `-Werror` (restauración, rechazos y grupos borrados); compila Windows |
 | Mantenimiento automático (U-106) | Nueva operación FFI 32: el trabajador de almacenamiento poda a las 50.000 visitas más recientes y compacta si hay más de 64 MiB, como máximo una vez por semana (tabla `maintenance_state`, esquema v9). Se dispara una vez tras restaurar la sesión, fuera del hilo de UI, así que no alarga el arranque visible. Un reloj que retrocede vuelve a ejecutar en vez de saltarse la semana | policy 62/62; `ffi_operations` 32/32; compila Windows |
+| Extensiones persistentes (U-204, parcial) | CEF 156 ya no expone `CefExtensionHandler`, así que la única vía real sigue siendo `--load-extension` al arrancar. Ahora las carpetas se guardan en el perfil (`extensions.txt`, una ruta absoluta por línea) y se leen **antes** de `CefInitialize`, que es el único momento en que Chromium acepta el switch. El menú lab permite añadir con el selector de carpetas y quitar con confirmación; el cambio se aplica al reiniciar y no borra archivos. La validación compartida rechaza rutas relativas, duplicados (sin distinguir mayúsculas), comas (separador del switch), controles y listas mayores de 8; el archivo se escribe de forma atómica y nunca se escribe algo que luego no se pueda leer | `extension_folders` con `-Werror` (20 comprobaciones, incluida persistencia real en temporal); compila Windows; CI Linux añadido |
+| Espacios en el menú (U-104) | El menú lista los 8 espacios guardados (antes solo 3) y ofrece **Restaurar espacio borrado**, que consume la lista acotada de espacios eliminados; el menú aparece aunque no queden espacios activos si hay uno recuperable. Guardar o restaurar vuelve a escribir la instantánea de sesión | compila Windows; `tab_manager` con `-Werror` |
+| Grupos plegables (U-103) | La tira usaba índices de `TabCtrl`, así que ocultar filas habría cambiado la pestaña que se cierra o selecciona. Ahora `NativeShell` entrega el **id** de la pestaña desde `TCIF_PARAM` (`CloseTab`, `SelectTab`, `ShowTabMenu`) y renombrar usa el id, no la posición. `TabManager::VisibleTabs` decide qué filas existen: un grupo plegado oculta sus pestañas pero conserva la activa, y borrar el grupo las libera. El menú contextual de la pestaña ofrece Plegar/Desplegar y Borrar grupo (las pestañas nunca se cierran), y cada pestaña agrupada pinta un raíl con el color del grupo | `tab_manager` con `-Werror` (4 casos nuevos de visibilidad); compila Windows |
+| Renombrar grupos (U-103) | Diálogo de texto compartido (`IDD_TEXT_PROMPT`, tema Slate, validación en línea) y entrada **Renombrar grupo…** en el menú contextual de la pestaña. Al revisar el límite apareció un defecto real: `RestoreGroups`/`RestoreWorkspaces` rechazan nombres de más de 80 caracteres o con controles, pero crear o renombrar no los acotaba, así que un nombre largo guardado hacía que el **registro completo** se descartara al reiniciar. Ahora `TabManager::ValidName` acota y limpia en creación, renombrado, guardado de espacios y restauración, y un título de pestaña inservible cae a `Group N` | `tab_manager` con `-Werror` (5 casos nuevos); compila Windows; la plantilla `.rc` no se compiló aquí (sin `rc.exe`) |
+| Clave de sitio unificada | El policy guarda cada sitio con el host en minúsculas, sin puntos finales y sin corchetes IPv6 (`privacy::host_of`), pero el shell buscaba permisos y exclusiones de Feather con el host crudo de CEF. Una decisión guardada para `example.com` no se aplicaba a `https://example.com.`, y `[::1]` tampoco coincidía. Ahora `NormalizedHostKey` replica exactamente la regla de Rust (solo ASCII, como `to_ascii_lowercase`) y se usa en el origen del prompt, en el host activo del panel y en las exclusiones de Feather | `host_key` con `-Werror` (12 casos, incluidos IP literal y locale); `permission_policy` 25; compila Windows |
+| Contratos en CI | `leviathan.yml` ejecuta ahora `permission_policy` (la regresión P0 del prompt mixto), `extension_folders`, `ffi_operations` y `privacy_panel_contract`; `rust.yml` también se dispara en `mission-**`, así que la suite Rust raíz deja de depender solo de `windows.yml` | YAML válido; los cuatro contratos ejecutados localmente |
 | Limpieza de avisos (U-207, parcial) | Retirados avisos reales fuera de `liquid/`: import sin usar y `map(|n| n)`/`== false` en `maintenance.rs`, comparación de longitud en `recovery.rs`, y accesores `as_str()` para `ProfileId`/`CanonicalOrigin` (el valor validado ya es legible). Los avisos de `policy/src/liquid/` siguen pendientes de revisión visual | `cargo clippy` sin avisos en esos archivos |
 
 ## Compilación Windows sin MSVC (Zig 0.17.1 + cabeceras CEF 156)
@@ -129,9 +135,11 @@ U-207 en vez de cambiar el dibujo sin poder verlo.
 Sin `sudo` no hay MinGW del sistema, pero Zig trae cabeceras MinGW-w64 y el
 archivo CEF fijado por `build.ps1` es público. Con eso **sí se compiló** cada
 unidad de `src/*.cpp` para `x86_64-windows-gnu` contra las cabeceras CEF 156
-reales (`-c`, no enlace): las 21 unidades compilan sin errores, incluidas
+reales (`-c`, no enlace): las **24** unidades compilan sin errores, incluidas
 `privacy_panel.cpp`, `cef_host.cpp`, `find_bar.cpp`, `main_menu.cpp`,
-`browser_data.cpp` y `feather_engine.cpp`.
+`browser_data.cpp`, `feather_engine.cpp`, `extension_folders.cpp` y
+`text_prompt.cpp`. Los archivos `.rc` **no** se compilan en este host: no hay
+`rc.exe`/windres, así que una plantilla nueva solo se valida en Windows.
 
 Esa comprobación encontró un error real introducido en este bloque: el ternario
 de `RequestZoom` mezclaba `std::wstring` con `std::string`. Corregido. No
@@ -143,13 +151,17 @@ compilación de traducción, no de enlace ni de ejecución.
 - `cargo fmt --check` y `cargo check --locked --examples` (policy): OK.
 - `cargo test --locked` (policy): **63/63** (origen de descarga solo-host, metadatos de sesión y mantenimiento automático).
 - `cargo test --locked` (raíz): **29/29**.
-- `tab_manager`, `menu_layout`, `page_commands`: OK con `-Werror`.
+- `tab_manager`, `menu_layout`, `page_commands`, `extension_folders`, `host_key`,
+  `permission_policy`: OK con `-Werror` (32 casos en `tab_manager`, 25 en permisos,
+  20 en carpetas, 12 en la clave de sitio).
 - `home_settings`, `no_sidebar`, `home_csp`: OK.
 - `ffi_operations_test.py`: 32 operaciones C++/Rust idénticas.
 - `permission_policy_test.cpp`: **25 casos**, incluida la regresión del prompt mixto con un permiso bloqueado.
 - `privacy_panel_contract_test.py`: ids, recurso y operaciones coherentes.
 - **Compilación Windows de traducción**: las 21 unidades de `src/*.cpp`
   compilan para `x86_64-windows-gnu` contra CEF 156 real (Zig 0.17.1).
+- **Sin probar en ejecución**: el selector de carpetas, el guardado real en un
+  perfil vivo y que Chromium cargue la extensión solo se pueden ver en Windows.
 - **Sin MSVC, sin enlace, sin ejecución.** No hay `sudo` para instalar MinGW
   nativo ni SDK/MSVC; `build.ps1`, `ctest` y Sentinel no se ejecutaron. Los
   workflows `cef-prototype.yml`, `windows.yml` y `leviathan.yml` se disparan con
@@ -162,7 +174,11 @@ compilación de traducción, no de enlace ni de ejecución.
 
 1. Compilación Windows del candidato (`build.ps1`), CTest y smoke de CI.
 2. Sentinel P0/P1 sobre este candidato.
-3. Revisión visual del panel de privacidad, del menú y de Home en Windows.
+3. Revisión visual del panel de privacidad, del menú y de Home en Windows, y de
+   lo nuevo de este bloque: raíl de grupo en la tira, plegado/borrado/renombrado
+   de grupos, diálogo de texto, filas de extensiones en el menú y Restaurar
+   espacio borrado. Nada de eso se ha visto funcionar, y las plantillas `.rc`
+   nuevas (`prompt.rc`) no se compilaron aquí.
 
 El candidato sigue siendo una base de integración, no una estable.
 

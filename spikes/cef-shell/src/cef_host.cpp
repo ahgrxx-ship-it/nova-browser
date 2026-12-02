@@ -4,17 +4,21 @@
 #include "site_icons.h"
 #include "browser_data.h"
 #include "download_manager.h"
+#include "extension_folders.h"
 #include "feather_engine.h"
+#include "folder_picker.h"
 #include "privacy_panel.h"
 #include "profiles.h"
 #include "package_access.h"
 #include "bookmark_import.h"
 #include "tab_manager.h"
+#include "text_prompt.h"
 #include "new_tab_html.h"
 #include "temporary_profile.h"
 #include "trace_probe.h"
 #include "cef_page_commands.h"
 #include "find_bar.h"
+#include "host_key.h"
 #include "internal_navigation.h"
 #include "permission_policy.h"
 
@@ -240,7 +244,7 @@ class CefHost final : public BrowserCommands,
     if (!tab) return {};
     CefURLParts parts;
     if (!CefParseURL(tab->address, parts)) return {};
-    return CefString(&parts.host).ToWString();
+    return NormalizedHostKey(CefString(&parts.host).ToWString());
   }
 
   void OpenPrivacy() {
@@ -263,10 +267,9 @@ class CefHost final : public BrowserCommands,
   std::wstring OriginHost(const CefString& origin) const {
     CefURLParts parts;
     if (!CefParseURL(origin, parts)) return {};
-    auto host = CefString(&parts.host).ToWString();
-    std::transform(host.begin(), host.end(), host.begin(),
-                   [](wchar_t value) { return static_cast<wchar_t>(std::towlower(value)); });
-    return host;
+    // The policy stores privacy rows under this exact key, so a raw CEF host
+    // ("Example.com.", "[::1]") would otherwise miss the saved decision.
+    return NormalizedHostKey(CefString(&parts.host).ToWString());
   }
 
   int StoredPermission(const std::wstring& host, int kind) const {
@@ -349,13 +352,19 @@ class CefHost final : public BrowserCommands,
     for (const auto& workspace : tabs_.Workspaces()) workspace_names.push_back(workspace.name);
     const auto selected = ShowNortMenu(shell_.Window(), restored_previous_, restore_on_start_,UseChromeRuntime(),
         tabs_.ClosedCount() > 0, menu_tab && menu_tab->pinned, menu_tab && menu_tab->muted,
-        workspace_names);
+        workspace_names, tabs_.ClosedWorkspaceCount() > 0, ExtensionFolders());
     if(selected==9 && UseChromeRuntime()){Navigate(L"chrome://extensions/");return;}
     if (selected == 10) { ReopenClosedTab(); return; }
     if (selected == 11) { DuplicateTab(); return; }
     if (selected == 12) { TogglePinnedTab(); return; }
     if (selected == 13) { ToggleMuteTab(); return; }
     if (selected == 14) { SaveWorkspace(); return; }
+    if (selected == 28) { RestoreWorkspace(); return; }
+    if (selected == 60) { AddExtensionFolder(); return; }
+    if (selected >= 61 && selected < 61 + static_cast<int>(nort::extensions::kFolderLimit)) {
+      RemoveExtensionFolder(static_cast<std::size_t>(selected - 61));
+      return;
+    }
     if (selected == 15) { SearchTabs(); return; }
     if (selected == 16) { CommandCenter(); return; }
     if (selected == 40) { ShowFeather(); return; }
@@ -523,25 +532,23 @@ class CefHost final : public BrowserCommands,
     CloseBrowserTab(tabs_.ActiveId());
   }
 
-  void CloseTab(std::size_t index) override {
-    if (shutting_down_) return;
-    const int id = tabs_.IdAt(index);
-    if (tabs_.Tabs().size() == 1 && tabs_.Find(id)) { CloseWindow(); return; }
+  void CloseTab(int id) override {
+    if (shutting_down_ || !tabs_.Find(id)) return;
+    if (tabs_.Tabs().size() == 1) { CloseWindow(); return; }
     CloseBrowserTab(id);
   }
 
-  void SelectTab(std::size_t index) override {
+  void SelectTab(int id) override {
     if (shutting_down_) return;
-    const int id = tabs_.IdAt(index);
     const auto* tab = tabs_.Find(id);
-    if (tabs_.Select(id) || (tab && tab->pending)) RefreshActive(true);
+    if (!tab) return;
+    if (tabs_.Select(id) || tab->pending) RefreshActive(true);
   }
 
   // Right-click on the native tab strip. The manager owns every decision so
   // the menu stays a thin projection of the single tab model.
-  void ShowTabMenu(std::size_t index, POINT screen) override {
+  void ShowTabMenu(int id, POINT screen) override {
     if (shutting_down_) return;
-    const int id = tabs_.IdAt(index);
     const auto* tab = tabs_.Find(id);
     if (!tab) return;
     if (tabs_.ActiveId() != id) { tabs_.Select(id); RefreshActive(false); }
@@ -557,9 +564,16 @@ class CefHost final : public BrowserCommands,
     AppendMenuW(menu, MF_STRING, 4,
                 tab->muted ? NortText(L"Unmute tab", L"Activar sonido")
                            : NortText(L"Mute tab", L"Silenciar pesta\u00f1a"));
-    if (grouped)
+    if (grouped) {
+      const auto* group = tabs_.FindGroup(tab->group);
+      AppendMenuW(menu, MF_STRING, 9,
+                  group && group->collapsed
+                      ? NortText(L"Expand group", L"Desplegar grupo")
+                      : NortText(L"Collapse group", L"Plegar grupo"));
+      AppendMenuW(menu, MF_STRING, 11, NortText(L"Rename group\u2026", L"Renombrar grupo\u2026"));
+      AppendMenuW(menu, MF_STRING, 10, NortText(L"Delete group", L"Borrar grupo"));
       AppendMenuW(menu, MF_STRING, 7, NortText(L"Remove from group", L"Quitar del grupo"));
-    else
+    } else
       AppendMenuW(menu, MF_STRING, 6, NortText(L"New group from tab", L"Nuevo grupo con esta pesta\u00f1a"));
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING | (tabs_.UndoCount() ? 0u : MF_GRAYED), 8,
@@ -595,6 +609,43 @@ class CefHost final : public BrowserCommands,
       case 8:
         if (tabs_.Undo()) RefreshTabs();
         break;
+      case 9: {
+        const auto* group = tabs_.FindGroup(tab->group);
+        if (!group) break;
+        if (!tabs_.SetGroupCollapsed(group->id, !group->collapsed)) break;
+        RefreshTabs();
+        SaveSession();
+        shell_.SetStatus(group->collapsed
+            ? NortText(L"Group expanded", L"Grupo desplegado")
+            : NortText(L"Group collapsed", L"Grupo plegado"));
+        break;
+      }
+      case 10: {
+        // Deleting a group never closes its tabs: they return ungrouped.
+        const int group = tabs_.GroupOf(id);
+        if (group <= 0 || !tabs_.RemoveGroup(group)) break;
+        RefreshTabs();
+        SaveSession();
+        shell_.SetStatus(NortText(L"Group deleted, tabs kept", L"Grupo borrado, pesta\u00f1as conservadas"));
+        break;
+      }
+      case 11: {
+        const auto* group = tabs_.FindGroup(tab->group);
+        if (!group) break;
+        const auto name = PromptText(shell_.Window(),
+            NortText(L"NORT \u00b7 Rename group", L"NORT \u00b7 Renombrar grupo"),
+            NortText(L"Group name", L"Nombre del grupo"), group->name,
+            TabManager::kMaxNameLength);
+        if (!name || *name == group->name) break;
+        if (!tabs_.RenameGroup(group->id, *name)) {
+          shell_.SetStatus(NortText(L"That group name is already in use",
+                                   L"Ese nombre de grupo ya existe"));
+          break;
+        }
+        RefreshTabs();
+        SaveSession();
+        break;
+      }
       default: break;
     }
   }
@@ -1103,6 +1154,71 @@ class CefHost final : public BrowserCommands,
     shell_.SetStatus(NortText(L"Could not save this workspace", L"No se pudo guardar el espacio"));
   }
 
+  // Extension folders are launch configuration shared by every tab, so they
+  // live outside the session snapshot and apply on the next start only.
+  std::vector<std::wstring> ExtensionFolders() const {
+    return nort::extensions::Load(CurrentProfile());
+  }
+
+  void SaveExtensionFolders(const std::vector<std::wstring>& folders) {
+    if (!nort::extensions::Save(CurrentProfile(), folders)) {
+      shell_.SetStatus(NortText(L"Could not save the extension folders",
+                               L"No se pudieron guardar las carpetas de extensi\u00f3n"));
+      return;
+    }
+    shell_.SetStatus(NortText(L"Extension folders saved \u00b7 restart NORT",
+                              L"Carpetas guardadas \u00b7 reinicia NORT"));
+  }
+
+  void AddExtensionFolder() {
+    if (!UseChromeRuntime()) return;
+    const auto folder = PickFolder(shell_.Window());
+    if (folder.empty()) return;
+    auto folders = ExtensionFolders();
+    const auto before = folders.size();
+    folders.push_back(folder);
+    std::vector<std::wstring> rejected;
+    const auto accepted = nort::extensions::Sanitize(folders, &rejected);
+    if (!rejected.empty()) {
+      shell_.SetStatus(NortText(L"Choose a local folder with an absolute path",
+                               L"Elige una carpeta local con ruta absoluta"));
+      return;
+    }
+    if (accepted.size() == before) {
+      shell_.SetStatus(NortText(L"That folder is already loaded",
+                               L"Esa carpeta ya est\u00e1 cargada"));
+      return;
+    }
+    SaveExtensionFolders(accepted);
+  }
+
+  void RemoveExtensionFolder(std::size_t index) {
+    auto folders = ExtensionFolders();
+    if (index >= folders.size()) return;
+    const std::wstring text = folders[index] +
+        NortText(L"\n\nStop loading extensions from this folder on the next start?"
+                 L" The folder and its files are not deleted.",
+                 L"\n\n\u00bfDejar de cargar extensiones de esta carpeta en el pr\u00f3ximo arranque?"
+                 L" La carpeta y sus archivos no se borran.");
+    if (MessageBoxW(shell_.Window(), text.c_str(),
+                    NortText(L"NORT \u00b7 Chrome lab", L"NORT \u00b7 Chrome lab"),
+                    MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES) {
+      return;
+    }
+    folders.erase(folders.begin() + static_cast<std::ptrdiff_t>(index));
+    SaveExtensionFolders(folders);
+  }
+
+  void RestoreWorkspace() {
+    if (!tabs_.RestoreClosedWorkspace()) {
+      shell_.SetStatus(NortText(L"No deleted workspace to restore",
+                               L"No hay espacios borrados que restaurar"));
+      return;
+    }
+    SaveSession();
+    shell_.SetStatus(NortText(L"Workspace restored", L"Espacio restaurado"));
+  }
+
   void OpenWorkspace(const std::wstring& name) {
     std::vector<int> added;
     if (!tabs_.OpenWorkspace(name, next_pending_id_, &added)) {
@@ -1513,7 +1629,8 @@ class CefHost final : public BrowserCommands,
     tab->visit_title = title.ToString();
     if (tab->title == name) return;
     tab->title = name;
-    shell_.SetTabTitle(tabs_.IndexOf(tab->id), tab->title);
+    // By identifier: with a collapsed group the model index is not the row.
+    shell_.SetTabTitleFor(tab->id, tab->title);
     if (tab->id == tabs_.ActiveId() && !tab->restoring) shell_.SetStatus(tab->title);
     SaveSession();
   }
@@ -1916,21 +2033,30 @@ class CefHost final : public BrowserCommands,
   }
 
   void RefreshTabs() {
+    // Only the tabs the strip may show: a collapsed group keeps its tabs alive
+    // but leaves the active one alone, so an index would select the wrong tab.
+    const auto visible = tabs_.VisibleTabs();
     std::vector<std::wstring> titles;
-    titles.reserve(tabs_.Tabs().size());
+    titles.reserve(visible.size());
     std::vector<int> ids;
-    ids.reserve(tabs_.Tabs().size());
-    for (const auto& tab : tabs_.Tabs()) {
+    ids.reserve(visible.size());
+    std::vector<int> group_colors;
+    group_colors.reserve(visible.size());
+    for (const int id : visible) {
+      const auto* tab = tabs_.Find(id);
+      if (!tab) continue;
       std::wstring title;
-      if (tab.pinned) title += L"\u2022 ";
-      if (tab.group > 0) title += L"\u25a3 ";
-      if (tab.muted) title += L"\u00d7 ";
-      if (tab.pending) title += tab.optimized ? L"\u25c7 " : L"\u25cb ";
-      title += tab.title;
+      if (tab->pinned) title += L"\u2022 ";
+      if (tab->group > 0) title += L"\u25a3 ";
+      if (tab->muted) title += L"\u00d7 ";
+      if (tab->pending) title += tab->optimized ? L"\u25c7 " : L"\u25cb ";
+      title += tab->title;
+      const auto* group = tab->group > 0 ? tabs_.FindGroup(tab->group) : nullptr;
       titles.push_back(std::move(title));
-      ids.push_back(tab.id);
+      ids.push_back(id);
+      group_colors.push_back(group ? group->color : -1);
     }
-    shell_.SetTabs(titles, ids);
+    shell_.SetTabs(titles, ids, group_colors);
     RefreshActive(false);
   }
 
@@ -1956,7 +2082,11 @@ class CefHost final : public BrowserCommands,
         ShowWindow(entry.container, browser_id == id ? SW_SHOWNA : SW_HIDE);
     }
     if (const auto* tab = tabs_.Find(id)) {
-      shell_.SetSelectedTab(tabs_.IndexOf(id));
+      const auto visible = tabs_.VisibleTabs();
+      const auto at = std::find(visible.begin(), visible.end(), id);
+      shell_.SetSelectedTab(at == visible.end()
+                                ? 0
+                                : static_cast<int>(std::distance(visible.begin(), at)));
       shell_.SetAddress(tab->address, displayed_tab_id_ != id);
       displayed_tab_id_ = id;
       shell_.SetStatus(tab->restoring ? NortText(L"Restoring tab",L"Restaurando pestaña") : tab->title);
@@ -2085,7 +2215,10 @@ class CefHost final : public BrowserCommands,
 
 class PrototypeApp final : public CefApp, public CefBrowserProcessHandler {
  public:
-  PrototypeApp(HINSTANCE instance, std::wstring launch_url) : instance_(instance), launch_url_(std::move(launch_url)) {}
+  PrototypeApp(HINSTANCE instance, std::wstring launch_url,
+               std::vector<std::wstring> extension_folders)
+      : instance_(instance), launch_url_(std::move(launch_url)),
+        extension_folders_(std::move(extension_folders)) {}
 
   bool Started() const { return started_; }
 
@@ -2101,10 +2234,17 @@ class PrototypeApp final : public CefApp, public CefBrowserProcessHandler {
       // Explicit local-development installation only in the isolated Chrome lab.
       // No Web Store bypass, production auto-install or credential/profile import.
       if(UseChromeRuntime()) {
+        // Profile folders first, then the isolated test hook. Both go through
+        // the same validation, so a relative or duplicated path is dropped
+        // before Chromium can interpret it.
+        auto folders=extension_folders_;
         wchar_t extension[32768]{};
         const DWORD n=GetEnvironmentVariableW(L"NORT_TEST_EXTENSION_DIR",extension,32768);
         if(n>0 && n<32768 && std::filesystem::path(extension).is_absolute())
-          command_line->AppendSwitchWithValue("load-extension",CefString(extension));
+          folders.push_back(extension);
+        const auto value=nort::extensions::SwitchValue(folders);
+        if(!value.empty())
+          command_line->AppendSwitchWithValue("load-extension",CefString(value));
       }
     }
   }
@@ -2130,6 +2270,7 @@ class PrototypeApp final : public CefApp, public CefBrowserProcessHandler {
  private:
   HINSTANCE instance_;
   std::wstring launch_url_;
+  std::vector<std::wstring> extension_folders_;
   CefRefPtr<CefHost> host_;
   bool started_ = false;
   IMPLEMENT_REFCOUNTING(PrototypeApp);
@@ -2187,7 +2328,10 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int, void* sandb
   LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(),&argc);
   const std::wstring launch_url = argv && argc == 2 ? argv[1] : L"";
   if (argv) LocalFree(argv);
-  CefRefPtr<PrototypeApp> app = new PrototypeApp(instance,launch_url);
+  // Chromium only reads --load-extension before CefInitialize, so the folder
+  // list is opened here from the selected profile and nowhere else.
+  const auto extension_folders = nort::extensions::Load(CurrentProfile());
+  CefRefPtr<PrototypeApp> app = new PrototypeApp(instance,launch_url,extension_folders);
   if (!CefInitialize(args, settings, app, sandbox_info)) {
     const int exit_code = CefGetExitCode();
     app = nullptr;

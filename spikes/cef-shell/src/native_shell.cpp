@@ -433,6 +433,14 @@ void NativeShell::PaintTransport(HDC dc, const RECT& field) {
             DT_SINGLELINE | DT_CENTER | DT_VCENTER);
 }
 
+int NativeShell::TabIdAt(int index) const {
+  if (!tabs_ || index < 0) return 0;
+  TCITEMW item{};
+  item.mask = TCIF_PARAM;
+  if (!SendMessageW(tabs_, TCM_GETITEMW, index, reinterpret_cast<LPARAM>(&item))) return 0;
+  return static_cast<int>(item.lParam);
+}
+
 void NativeShell::ShowTabList() {
   const HMENU menu = CreatePopupMenu();
   if (!menu) return;
@@ -456,7 +464,10 @@ void NativeShell::ShowTabList() {
   const UINT chosen = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTALIGN | TPM_NONOTIFY,
                                     anchor.right, anchor.bottom, 0, window_, nullptr);
   DestroyMenu(menu);
-  if (chosen && chosen <= static_cast<UINT>(count)) browser_.SelectTab(chosen-1);
+  if (chosen && chosen <= static_cast<UINT>(count)) {
+    const int tab = TabIdAt(static_cast<int>(chosen) - 1);
+    if (tab) browser_.SelectTab(tab);
+  }
 }
 
 void NativeShell::SetFavorite(bool enabled, bool saved) {
@@ -560,6 +571,20 @@ void NativeShell::DrawTabs(HWND window) {
       SelectObject(dc, old_brush);
       SelectObject(dc, old_pen);
       DeleteObject(globe);
+    }
+    // Group membership is otherwise invisible: a saved group used to change
+    // nothing on screen. A short rail in the group colour marks every member
+    // without reordering or hiding the tab.
+    const auto group = group_colors_.find(static_cast<int>(item.lParam));
+    if (group != group_colors_.end()) {
+      static const COLORREF kGroupColors[9] = {
+          RGB(120, 132, 168), RGB(86, 156, 214), RGB(120, 190, 140), RGB(214, 160, 86),
+          RGB(208, 112, 120), RGB(168, 132, 214), RGB(96, 178, 186), RGB(196, 138, 96),
+          RGB(150, 158, 176)};
+      const int slot = std::clamp(group->second, 0, 8);
+      RECT rail{tab.left + Px(5), (tab.top + tab.bottom) / 2 - Px(8),
+                tab.left + Px(8), (tab.top + tab.bottom) / 2 + Px(8)};
+      PaintRounded(dc, rail, Px(2), kGroupColors[slot], kGroupColors[slot]);
     }
     RECT text{tab.left + Px(32), tab.top, tab.right - Px(32), tab.bottom};
     SetTextColor(dc, active ? kText : kMuted);
@@ -717,10 +742,11 @@ LRESULT CALLBACK NativeShell::SurfaceProc(HWND window, UINT message, WPARAM wpar
     if (message == WM_RBUTTONUP) {
       TCHITTESTINFO hit{{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)}, 0};
       const int index = TabCtrl_HitTest(window, &hit);
-      if (index >= 0) {
+      const int tab = shell->TabIdAt(index);
+      if (tab) {
         POINT screen{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
         ClientToScreen(window, &screen);
-        shell->browser_.ShowTabMenu(static_cast<std::size_t>(index), screen);
+        shell->browser_.ShowTabMenu(tab, screen);
       }
       return 0;
     }
@@ -736,7 +762,8 @@ LRESULT CALLBACK NativeShell::SurfaceProc(HWND window, UINT message, WPARAM wpar
       }
       if (message == WM_LBUTTONUP && shell->pressed_close_ >= 0) {
         const int pressed = std::exchange(shell->pressed_close_, -1);
-        if (on_close && index == pressed) shell->browser_.CloseTab(static_cast<std::size_t>(index));
+        const int tab = shell->TabIdAt(index);
+        if (on_close && tab && index == pressed) shell->browser_.CloseTab(tab);
         return 0;
       }
       if (message == WM_MOUSEMOVE) {
@@ -789,10 +816,15 @@ void NativeShell::ToggleFullscreen() {
   Layout();
 }
 
-void NativeShell::SetTabs(const std::vector<std::wstring>& titles, const std::vector<int>& ids) {
+void NativeShell::SetTabs(const std::vector<std::wstring>& titles, const std::vector<int>& ids,
+                          const std::vector<int>& group_colors) {
   std::erase_if(loading_tabs_, [&](const auto& entry) {
     return std::find(ids.begin(),ids.end(),entry.first)==ids.end();
   });
+  group_colors_.clear();
+  for (std::size_t index = 0; index < ids.size() && index < group_colors.size(); ++index) {
+    if (group_colors[index] >= 0) group_colors_.emplace(ids[index], group_colors[index]);
+  }
   pressed_close_ = -1;
   TabCtrl_DeleteAllItems(tabs_);
   for (int index = 0; index < static_cast<int>(titles.size()); ++index) {
@@ -819,6 +851,14 @@ void NativeShell::SetTabTitle(int index, const std::wstring& title) {
   item.mask = TCIF_TEXT;
   item.pszText = label.data();
   SendMessageW(tabs_, TCM_SETITEMW, index, reinterpret_cast<LPARAM>(&item));
+}
+
+void NativeShell::SetTabTitleFor(int id, const std::wstring& title) {
+  for (int index = 0; index < TabCtrl_GetItemCount(tabs_); ++index) {
+    if (TabIdAt(index) != id) continue;
+    SetTabTitle(index, title);
+    return;
+  }
 }
 
 void NativeShell::SetTabIcon(int id, HICON icon) {
@@ -1273,8 +1313,8 @@ LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
       }
       if (const auto* notification = reinterpret_cast<const NMHDR*>(lparam);
           notification && notification->hwndFrom == tabs_ && notification->code == TCN_SELCHANGE) {
-        const int index = TabCtrl_GetCurSel(tabs_);
-        if (index >= 0) browser_.SelectTab(static_cast<std::size_t>(index));
+        const int tab = TabIdAt(TabCtrl_GetCurSel(tabs_));
+        if (tab) browser_.SelectTab(tab);
         return 0;
       }
       break;

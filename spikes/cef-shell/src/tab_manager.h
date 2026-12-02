@@ -61,6 +61,10 @@ class TabManager {
   static constexpr std::size_t kGroupLimit = 24;
   static constexpr std::size_t kUndoLimit = 20;
   static constexpr int kMaxGroupColor = 8;
+  // Group and workspace names travel through the session snapshot, which
+  // rejects anything longer; a longer name created here would silently drop
+  // the whole registry on the next start.
+  static constexpr std::size_t kMaxNameLength = 80;
 
   bool Add(int id);
   bool Remove(int id);
@@ -102,6 +106,10 @@ class TabManager {
   bool RestoreWorkspaces(std::vector<Workspace> workspaces);
   const TabGroup* FindGroup(int id) const;
   const std::vector<TabGroup>& Groups() const { return groups_; }
+  // Identifiers the tab strip should render, in tab order: every tab whose
+  // group is expanded, plus the active tab even when its group is collapsed, so
+  // the page the user is looking at can always be found and closed.
+  std::vector<int> VisibleTabs() const;
   bool AssignGroup(int id, int group);
   bool AssignGroupTo(const std::vector<int>& ids, int group);
   int GroupOf(int id) const;
@@ -160,6 +168,7 @@ class TabManager {
   void RecordUndo(UndoEntry entry);
   void SortBlock(std::size_t begin, std::size_t end, bool by_title);
   static std::wstring NormalizedAddress(const std::wstring& address);
+  static bool ValidName(const std::wstring& name);
 
   std::vector<TabState> tabs_;
   int active_id_ = 0;
