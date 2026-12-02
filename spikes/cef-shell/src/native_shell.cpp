@@ -7,6 +7,7 @@
 #include "liquid_material.h"
 #include "liquid_paint.h"
 #include "liquid_tokens.h"
+#include "liquid_precision.h"
 
 #include <commctrl.h>
 #include <dwmapi.h>
@@ -22,8 +23,13 @@ constexpr wchar_t kWindowTitle[] = L"NORT Browser";
 constexpr wchar_t kVeilClass[] = L"NortLiquidVeil";
 constexpr int kVeilHeight = 44;
 using namespace nort::slate;
-constexpr int kTabRowHeight = 38;
-constexpr int kToolbarHeight = kTabRowHeight + 42;
+using nort::liquid::Metrics;
+using nort::liquid::precision::Control;
+using nort::liquid::precision::Grid;
+using nort::liquid::precision::Icon;
+using nort::liquid::precision::CenterY;
+constexpr int kTabRowHeight = Metrics::kTabRow;      // 40 (was 38)
+constexpr int kToolbarHeight = Metrics::kToolbar;    // 84 (was 80)
 constexpr WORD kBootstrapIcon = 32512;
 
 void PaintRect(HDC dc, const RECT& bounds, COLORREF color) {
@@ -376,21 +382,23 @@ void NativeShell::Layout() {
   const int strip_space = std::max(1, space - (overflow ? Px(40) : 0));
   const int width = std::clamp((strip_space - Px(6)) / count, Px(108), Px(216));
   const int strip_width = std::min(strip_space, width * count + Px(6));
-  TabCtrl_SetItemSize(tabs_, width, Px(32));
-  MoveWindow(tabs_, Px(40), Px(3), strip_width, Px(38), TRUE);
+  TabCtrl_SetItemSize(tabs_, width, Px(Control::kButton));
+  MoveWindow(tabs_, Px(40), Px(Grid::kHalf), strip_width, Px(kTabRowHeight), TRUE);
   if(const auto arrows=FindWindowExW(tabs_,nullptr,UPDOWN_CLASSW,nullptr))ShowWindow(arrows,SW_HIDE);
-  MoveWindow(new_tab_, Px(44) + strip_width, Px(3), Px(32), Px(32), TRUE);
+  MoveWindow(new_tab_, Px(44) + strip_width, Px(Grid::kHalf), Px(Control::kButton), Px(Control::kButton), TRUE);
   ShowWindow(overflow_, overflow ? SW_SHOWNA : SW_HIDE);
-  if (overflow) MoveWindow(overflow_, bounds.right - Px(40), Px(3), Px(32), Px(32), TRUE);
+  if (overflow) MoveWindow(overflow_, bounds.right - Px(40), Px(Grid::kHalf), Px(Control::kButton), Px(Control::kButton), TRUE);
 
   const RECT field = AddressBounds();
-  MoveWindow(back_, Px(8), row + Px(3), Px(32), Px(32), TRUE);
-  MoveWindow(forward_, Px(44), row + Px(3), Px(32), Px(32), TRUE);
-  MoveWindow(reload_, Px(80), row + Px(3), Px(32), Px(32), TRUE);
-  MoveWindow(go_, field.left + Px(6), row + Px(6), Px(28), Px(28), TRUE);
+  const int dy = Px(CenterY(Metrics::kToolbarRow, Control::kButton));
+  const int dy_small = Px(CenterY(Metrics::kToolbarRow, Control::kButtonSmall));
+  MoveWindow(back_, Px(8), row + dy, Px(Control::kButton), Px(Control::kButton), TRUE);
+  MoveWindow(forward_, Px(44), row + dy, Px(Control::kButton), Px(Control::kButton), TRUE);
+  MoveWindow(reload_, Px(80), row + dy, Px(Control::kButton), Px(Control::kButton), TRUE);
+  MoveWindow(go_, field.left + Px(6), row + dy_small, Px(Control::kButtonSmall), Px(Control::kButtonSmall), TRUE);
   LayoutAddressEdit(field);
-  MoveWindow(favorite_, bounds.right - Px(76), row + Px(6), Px(28), Px(28), TRUE);
-  MoveWindow(library_, bounds.right - Px(40), row + Px(3), Px(32), Px(32), TRUE);
+  MoveWindow(favorite_, bounds.right - Px(76), row + dy_small, Px(Control::kButtonSmall), Px(Control::kButtonSmall), TRUE);
+  MoveWindow(library_, bounds.right - Px(40), row + dy, Px(Control::kButton), Px(Control::kButton), TRUE);
   InvalidateRect(window_, nullptr, FALSE);
   browser_.Resize(bounds);
   UpdateVeil(window_, veil_, dpi_);
@@ -762,8 +770,8 @@ LRESULT CALLBACK NativeShell::SurfaceProc(HWND window, UINT message, WPARAM wpar
       }
       if (message == WM_LBUTTONUP && shell->pressed_close_ >= 0) {
         const int pressed = std::exchange(shell->pressed_close_, -1);
-        const int tab = shell->TabIdAt(index);
-        if (on_close && tab && index == pressed) shell->browser_.CloseTab(tab);
+        const int tab_id = shell->TabIdAt(index);
+        if (on_close && tab_id && index == pressed) shell->browser_.CloseTab(tab_id);
         return 0;
       }
       if (message == WM_MOUSEMOVE) {
