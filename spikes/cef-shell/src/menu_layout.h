@@ -19,8 +19,12 @@ struct Metrics {
 inline Metrics Measure(int header, int footer, int gap, int rows_height, int max_height,
                        int requested_scroll) {
   const int natural = header + std::max(0, rows_height) + std::max(0, gap) + footer;
+  // The header and the footer are never sacrificed: a limit smaller than both
+  // clamps to their sum so the content band can never invert. In practice the
+  // limit is the monitor work area, which always exceeds them.
+  const int minimum = std::max(0, header) + std::max(0, footer);
   Metrics result;
-  result.height = max_height > 0 ? std::min(natural, max_height) : natural;
+  result.height = max_height > 0 ? std::max(minimum, std::min(natural, max_height)) : natural;
   result.content_top = header;
   result.content_bottom = result.height - footer;
   const int visible = std::max(1, result.content_bottom - result.content_top);

@@ -203,7 +203,7 @@ const wchar_t* AddressPrompt() {
 enum ControlId { kBack = 100, kForward, kReload, kAddress, kGo, kTabs, kNewTab,
                  kFavorite, kLibrary, kDownloads, kSettings, kOverflow, kSuggestions };
 constexpr UINT_PTR kSuggestionTimer=1;
-enum Shortcut { kOpen, kClose, kNext, kPrevious, kLocation, kShowDownloads, kReopen, kTabSearch, kCommandCenter, kFullscreen, kHome };
+enum Shortcut { kOpen, kClose, kNext, kPrevious, kLocation, kShowDownloads, kReopen, kTabSearch, kCommandCenter, kFullscreen, kHome, kZoomIn, kZoomOut, kZoomReset };
 constexpr UINT kShortcutMessage = WM_APP + 1;
 constexpr UINT kFinishTabCloseMessage = WM_APP + 2;
 constexpr UINT kContinueWindowCloseMessage = WM_APP + 3;
@@ -957,7 +957,15 @@ bool NativeShell::PostShortcut(int key, bool control, bool shift, bool alt, bool
   int shortcut;
   if (key == 'L' && !shift) shortcut = kLocation;
   else if (key == 'J' && !shift) shortcut = kShowDownloads;
-  else {
+  else if (const auto page = nort::atlas::PageShortcut(key, control, shift, alt);
+           page && (*page == nort::atlas::PageCommand::ZoomIn ||
+                    *page == nort::atlas::PageCommand::ZoomOut ||
+                    *page == nort::atlas::PageCommand::ZoomReset)) {
+    // Zoom is shell state: with focus inside Chromium the page would otherwise
+    // swallow the chord. Find, Print and Save stay with the page.
+    shortcut = *page == nort::atlas::PageCommand::ZoomIn ? kZoomIn
+             : *page == nort::atlas::PageCommand::ZoomOut ? kZoomOut : kZoomReset;
+  } else {
     const auto command = nort::atlas::TabShortcut(key, control, shift, alt);
     if (!command) return false;
     switch (*command) {
@@ -971,7 +979,8 @@ bool NativeShell::PostShortcut(int key, bool control, bool shift, bool alt, bool
       default: return false;
     }
   }
-  if (!repeat || shortcut == kNext || shortcut == kPrevious) {
+  if (!repeat || shortcut == kNext || shortcut == kPrevious ||
+      shortcut == kZoomIn || shortcut == kZoomOut) {
     PostMessageW(window_, kShortcutMessage, shortcut, 0);
   }
   return true;
@@ -1285,6 +1294,9 @@ LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
         case kCommandCenter: browser_.CommandCenter(); return 0;
         case kFullscreen: ToggleFullscreen(); return 0;
         case kHome: browser_.OpenHome(); return 0;
+        case kZoomIn: browser_.ZoomIn(); return 0;
+        case kZoomOut: browser_.ZoomOut(); return 0;
+        case kZoomReset: browser_.ZoomReset(); return 0;
       }
       return 0;
     case kFinishTabCloseMessage:
