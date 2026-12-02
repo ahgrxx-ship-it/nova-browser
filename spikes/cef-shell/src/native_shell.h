@@ -1,4 +1,5 @@
 #pragma once
+#include "page_commands.h"
 
 #include <windows.h>
 
@@ -9,6 +10,13 @@
 
 class BrowserCommands {
  public:
+  // Shared native contract for Eclipse/Horizon. Invoke on the CEF UI thread.
+  // false means unavailable; callers must disable or report the action.
+  virtual bool ExecutePageCommand(nort::atlas::PageCommand command) = 0;
+  virtual bool SearchPage(const std::wstring& text, bool forward,
+                          bool match_case, bool next) = 0;
+  virtual void StopPageSearch() = 0;
+  virtual std::optional<int> PageZoomPercent() const = 0;
   virtual ~BrowserCommands() = default;
   virtual void NewTab() = 0;
   virtual void CloseActiveTab() = 0;

@@ -7,6 +7,7 @@ param(
     [switch] $Connected,
     [switch] $Redirects,
     [switch] $CrossOriginRedirects,
+    [switch] $VerifyZoom,
     [ValidateRange(1,2)][int] $Cycles = 2,
     [switch] $LegacyStartup
 )
@@ -233,6 +234,22 @@ try {
                 throw 'Could not submit a public HTTPS URL through the native address bar'
             }
             Wait-WindowTitle $process 'Example Domain'
+            if ($VerifyZoom) {
+                foreach ($command in 6,7,6,8) {
+                    if (-not [NortTabSmoke]::PostMessageW($window,0x8001,[IntPtr]$command,[IntPtr]::Zero)) {
+                        throw 'Zoom command could not be queued.'
+                    }
+                    $deadline=[DateTime]::UtcNow.AddSeconds(5)
+                    do {
+                        $percent=[NortTabSmoke]::GetPropW($window,'NORT.TestZoomPercent').ToInt64()
+                        $correct=if ($command -eq 6) { $percent -gt 100 } else { $percent -eq 100 }
+                        if ($correct) { break }
+                        Start-Sleep -Milliseconds 50
+                    } while ([DateTime]::UtcNow -lt $deadline)
+                    if (!$correct) { throw "CEF zoom command $command did not update its real level (observed $percent)." }
+                }
+                Write-Host 'Official CEF zoom in/out/reset passed.'
+            }
             $network=@(Get-CimInstance Win32_Process -Filter "Name='NORT.exe'" |
                 Where-Object { $_.ExecutablePath -eq $exe -and $_.CommandLine -match 'network\.mojom\.NetworkService' })
             if ($network.Count -ne 1 -or $network[0].CommandLine -notmatch '--service-sandbox-type=network\b' -or
@@ -269,7 +286,7 @@ try {
             if ($Persistent -and !(Test-Path "$env:NORT_TEST_STORAGE_ROOT/$profileName/$engineName/Default")) {
                 throw 'Missing persistent Chromium profile'
             }
-            if (-not $process.CloseMainWindow() -or -not $process.WaitForExit(15000)) {
+            if (-not [NortTabSmoke]::PostMessageW($window,0x0010,[IntPtr]::Zero,[IntPtr]::Zero) -or -not $process.WaitForExit(15000)) {
                 throw 'NORT did not terminate after closing the window'
             }
             if ($process.ExitCode -ne 0) { throw "NORT exited with code $($process.ExitCode)" }
@@ -298,7 +315,12 @@ try {
         }
         finally {
             $process.Refresh()
-            if (-not $process.HasExited) { $null = $process.CloseMainWindow() }
+            if (-not $process.HasExited) {
+                $ownedShell=[NortTabSmoke]::FindShell($process.Id)
+                if ($ownedShell -ne [IntPtr]::Zero) {
+                    $null=[NortTabSmoke]::PostMessageW($ownedShell,0x0010,[IntPtr]::Zero,[IntPtr]::Zero)
+                }
+            }
             $process.Dispose()
         }
     }
