@@ -25,7 +25,7 @@ producto.
 | Privacy Center | Nexus/UNITY | 91454b6, dd11f09 | INTEGRADO | ✔ Rust | ✔ panel | ✔ SQLite | ✔ 56/56 + contrato | ✘ | Sin compilar ni ver en Windows |
 | Recovery Engine | Nexus/UNITY | 91454b6, dd11f09 | INTEGRADO | ✔ Rust | ✔ panel (copia) | ✔ archivos | ✔ 56/56 | ✘ | Restauración automática al abrir; sin restaurar en caliente |
 | Mantenimiento SQLite | Fortress/UNITY | 0a58595, dd11f09 | INTEGRADO | ✔ Rust | ✔ panel | ✔ | ✔ 56/56 | ✘ | Poda/compactación manuales; sin programación automática |
-| Command Center | Horizon | base | INTEGRADO | ✔ | palette | recientes memoria | ✔ | ✘ | No busca historial/favoritos |
+| Command Center | Horizon/UNITY | base | INTEGRADO | ✔ | palette | recientes memoria | ✔ | ✘ | Busca historial y favoritos (asíncrono); sin ver en Windows |
 | Focus Mode / Smart Actions / Time Machine | Horizon | — | NO IMPLEMENTADO | ✘ | ✘ | ✘ | ✘ | ✘ | Dependen de persistencia |
 | NORT Shield | Spectre | — | NO PUBLICADO | ✘ | ✘ | ✘ | ✘ | ✘ | Rama inexistente al integrar |
 | Vista dividida / PiP | — | — | BLOQUEADO | ✘ | ✘ | ✘ | ✘ | ✘ | Sin API CEF compatible |

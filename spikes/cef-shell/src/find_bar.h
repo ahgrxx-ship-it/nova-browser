@@ -72,6 +72,9 @@ class TabSearch {
   void Show(HWND owner, Load load, Choose choose);
   void Hide();
   bool Visible() const;
+  // Re-runs the load callback with the current query. Used when an asynchronous
+  // source (history, favorites) answers while the picker is open.
+  void Reload();
 
  private:
   static LRESULT CALLBACK Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);

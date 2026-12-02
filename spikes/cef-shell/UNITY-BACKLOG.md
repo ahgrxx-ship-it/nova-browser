@@ -13,7 +13,7 @@
 | ID | Problema | Siguiente paso |
 |---|---|---|
 | U-101 | Sentinel QA no se ejecutó contra este candidato. | Correr `tests/sentinel/run_all.py` en Windows; adjuntar resultados. |
-| U-102 | Command Center no busca historial ni favoritos. | Consulta asíncrona con serial y cancelación; límite de filas. |
+| U-102 | *(resuelto)* El Command Center consulta historial y favoritos por serial, recarga la lista al llegar la respuesta y limita a 12 por fuente. | Falta probarlo con datos reales en Windows. |
 | U-103 | Grupos plegables bloqueados por índices de `TabCtrl`. | Migrar la tira a identificadores antes de ocultar filas. |
 | U-104 | Espacios/fijadas/grupos no persisten. | Esquema SQLite y migración con pruebas de reapertura. |
 | U-105 | *(mitad hecha)* Zoom persistente por host con reaplicación al cargar (`bdda850`); falta el atajo global con foco en Chrome runtime. | Manejar `PageShortcut` también en `NativeShell::PostShortcut`. |

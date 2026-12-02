@@ -265,6 +265,11 @@ void TabSearch::Hide() {
   if (previous_focus_ && IsWindow(previous_focus_)) SetFocus(previous_focus_);
 }
 
+void TabSearch::Reload() {
+  if (!window_ || !edit_) return;
+  Refresh();
+}
+
 void TabSearch::Refresh() {
   if (!list_ || !load_) return;
   wchar_t query[256]{};
