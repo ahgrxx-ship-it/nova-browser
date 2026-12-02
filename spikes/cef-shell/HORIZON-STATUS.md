@@ -33,9 +33,10 @@
   tiene handler real; sin duplicados de Descargas.
 - **Reentradas**: `OpenLibrary` ignora una segunda apertura mientras el panel
   modal vive, porque su bucle de mensajes podría recibir otro atajo.
-- F11: `NativeShell::ToggleFullscreen` guarda estilo y rectángulo, cubre el
-  monitor con `SWP_FRAMECHANGED` y restaura al salir. Se maneja en el hook de
-  mensajes (foco en chrome) y en `CefHost::OnPreKeyEvent` (foco en contenido).
+- **Centro de mandos**: añadidos «Abrir Inicio» y «Acerca de NORT» a los
+  comandos del palette, con sus atajos.
+- **Geometría del menú** extraída a `menu_layout.h` (pura, sin Win32) para
+  probar límites de área de trabajo, scroll máximo y DPI en Cloud.
 - F11: `NativeShell::ToggleFullscreen` guarda estilo y rectángulo, cubre el
   monitor con `SWP_FRAMECHANGED` y restaura al salir. Se maneja en el hook de
   mensajes (foco en chrome) y en `CefHost::OnPreKeyEvent` (foco en contenido).
@@ -47,10 +48,10 @@
   grupo (evitaba mensajes falsos y entradas de undo vacías), y `Cycle`
   rechaza un identificador activo inexistente en lugar de calcular un índice
   fuera de rango.
-- Menú NORT con 17 acciones: al superar la altura del área de trabajo ahora
-  se recorta a `max_height` y las filas restantes se alcanzan con rueda,
+- Menú NORT: con 21 filas (más espacios) supera pantallas de 768 px; se
+  recorta a `max_height` y las filas restantes se alcanzan con rueda,
   flechas/Home/End y barra de desplazamiento dibujada; el foco mantiene la
-  fila activa visible. Antes las últimas filas quedaban fuera de pantalla.
+  fila activa visible.
 - Home premium: paleta obsidiana/grafito/humo/plata, brújula geométrica,
   buscador compacto, isla flotante de accesos, wallpaper configurable
   (degradado, sólido, abstracto, imagen local) y diálogos con `max-height`,
@@ -59,8 +60,8 @@
   los diálogos nativos y `prefers-reduced-motion` desactiva animaciones y
   transformaciones. El preview del wallpaper ya no lleva `src` vacío (evita
   una petición espuria al documento).
-- `Layout` del menú mide dos veces sin asignar un vector temporal en cada
-  desplazamiento.
+- `Layout` del menú mide sin asignar vectores temporales en cada
+  desplazamiento; la lógica vive en `nort::menu::Measure`.
 
 ### Integrado
 
