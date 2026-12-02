@@ -94,6 +94,25 @@ compatibles y verificables, no la rama completa:
 No se recuperaron los cambios de versión (`0.51.0-...`) ni
 `experiments/corex/stability-lab`, que no son correcciones de este candidato.
 
+## Código muerto y auditoría de avisos
+
+La compilación de traducción de las 24 unidades con `-Wall -Wextra` contra CEF
+156 encontró tres símbolos propios sin ningún consumidor, retirados aquí:
+`ToRect` (`liquid_paint.cpp`), `kItemBase` (`main_menu.cpp`) y el campo privado
+`system_backdrop_` de `NativeShell`. También se eliminó un `#include <utility>`
+duplicado en `cef_host.cpp`. Los avisos restantes son de las cabeceras de CEF y
+`-Wmissing-field-initializers` en structs de Win32 inicializados parcialmente
+(comportamiento correcto: el resto se pone a cero).
+
+`cargo clippy --all-targets` sí está disponible y hoy reporta **102 avisos de
+estilo** (imports sin usar, variantes nunca construidas, `sort_by`→`sort_by_key`,
+`== false`, etc.). La mayoría vive en `policy/src/liquid/`, el sistema de diseño
+experimental, y no se tocaron en masa para no cambiar la API de ese módulo sin
+revisión visual. Queda como deuda U-207. Los tres avisos de variables sin usar
+en `policy/src/liquid/geometry.rs`/`events.rs` son stubs conocidos
+(`get_key_state` devuelve 0, `star(_, filled)` ignora el relleno): anotados en
+U-207 en vez de cambiar el dibujo sin poder verlo.
+
 ## Compilación Windows sin MSVC (Zig 0.17.1 + cabeceras CEF 156)
 
 Sin `sudo` no hay MinGW del sistema, pero Zig trae cabeceras MinGW-w64 y el

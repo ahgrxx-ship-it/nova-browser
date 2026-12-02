@@ -31,6 +31,7 @@
 | U-204 | Extensiones: CEF 156 **eliminó** `CefExtensionHandler`/`LoadExtension` (verificado en las cabeceras fijadas). Solo queda `--load-extension` al arrancar con Chrome runtime, ya usado por las pruebas. Lista persistente de carpetas = única vía viable; requiere reinicio. |
 | U-205 | CORE-X (`tools/*`) sin consumidor en el navegador; no eliminar, marcar experimental. |
 | U-206 | `download_records` no guarda la URL de origen, así que el inventario de privacidad no puede atribuir descargas. Añadir columna `url` (esquema v8), rellenarla al iniciar la descarga y borrar solo los registros del sitio al limpiar. |
+| U-207 | `cargo clippy --all-targets` reporta 102 avisos de estilo, casi todos en `policy/src/liquid/` (imports sin usar, variantes nunca construidas) y tres stubs reales: `get_key_state` siempre 0, `star(_, filled)` ignora el relleno y `menu()` define un grosor que no usa. Limpiar por módulo y revisar visualmente los iconos antes de tocar el dibujo. |
 
 ## Resuelto en UNITY-2
 
