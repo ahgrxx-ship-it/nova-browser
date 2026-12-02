@@ -212,6 +212,21 @@ class CefHost final : public BrowserCommands,
 
   void OpenDownloads() override { downloads_.Show(); }
 
+  bool ExecutePageCommand(nort::atlas::PageCommand command) override {
+    return !shutting_down_ && nort::atlas::ExecutePageCommand(ActiveBrowser(), command);
+  }
+
+  bool SearchPage(const std::wstring& text, bool forward,
+                  bool match_case, bool next) override {
+    return !shutting_down_ &&
+        nort::atlas::FindInPage(ActiveBrowser(), CefString(text), forward, match_case, next);
+  }
+
+  void StopPageSearch() override {
+    if (const auto browser = ActiveBrowser(); browser && !shutting_down_)
+      browser->GetHost()->StopFinding(true);
+  }
+
   void OpenSettings() override {
     if (!shell_.SettingsEnabled()) return;
     if (ShowNortSettings(shell_.Window(), restore_on_start_) &&
@@ -595,7 +610,7 @@ class CefHost final : public BrowserCommands,
         (event.modifiers & EVENTFLAG_SHIFT_DOWN) != 0,
         (event.modifiers & EVENTFLAG_ALT_DOWN) != 0);
     if (command && !(event.modifiers & EVENTFLAG_IS_REPEAT) &&
-        nort::atlas::ExecutePageCommand(browser, *command)) return true;
+        ExecutePageCommand(*command)) return true;
     return shell_.PostShortcut(event.windows_key_code,
         (event.modifiers & EVENTFLAG_CONTROL_DOWN) != 0,
         (event.modifiers & EVENTFLAG_SHIFT_DOWN) != 0,
