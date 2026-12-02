@@ -18,7 +18,8 @@ ajenos (Sync) siguen sin commit.
 
 Conservado de LEVIATHAN: Home con wallpaper persistente y CSP correcta, guards
 de sidebar/CSP, Feather en menú/palette, overflow de espacios y preview de
-importación.
+importación. `88624fd` corrige el cache de PIDs de Feather para exigir
+`creation_time`, evitando contar un PID reutilizado.
 
 ## Verificación ejecutada
 

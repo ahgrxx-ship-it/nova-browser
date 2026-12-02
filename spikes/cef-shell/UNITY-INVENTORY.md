@@ -28,7 +28,7 @@ llegar a COMPILADO/VERIFICADO; todo Win32/CEF queda INTEGRADO como máximo.
 | mission-048/phantom-singularity | 618a49e | Ownership/handoff; mismas optimizaciones | INTEGRADO (docs) | Cherry-pick `618a49e` |
 | mission-049/fortress-singularity | 7e0e863 | `maintenance.rs` (stats/poda/compact), ownership/handoff | INTEGRADO (Rust) + PROBADO | Cherry-pick `0a58595`, `7e0e863` |
 | mission-046/spectre-zero | — | Fetch: `couldn't find remote ref` | NO PUBLICADA | Sin código que integrar |
-| mission-039/spectre-engine | — | No verificada; sin referencia remota conocida | BLOQUEADO | Reintentar fetch cuando exista |
+| mission-039/spectre-engine | — | Fetch: `couldn't find remote ref` | NO PUBLICADA | Reintentar fetch cuando exista |
 
 ## Funcionalidades y consumidores
 
@@ -37,7 +37,7 @@ llegar a COMPILADO/VERIFICADO; todo Win32/CEF queda INTEGRADO como máximo.
 | TabManager único | Horizon/Atlas | `tab_manager.cpp` | Shell completo | INTEGRADO |
 | Home + wallpaper | Horizon/Leviathan | `new_tab.html`, `home.js`, CSP | CEF main frame | INTEGRADO; tests Node |
 | Sidebar eliminada | Horizon | `native_shell.cpp` | Ventana | VERIFICADO por guard |
-| Feather observador | Phantom | `feather_engine.cpp` + `feather.rs` | Menú/Ajustes | INTEGRADO; medido por Phantom en su build |
+| Feather observador | Phantom/Verde | `feather_engine.cpp` + `feather.rs` | Menú/Ajustes | INTEGRADO; cache corregido a `(pid, created)`; medido por Phantom en su build |
 | Privacy Center | Nexus | `privacy.rs` + FFI | **Ninguno en C++ todavía** | IMPLEMENTADO; sin UI |
 | Recovery Engine | Nexus | `recovery.rs` + FFI | **Ninguno en C++ todavía** | IMPLEMENTADO; sin UI |
 | Maintenance | Fortress M0049 | `maintenance.rs` | **Ninguno** | IMPLEMENTADO; sin FFI/UI |
@@ -51,9 +51,8 @@ llegar a COMPILADO/VERIFICADO; todo Win32/CEF queda INTEGRADO como máximo.
 - `privacy.rs`, `recovery.rs` y `maintenance.rs` compilan y prueban, pero no
   tienen pantalla ni llamada desde el shell: no deben presentarse como
   funcionalidad de producto.
-- El cache `known_own` de Phantom indexa solo por PID. Un PID reutilizado por
-  otro proceso podría contarse como propio durante un tick. Es un riesgo de
-  métricas, no de seguridad; ver UNITY-BACKLOG.
+- El cache `known_own` de Phantom indexaba solo por PID; corregido en esta
+  rama a `(pid, creation_time)`. Queda compilar/verificar en Windows.
 - Sentinel y Phantom usan el árbol anterior a la eliminación de sidebar; un
   merge completo reintroduciría símbolos prohibidos. Por eso se integran
   commits y archivos, no ramas completas.
