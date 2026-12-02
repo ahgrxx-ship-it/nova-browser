@@ -16,6 +16,7 @@
 #include "cef_page_commands.h"
 #include "find_bar.h"
 #include "internal_navigation.h"
+#include "permission_policy.h"
 
 #include <shellapi.h>
 #include <algorithm>
@@ -28,6 +29,7 @@
 #include <map>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include <utility>
 #include "include/cef_app.h"
@@ -1138,9 +1140,47 @@ class CefHost final : public BrowserCommands,
   CefRefPtr<CefPermissionHandler> GetPermissionHandler() override { return this; }
 
   // The Privacy Center stores permissions per site; these handlers are what
-  // makes them effective. Unknown or unreadable origins are denied rather than
-  // delegated, and every answer is remembered in the same profile row the
-  // panel edits.
+  // makes them effective. Both callbacks build the same request and ask the
+  // pure policy in permission_policy.h, so a stored BLOCK refuses a mixed
+  // prompt instead of being delegated to Chromium. Unknown or unreadable
+  // origins are denied rather than delegated, and every answer is remembered
+  // in the same profile row the panel edits.
+  nort::permissions::Request StoredPermissions(const std::wstring& host) const {
+    nort::permissions::Request request;
+    request.stored[static_cast<int>(nort::permissions::Kind::Camera)] = StoredPermission(host, 0);
+    request.stored[static_cast<int>(nort::permissions::Kind::Microphone)] = StoredPermission(host, 1);
+    request.stored[static_cast<int>(nort::permissions::Kind::Geolocation)] = StoredPermission(host, 2);
+    request.stored[static_cast<int>(nort::permissions::Kind::Notifications)] = StoredPermission(host, 3);
+    return request;
+  }
+
+  static std::wstring PermissionWording(unsigned managed) {
+    std::vector<std::wstring> parts;
+    using nort::permissions::HasKind;
+    using nort::permissions::Kind;
+    if (HasKind(managed, Kind::Camera)) parts.emplace_back(NortText(L"your camera", L"tu c\u00e1mara"));
+    if (HasKind(managed, Kind::Microphone)) parts.emplace_back(NortText(L"your microphone", L"tu micr\u00f3fono"));
+    if (HasKind(managed, Kind::Geolocation)) parts.emplace_back(NortText(L"your location", L"tu ubicaci\u00f3n"));
+    if (HasKind(managed, Kind::Notifications))
+      parts.emplace_back(NortText(L"to show notifications", L"mostrar notificaciones"));
+    std::wstring text;
+    for (std::size_t index = 0; index < parts.size(); ++index) {
+      if (index) text += index + 1 == parts.size() ? NortText(L" and ", L" y ") : L", ";
+      text += parts[index];
+    }
+    return text;
+  }
+
+  // Asks once for the whole request and remembers the answer for every kind in
+  // it, so a later prompt does not ask again for the same site.
+  bool ResolvePermissions(const std::wstring& host, unsigned managed) {
+    const bool granted = AskPermission(host, PermissionWording(managed));
+    for (int kind = 0; kind < nort::permissions::kKindCount; ++kind) {
+      if ((managed & (1u << kind)) != 0) SavePermission(host, kind, granted ? 1 : 2);
+    }
+    return granted;
+  }
+
   bool OnRequestMediaAccessPermission(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
       const CefString& requesting_origin, uint32_t requested_permissions,
       CefRefPtr<CefMediaAccessCallback> callback) override {
@@ -1151,64 +1191,64 @@ class CefHost final : public BrowserCommands,
     if ((requested_permissions & kCapture) == 0) return false;
     const auto host = OriginHost(requesting_origin);
     if (host.empty()) { callback->Cancel(); return true; }
-    const bool video = (requested_permissions & CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE) != 0;
-    const bool audio = (requested_permissions & CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE) != 0;
-    const int camera = video ? StoredPermission(host, 0) : 1;
-    const int microphone = audio ? StoredPermission(host, 1) : 1;
-    if (camera == 2 || microphone == 2) { callback->Cancel(); return true; }
-    if (camera == 1 && microphone == 1) { callback->Continue(requested_permissions); return true; }
-    std::wstring what;
-    if (video && audio) what = NortText(L"your camera and microphone", L"tu c\u00e1mara y micr\u00f3fono");
-    else if (video) what = NortText(L"your camera", L"tu c\u00e1mara");
-    else what = NortText(L"your microphone", L"tu micr\u00f3fono");
-    if (AskPermission(host, what)) {
-      if (video) SavePermission(host, 0, 1);
-      if (audio) SavePermission(host, 1, 1);
-      callback->Continue(requested_permissions);
-    } else {
-      if (video) SavePermission(host, 0, 2);
-      if (audio) SavePermission(host, 1, 2);
-      callback->Cancel();
+    auto request = StoredPermissions(host);
+    request.camera = (requested_permissions & CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE) != 0;
+    request.microphone = (requested_permissions & CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE) != 0;
+    // CefMediaAccessCallback requires the answer to carry the full requested
+    // mask, so this request is decided as a whole; a blocked row still cancels.
+    const auto decision = nort::permissions::Decide(request);
+    switch (decision.action) {
+      case nort::permissions::Action::Deny:
+        callback->Cancel();
+        return true;
+      case nort::permissions::Action::Allow:
+        callback->Continue(requested_permissions);
+        return true;
+      case nort::permissions::Action::Ask:
+        if (ResolvePermissions(host, decision.managed)) callback->Continue(requested_permissions);
+        else callback->Cancel();
+        return true;
+      case nort::permissions::Action::Delegate:
+        break;
     }
-    return true;
+    return false;
   }
 
   bool OnShowPermissionPrompt(CefRefPtr<CefBrowser>, uint64_t,
       const CefString& requesting_origin, uint32_t requested_permissions,
       CefRefPtr<CefPermissionPromptCallback> callback) override {
     if (!callback) return false;
-    constexpr uint32_t kHandled = CEF_PERMISSION_TYPE_GEOLOCATION | CEF_PERMISSION_TYPE_NOTIFICATIONS;
-    const uint32_t kinds = requested_permissions & kHandled;
-    // A mixed prompt is left to the browser default so no request is dropped.
-    if (kinds == 0 || (requested_permissions & ~kHandled) != 0) return false;
+    constexpr uint32_t kManaged = CEF_PERMISSION_TYPE_CAMERA_STREAM |
+                                  CEF_PERMISSION_TYPE_MIC_STREAM |
+                                  CEF_PERMISSION_TYPE_GEOLOCATION |
+                                  CEF_PERMISSION_TYPE_NOTIFICATIONS;
+    if ((requested_permissions & kManaged) == 0) return false;
     const auto host = OriginHost(requesting_origin);
     if (host.empty()) { callback->Continue(CEF_PERMISSION_RESULT_DENY); return true; }
-    const bool geo = (kinds & CEF_PERMISSION_TYPE_GEOLOCATION) != 0;
-    const bool notify = (kinds & CEF_PERMISSION_TYPE_NOTIFICATIONS) != 0;
-    const int location = geo ? StoredPermission(host, 2) : 1;
-    const int notifications = notify ? StoredPermission(host, 3) : 1;
-    if (location == 2 || notifications == 2) {
-      callback->Continue(CEF_PERMISSION_RESULT_DENY);
-      return true;
+    auto request = StoredPermissions(host);
+    request.camera = (requested_permissions & CEF_PERMISSION_TYPE_CAMERA_STREAM) != 0;
+    request.microphone = (requested_permissions & CEF_PERMISSION_TYPE_MIC_STREAM) != 0;
+    request.geolocation = (requested_permissions & CEF_PERMISSION_TYPE_GEOLOCATION) != 0;
+    request.notifications = (requested_permissions & CEF_PERMISSION_TYPE_NOTIFICATIONS) != 0;
+    // One callback answers the whole prompt, so an unmanaged type cannot be
+    // granted here on the strength of a NORT answer.
+    request.other_types = (requested_permissions & ~kManaged) != 0;
+    const auto decision = nort::permissions::Decide(request);
+    switch (decision.action) {
+      case nort::permissions::Action::Deny:
+        callback->Continue(CEF_PERMISSION_RESULT_DENY);
+        return true;
+      case nort::permissions::Action::Allow:
+        callback->Continue(CEF_PERMISSION_RESULT_ACCEPT);
+        return true;
+      case nort::permissions::Action::Ask:
+        callback->Continue(ResolvePermissions(host, decision.managed) ? CEF_PERMISSION_RESULT_ACCEPT
+                                                                     : CEF_PERMISSION_RESULT_DENY);
+        return true;
+      case nort::permissions::Action::Delegate:
+        break;
     }
-    if (location == 1 && notifications == 1) {
-      callback->Continue(CEF_PERMISSION_RESULT_ACCEPT);
-      return true;
-    }
-    std::wstring what;
-    if (geo && notify) what = NortText(L"your location and to show notifications", L"tu ubicaci\u00f3n y mostrar notificaciones");
-    else if (geo) what = NortText(L"your location", L"tu ubicaci\u00f3n");
-    else what = NortText(L"to show notifications", L"mostrar notificaciones");
-    if (AskPermission(host, what)) {
-      if (geo) SavePermission(host, 2, 1);
-      if (notify) SavePermission(host, 3, 1);
-      callback->Continue(CEF_PERMISSION_RESULT_ACCEPT);
-    } else {
-      if (geo) SavePermission(host, 2, 2);
-      if (notify) SavePermission(host, 3, 2);
-      callback->Continue(CEF_PERMISSION_RESULT_DENY);
-    }
-    return true;
+    return false;
   }
 
   void OnFindResult(CefRefPtr<CefBrowser> browser, int, int count,

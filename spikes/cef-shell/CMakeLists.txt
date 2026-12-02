@@ -118,6 +118,13 @@ target_include_directories(menu_layout_test PRIVATE src)
 add_test(NAME menu_layout COMMAND menu_layout_test)
 set_tests_properties(menu_layout PROPERTIES TIMEOUT 15)
 
+# A blocked permission must refuse a mixed prompt instead of delegating it.
+add_executable(permission_policy_test tests/permission_policy_test.cpp)
+target_compile_features(permission_policy_test PRIVATE cxx_std_20)
+target_include_directories(permission_policy_test PRIVATE src)
+add_test(NAME permission_policy COMMAND permission_policy_test)
+set_tests_properties(permission_policy PROPERTIES TIMEOUT 15)
+
 find_program(PYTHON_EXECUTABLE NAMES python3 python)
 if(PYTHON_EXECUTABLE)
   add_test(NAME ffi_operations
