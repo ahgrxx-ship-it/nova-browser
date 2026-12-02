@@ -245,6 +245,21 @@ bool TabManager::SetGroupCollapsed(int id, bool collapsed) {
   return false;
 }
 
+std::vector<int> TabManager::VisibleTabs() const {
+  std::vector<int> visible;
+  visible.reserve(tabs_.size());
+  for (const auto& tab : tabs_) {
+    if (tab.group != 0 && tab.id != active_id_) {
+      const auto* group = FindGroup(tab.group);
+      // An assignment to a missing group is hidden nowhere: show it rather
+      // than lose access to a tab whose registry entry was deleted.
+      if (group && group->collapsed) continue;
+    }
+    visible.push_back(tab.id);
+  }
+  return visible;
+}
+
 bool TabManager::RemoveGroup(int id) {
   const auto found = std::find_if(groups_.begin(), groups_.end(),
       [id](const TabGroup& group) { return group.id == id; });

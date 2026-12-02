@@ -531,25 +531,23 @@ class CefHost final : public BrowserCommands,
     CloseBrowserTab(tabs_.ActiveId());
   }
 
-  void CloseTab(std::size_t index) override {
-    if (shutting_down_) return;
-    const int id = tabs_.IdAt(index);
-    if (tabs_.Tabs().size() == 1 && tabs_.Find(id)) { CloseWindow(); return; }
+  void CloseTab(int id) override {
+    if (shutting_down_ || !tabs_.Find(id)) return;
+    if (tabs_.Tabs().size() == 1) { CloseWindow(); return; }
     CloseBrowserTab(id);
   }
 
-  void SelectTab(std::size_t index) override {
+  void SelectTab(int id) override {
     if (shutting_down_) return;
-    const int id = tabs_.IdAt(index);
     const auto* tab = tabs_.Find(id);
-    if (tabs_.Select(id) || (tab && tab->pending)) RefreshActive(true);
+    if (!tab) return;
+    if (tabs_.Select(id) || tab->pending) RefreshActive(true);
   }
 
   // Right-click on the native tab strip. The manager owns every decision so
   // the menu stays a thin projection of the single tab model.
-  void ShowTabMenu(std::size_t index, POINT screen) override {
+  void ShowTabMenu(int id, POINT screen) override {
     if (shutting_down_) return;
-    const int id = tabs_.IdAt(index);
     const auto* tab = tabs_.Find(id);
     if (!tab) return;
     if (tabs_.ActiveId() != id) { tabs_.Select(id); RefreshActive(false); }
@@ -565,9 +563,15 @@ class CefHost final : public BrowserCommands,
     AppendMenuW(menu, MF_STRING, 4,
                 tab->muted ? NortText(L"Unmute tab", L"Activar sonido")
                            : NortText(L"Mute tab", L"Silenciar pesta\u00f1a"));
-    if (grouped)
+    if (grouped) {
+      const auto* group = tabs_.FindGroup(tab->group);
+      AppendMenuW(menu, MF_STRING, 9,
+                  group && group->collapsed
+                      ? NortText(L"Expand group", L"Desplegar grupo")
+                      : NortText(L"Collapse group", L"Plegar grupo"));
+      AppendMenuW(menu, MF_STRING, 10, NortText(L"Delete group", L"Borrar grupo"));
       AppendMenuW(menu, MF_STRING, 7, NortText(L"Remove from group", L"Quitar del grupo"));
-    else
+    } else
       AppendMenuW(menu, MF_STRING, 6, NortText(L"New group from tab", L"Nuevo grupo con esta pesta\u00f1a"));
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING | (tabs_.UndoCount() ? 0u : MF_GRAYED), 8,
@@ -603,6 +607,26 @@ class CefHost final : public BrowserCommands,
       case 8:
         if (tabs_.Undo()) RefreshTabs();
         break;
+      case 9: {
+        const auto* group = tabs_.FindGroup(tab->group);
+        if (!group) break;
+        if (!tabs_.SetGroupCollapsed(group->id, !group->collapsed)) break;
+        RefreshTabs();
+        SaveSession();
+        shell_.SetStatus(group->collapsed
+            ? NortText(L"Group expanded", L"Grupo desplegado")
+            : NortText(L"Group collapsed", L"Grupo plegado"));
+        break;
+      }
+      case 10: {
+        // Deleting a group never closes its tabs: they return ungrouped.
+        const int group = tabs_.GroupOf(id);
+        if (group <= 0 || !tabs_.RemoveGroup(group)) break;
+        RefreshTabs();
+        SaveSession();
+        shell_.SetStatus(NortText(L"Group deleted, tabs kept", L"Grupo borrado, pesta\u00f1as conservadas"));
+        break;
+      }
       default: break;
     }
   }
@@ -1586,7 +1610,8 @@ class CefHost final : public BrowserCommands,
     tab->visit_title = title.ToString();
     if (tab->title == name) return;
     tab->title = name;
-    shell_.SetTabTitle(tabs_.IndexOf(tab->id), tab->title);
+    // By identifier: with a collapsed group the model index is not the row.
+    shell_.SetTabTitleFor(tab->id, tab->title);
     if (tab->id == tabs_.ActiveId() && !tab->restoring) shell_.SetStatus(tab->title);
     SaveSession();
   }
@@ -1989,21 +2014,30 @@ class CefHost final : public BrowserCommands,
   }
 
   void RefreshTabs() {
+    // Only the tabs the strip may show: a collapsed group keeps its tabs alive
+    // but leaves the active one alone, so an index would select the wrong tab.
+    const auto visible = tabs_.VisibleTabs();
     std::vector<std::wstring> titles;
-    titles.reserve(tabs_.Tabs().size());
+    titles.reserve(visible.size());
     std::vector<int> ids;
-    ids.reserve(tabs_.Tabs().size());
-    for (const auto& tab : tabs_.Tabs()) {
+    ids.reserve(visible.size());
+    std::vector<int> group_colors;
+    group_colors.reserve(visible.size());
+    for (const int id : visible) {
+      const auto* tab = tabs_.Find(id);
+      if (!tab) continue;
       std::wstring title;
-      if (tab.pinned) title += L"\u2022 ";
-      if (tab.group > 0) title += L"\u25a3 ";
-      if (tab.muted) title += L"\u00d7 ";
-      if (tab.pending) title += tab.optimized ? L"\u25c7 " : L"\u25cb ";
-      title += tab.title;
+      if (tab->pinned) title += L"\u2022 ";
+      if (tab->group > 0) title += L"\u25a3 ";
+      if (tab->muted) title += L"\u00d7 ";
+      if (tab->pending) title += tab->optimized ? L"\u25c7 " : L"\u25cb ";
+      title += tab->title;
+      const auto* group = tab->group > 0 ? tabs_.FindGroup(tab->group) : nullptr;
       titles.push_back(std::move(title));
-      ids.push_back(tab.id);
+      ids.push_back(id);
+      group_colors.push_back(group ? group->color : -1);
     }
-    shell_.SetTabs(titles, ids);
+    shell_.SetTabs(titles, ids, group_colors);
     RefreshActive(false);
   }
 
@@ -2029,7 +2063,11 @@ class CefHost final : public BrowserCommands,
         ShowWindow(entry.container, browser_id == id ? SW_SHOWNA : SW_HIDE);
     }
     if (const auto* tab = tabs_.Find(id)) {
-      shell_.SetSelectedTab(tabs_.IndexOf(id));
+      const auto visible = tabs_.VisibleTabs();
+      const auto at = std::find(visible.begin(), visible.end(), id);
+      shell_.SetSelectedTab(at == visible.end()
+                                ? 0
+                                : static_cast<int>(std::distance(visible.begin(), at)));
       shell_.SetAddress(tab->address, displayed_tab_id_ != id);
       displayed_tab_id_ = id;
       shell_.SetStatus(tab->restoring ? NortText(L"Restoring tab",L"Restaurando pestaña") : tab->title);

@@ -102,6 +102,10 @@ class TabManager {
   bool RestoreWorkspaces(std::vector<Workspace> workspaces);
   const TabGroup* FindGroup(int id) const;
   const std::vector<TabGroup>& Groups() const { return groups_; }
+  // Identifiers the tab strip should render, in tab order: every tab whose
+  // group is expanded, plus the active tab even when its group is collapsed, so
+  // the page the user is looking at can always be found and closed.
+  std::vector<int> VisibleTabs() const;
   bool AssignGroup(int id, int group);
   bool AssignGroupTo(const std::vector<int>& ids, int group);
   int GroupOf(int id) const;

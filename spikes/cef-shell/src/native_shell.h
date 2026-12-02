@@ -12,13 +12,15 @@ class BrowserCommands {
   virtual ~BrowserCommands() = default;
   virtual void NewTab() = 0;
   virtual void CloseActiveTab() = 0;
-  virtual void CloseTab(std::size_t index) = 0;
-  virtual void SelectTab(std::size_t index) = 0;
+  // Tab identifiers, never strip positions: a collapsed group hides rows, so
+  // an index would address a different tab than the one the user clicked.
+  virtual void CloseTab(int tab) = 0;
+  virtual void SelectTab(int tab) = 0;
   virtual void CycleTab(bool backwards) = 0;
   virtual void ReopenClosedTab() = 0;
   virtual void SearchTabs() = 0;
   virtual void CommandCenter() = 0;
-  virtual void ShowTabMenu(std::size_t index, POINT screen) = 0;
+  virtual void ShowTabMenu(int tab, POINT screen) = 0;
   virtual void FinishTabClose(int browser_id) = 0;
   virtual void ContinueWindowClose() = 0;
   virtual void Navigate(const std::wstring& address) = 0;
@@ -55,10 +57,16 @@ class NativeShell {
   void SetDownloadActivity(bool active);
   void EnableSettings() { EnableWindow(settings_, TRUE); }
   bool SettingsEnabled() const { return IsWindowEnabled(settings_) != FALSE; }
-  void SetTabs(const std::vector<std::wstring>& titles, const std::vector<int>& ids);
+  // group_colors aligns with ids: -1 for an ungrouped tab, otherwise the
+  // group's palette slot (0..kMaxGroupColor).
+  void SetTabs(const std::vector<std::wstring>& titles, const std::vector<int>& ids,
+               const std::vector<int>& group_colors = {});
   // Takes ownership of an HICON created for this tab. Null clears it.
   void SetTabIcon(int id, HICON icon);
   void SetTabTitle(int index, const std::wstring& title);
+  // Updates the row of a tab by identifier. A tab hidden by a collapsed group
+  // has no row; its title is rebuilt when the group is expanded.
+  void SetTabTitleFor(int id, const std::wstring& title);
   void SetSelectedTab(int index);
   void SetAddress(const std::wstring& address, bool force = false);
   void FocusAddress();
@@ -130,6 +138,7 @@ class NativeShell {
   bool suggestions_allowed_ = false, setting_address_ = false;
   std::map<int, HICON> site_icons_;
   std::map<int, bool> loading_tabs_;
+  std::map<int, int> group_colors_;
   bool address_edited_ = false;
   std::wstring committed_address_;
   Transport transport_ = Transport::Unknown;
@@ -139,6 +148,7 @@ class NativeShell {
   bool loading_ = false;
   bool favorite_saved_ = false;
   int pressed_close_ = -1;
+  int TabIdAt(int index) const;
   int hover_tab_ = -1;
   bool hover_close_ = false;
   HFONT font_ = nullptr;
