@@ -118,7 +118,7 @@ void PrivacyPanel::Act(int id) {
   } else if (id == PRV_CLEAR) {
     if (!have_site_) return;
     if (MessageBoxW(window_,
-            (NortText(L"Delete visits, favorites and permissions stored for ", L"Eliminar visitas, favoritos y permisos guardados de ") + host_ + L"?").c_str(),
+            (NortText(L"Delete visits, favorites, downloads and permissions stored for ", L"Eliminar visitas, favoritos, descargas y permisos guardados de ") + host_ + L"?").c_str(),
             NortText(L"Clear site data", L"Borrar datos del sitio"), MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES) {
       return;
     }
@@ -169,10 +169,15 @@ void PrivacyPanel::Populate(CefRefPtr<CefListValue> rows) {
     if (site.host.empty()) continue;
     site.visits = static_cast<int>(row->GetInt("visits"));
     site.bookmarks = static_cast<int>(row->GetInt("bookmarks"));
+    site.downloads = static_cast<int>(row->GetInt("downloads"));
     sites_.push_back(site);
     std::wstring label = site.host + L"   \u00b7   " + std::to_wstring(site.visits) +
         NortText(L" visits \u00b7 ", L" visitas \u00b7 ") + std::to_wstring(site.bookmarks) +
         NortText(L" favorites", L" favoritos");
+    if (site.downloads > 0) {
+      label += L" \u00b7 " + std::to_wstring(site.downloads) +
+          NortText(L" downloads", L" descargas");
+    }
     SendMessageW(list, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(label.c_str()));
   }
   int selected = -1;

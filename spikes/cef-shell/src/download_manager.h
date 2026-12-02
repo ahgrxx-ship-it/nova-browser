@@ -33,7 +33,7 @@ class DownloadManager {
   struct Transfer {
     int browser_id;
     std::wstring name, origin, stage;
-    std::string record;
+    std::string source, record;
     Phase phase = Phase::Offered;
     std::int64_t received = 0, total = -1, speed = 0;
     CefRefPtr<CefBeforeDownloadCallback> accept;

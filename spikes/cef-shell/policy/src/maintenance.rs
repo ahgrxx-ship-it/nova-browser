@@ -1,7 +1,7 @@
 //! M0049/FORTRESS SQLite singularity: bounded growth and safe compaction.
 //! No durability guarantee is weakened; VACUUM only runs on an idle connection
 //! with no open transaction. Synthetic profiles only.
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::Connection;
 use serde::Serialize;
 use std::path::Path;
 
@@ -32,7 +32,7 @@ pub fn stats(db: &Connection, directory: &Path) -> rusqlite::Result<DbStats> {
 /// Returns rows deleted. A non-positive `keep_last` clears history.
 pub fn prune_visits(db: &Connection, keep_last: i64) -> rusqlite::Result<usize> {
     if keep_last <= 0 {
-        return db.execute("DELETE FROM visits", []).map(|n| n);
+        return db.execute("DELETE FROM visits", []);
     }
     let max_id: i64 = db.query_row("SELECT COALESCE(MAX(id),0) FROM visits", [], |r| r.get(0))?;
     let cutoff = max_id.saturating_sub(keep_last);
@@ -49,7 +49,7 @@ pub fn compact_if_wasteful(
     directory: &Path,
     max_bytes: u64,
 ) -> rusqlite::Result<bool> {
-    if db.is_autocommit() == false {
+    if !db.is_autocommit() {
         return Ok(false);
     }
     let s = stats(db, directory)?;

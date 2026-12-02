@@ -148,21 +148,22 @@ pub struct SiteData {
     pub host: String,
     pub visits: i64,
     pub bookmarks: i64,
+    pub downloads: i64,
 }
 
 /// Plain inventory derived from what is actually stored. `LIKE` is escaped so a
 /// host cannot widen the match; the trailing dot is the label boundary.
 pub fn inventory(db: &Connection) -> rusqlite::Result<Vec<SiteData>> {
     let mut map: std::collections::BTreeMap<String, SiteData> = std::collections::BTreeMap::new();
-    // Download records carry no origin, so they are deliberately not counted:
-    // a per-site number that is always zero would be a false inventory.
+    let empty = |host: String| SiteData {
+        host,
+        visits: 0,
+        bookmarks: 0,
+        downloads: 0,
+    };
     let add = |map: &mut std::collections::BTreeMap<String, SiteData>, url: &str, field: u8| {
         if let Some(host) = host_of(url) {
-            let entry = map.entry(host.clone()).or_insert_with(|| SiteData {
-                host,
-                visits: 0,
-                bookmarks: 0,
-            });
+            let entry = map.entry(host.clone()).or_insert_with(|| empty(host));
             match field {
                 0 => entry.visits += 1,
                 _ => entry.bookmarks += 1,
@@ -180,6 +181,17 @@ pub fn inventory(db: &Connection) -> rusqlite::Result<Vec<SiteData>> {
         .query_map([], |r| r.get::<_, String>(0))?
     {
         add(&mut map, &row?, 1);
+    }
+    // Downloads store the normalized host directly (never a full URL), so a
+    // row is already an attributed record. Rows from before v8 stay unattributed.
+    for row in db
+        .prepare("SELECT source FROM download_records WHERE source<>''")?
+        .query_map([], |r| r.get::<_, String>(0))?
+    {
+        let host = row?;
+        map.entry(host.clone())
+            .or_insert_with(|| empty(host))
+            .downloads += 1;
     }
     Ok(map.into_values().collect())
 }
@@ -206,6 +218,9 @@ pub fn clear_site(db: &Connection, host: &str) -> rusqlite::Result<usize> {
             }
         }
     }
+    // The downloaded files stay on disk; only this profile's records go, and
+    // only when the record is attributed to the same parsed host.
+    removed += db.execute("DELETE FROM download_records WHERE source=?1", [&host])?;
     db.execute("DELETE FROM site_permissions WHERE host=?1", [&host])?;
     Ok(removed)
 }
@@ -310,15 +325,38 @@ mod tests {
         store.visit("https://b.example/x", "B").unwrap();
         // The host appears only in another site's query: it must survive.
         store.visit("https://c.example/?u=a.example", "C").unwrap();
+        store
+            .0
+            .execute(
+                "INSERT INTO download_records(name,state,source) VALUES('a.bin','complete','a.example')",
+                [],
+            )
+            .unwrap();
+        store
+            .0
+            .execute(
+                "INSERT INTO download_records(name,state) VALUES('legacy.bin','complete')",
+                [],
+            )
+            .unwrap();
         let inv = inventory(&store.0).unwrap();
         let a = inv.iter().find(|s| s.host == "a.example").unwrap();
-        assert_eq!((a.visits, a.bookmarks), (2, 1));
+        assert_eq!((a.visits, a.bookmarks, a.downloads), (2, 1, 1));
         let removed = clear_site(&store.0, "a.example").unwrap();
-        assert_eq!(removed, 3);
+        assert_eq!(removed, 4);
         assert!(inventory(&store.0)
             .unwrap()
             .iter()
             .all(|s| s.host != "a.example"));
         assert_eq!(store.list(true, i64::MAX, "").unwrap().len(), 2);
+        // The unattributed legacy row survives a selective clear.
+        assert_eq!(
+            store
+                .0
+                .query_row("SELECT count(*) FROM download_records", [], |r| r
+                    .get::<_, i64>(0))
+                .unwrap(),
+            1
+        );
     }
 }

@@ -28,7 +28,7 @@ class PrivacyPanel {
   std::optional<slate::Theme> theme_;
   struct Site {
     std::wstring host;
-    int visits = 0, bookmarks = 0;
+    int visits = 0, bookmarks = 0, downloads = 0;
   };
   std::vector<Site> sites_;
   std::wstring host_;

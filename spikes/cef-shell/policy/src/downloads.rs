@@ -19,6 +19,26 @@ pub fn migrate(tx: &Transaction<'_>) -> rusqlite::Result<()> {
         PRAGMA user_version=4;")
 }
 
+/// v8: attribute a download to the site that started it, so the privacy
+/// inventory can report it and a selective clear can drop only its records.
+/// Only the lowercase host is stored; paths and query strings may carry
+/// tokens and are never persisted. Existing rows keep an empty source.
+pub fn migrate_origin(tx: &Transaction<'_>) -> rusqlite::Result<()> {
+    tx.execute_batch(
+        "ALTER TABLE download_records ADD COLUMN source TEXT NOT NULL DEFAULT '';
+         PRAGMA user_version=8;",
+    )
+}
+
+/// Normalizes the origin reported with a download into a stored host. An absent
+/// origin stays empty; an unparsable one is rejected instead of guessed.
+fn source_host(origin: &str) -> rusqlite::Result<String> {
+    if origin.is_empty() {
+        return Ok(String::new());
+    }
+    crate::privacy::host_of(origin).ok_or_else(io_error)
+}
+
 pub(crate) fn unsafe_name(name: &str) -> bool {
     let stem = name
         .split('.')
@@ -382,9 +402,18 @@ fn publish_new(source: &Path, dest: &Path) -> io::Result<()> {
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "lowercase")]
 enum Command {
-    List { before: String },
-    Folder { folder: String },
-    Prepare { folder: String, name: String },
+    List {
+        before: String,
+    },
+    Folder {
+        folder: String,
+    },
+    Prepare {
+        folder: String,
+        name: String,
+        #[serde(default)]
+        origin: String,
+    },
     Complete,
     Canceled,
     Failed,
@@ -423,10 +452,15 @@ impl Transfers {
                 db.execute("INSERT INTO download_options VALUES(1,?1) ON CONFLICT(id) DO UPDATE SET folder=excluded.folder",[&folder])?;
                 Ok(json!({"action":"folder","folder":folder}))
             }
-            Command::Prepare { folder, name } => {
+            Command::Prepare {
+                folder,
+                name,
+                origin,
+            } => {
                 if self.0.contains_key(&id) || self.0.len() >= 8 {
                     return Err(io_error());
                 }
+                let source = source_host(&origin)?;
                 let configured = db
                     .query_row("SELECT folder FROM download_options WHERE id=1", [], |r| {
                         r.get::<_, String>(0)
@@ -439,8 +473,8 @@ impl Transfers {
                 )
                 .map_err(|_| io_error())?;
                 db.execute(
-                    "INSERT INTO download_records(name,state) VALUES(?1,'interrupted')",
-                    [&name],
+                    "INSERT INTO download_records(name,state,source) VALUES(?1,'interrupted',?2)",
+                    params![name, source],
                 )?;
                 stage.row = db.last_insert_rowid();
                 let reply =
@@ -485,6 +519,22 @@ impl Transfers {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn download_origin_keeps_only_the_host() {
+        assert_eq!(
+            source_host("https://Example.COM:8443/a?q=1#part").unwrap(),
+            "example.com"
+        );
+        assert_eq!(source_host("").unwrap(), "");
+        for origin in [
+            "https://user:pass@example.com/file",
+            "file:///etc/passwd",
+            "not a url",
+        ] {
+            assert!(source_host(origin).is_err(), "{origin}");
+        }
+    }
+
     #[test]
     fn restricts_untrusted_names() {
         for n in [
