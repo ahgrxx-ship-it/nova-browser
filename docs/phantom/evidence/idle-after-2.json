@@ -1,0 +1,55 @@
+{
+  "profile": "C:\\Users\\Admin\\Desktop\\NORT-Builds\\M0026-Phantom\\bench\\idle-5-base\\storage\\NORT Browser",
+  "exe": "C:\\Users\\Admin\\Desktop\\NORT-Builds\\M0026-Phantom\\build\\package\\NORT.exe",
+  "window_ms": 0.0,
+  "idle": {
+    "duration_seconds": 15.017780199999834,
+    "logical_processors": 6,
+    "stable_endpoint_cohort": false,
+    "new_processes_at_endpoint": 1,
+    "exited_processes_at_endpoint": 1,
+    "cpu_one_core_percent": 3.4334301949632056,
+    "cpu_machine_percent": 0.5722383658272009,
+    "private_commit_bytes_end": 253952000,
+    "working_set_sum_bytes_end": 370139136,
+    "process_count_end": 6,
+    "processes": [
+      {
+        "pid": 11324,
+        "cpu_seconds": 0.359375,
+        "private_bytes": 127320064,
+        "working_set_bytes": 158535680
+      },
+      {
+        "pid": 11656,
+        "cpu_seconds": 0.09375,
+        "private_bytes": 72040448,
+        "working_set_bytes": 73302016
+      },
+      {
+        "pid": 16200,
+        "cpu_seconds": 0.0625,
+        "private_bytes": 12746752,
+        "working_set_bytes": 33861632
+      },
+      {
+        "pid": 10440,
+        "cpu_seconds": 0,
+        "private_bytes": 7385088,
+        "working_set_bytes": 16654336
+      },
+      {
+        "pid": 19304,
+        "cpu_seconds": 0,
+        "private_bytes": 19914752,
+        "working_set_bytes": 57053184
+      }
+    ],
+    "limitations": [
+      "Working sets sum shared pages; not unique RAM",
+      "Private commit is PrivateUsage",
+      "Endpoint sampling can miss short-lived processes",
+      "No GPU, function or work-throughput attribution"
+    ]
+  }
+}
