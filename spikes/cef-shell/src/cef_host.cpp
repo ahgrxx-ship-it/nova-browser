@@ -13,6 +13,7 @@
 #include "temporary_profile.h"
 #include "trace_probe.h"
 #include "cef_page_commands.h"
+#include "find_bar.h"
 #include "internal_navigation.h"
 
 #include <shellapi.h>
@@ -393,6 +394,25 @@ class CefHost final : public BrowserCommands,
     RefreshTabs();  // Materializes the restored tab as the active pending tab.
   }
 
+  void SearchTabs() override {
+    if (shutting_down_) return;
+    tab_search_.Show(shell_.Window(),
+        [this](const std::wstring& query) {
+          std::vector<TabSearchRow> rows;
+          for (const int id : tabs_.Search(query)) {
+            const auto* tab = tabs_.Find(id);
+            if (!tab) continue;
+            rows.push_back(TabSearchRow{id, tabs_.IndexOf(id), tab->title, tab->address});
+          }
+          return rows;
+        },
+        [this](int id) {
+          if (!tabs_.Find(id)) return;
+          tabs_.Select(id);
+          RefreshActive(true);
+        });
+  }
+
   void FinishTabClose(int browser_id) override {
     auto entry = browsers_.find(browser_id);
     if (entry == browsers_.end() || !entry->second.container) return;
@@ -510,6 +530,14 @@ class CefHost final : public BrowserCommands,
       return;
     }
     downloads_.CancelAndThen(id, std::move(close));
+  }
+
+  void ShowFindBar() {
+    find_bar_.Show(shell_.Window(), [this](const std::wstring& text, bool forward,
+                                           bool match_case, bool next) {
+      if (const auto browser = ActiveBrowser())
+        nort::atlas::FindInPage(browser, CefString(text), forward, match_case, next);
+    });
   }
 
   void DuplicateTab() {
@@ -673,8 +701,14 @@ class CefHost final : public BrowserCommands,
         (event.modifiers & EVENTFLAG_CONTROL_DOWN) != 0,
         (event.modifiers & EVENTFLAG_SHIFT_DOWN) != 0,
         (event.modifiers & EVENTFLAG_ALT_DOWN) != 0);
-    if (command && !(event.modifiers & EVENTFLAG_IS_REPEAT) &&
-        nort::atlas::ExecutePageCommand(browser, *command)) return true;
+    if (command && !(event.modifiers & EVENTFLAG_IS_REPEAT)) {
+      if (nort::atlas::ExecutePageCommand(browser, *command)) return true;
+      // Alloy has no Chromium find bubble; the native bar forwards the query
+      // to the existing Atlas FindInPage API. Chrome runtime keeps its own.
+      if (*command == nort::atlas::PageCommand::Find) { ShowFindBar(); return true; }
+      if (*command == nort::atlas::PageCommand::FindNext && find_bar_.FindNext(true)) return true;
+      if (*command == nort::atlas::PageCommand::FindPrevious && find_bar_.FindNext(false)) return true;
+    }
     return shell_.PostShortcut(event.windows_key_code,
         (event.modifiers & EVENTFLAG_CONTROL_DOWN) != 0,
         (event.modifiers & EVENTFLAG_SHIFT_DOWN) != 0,
@@ -1248,6 +1282,8 @@ class CefHost final : public BrowserCommands,
   LibraryPanel library_{data_};
   DownloadManager downloads_{shell_, data_};
   TabManager tabs_;
+  FindBar find_bar_;
+  TabSearch tab_search_;
   std::map<int, BrowserEntry> browsers_;
   std::map<std::pair<int, int>, HWND> pending_popups_;
   HWND creating_parent_ = nullptr;

@@ -14,6 +14,7 @@ static_assert(!PageShortcut('T', true, false, false));
 static_assert(TabShortcut('T', true, false, false) == TabCommand::NewTab);
 static_assert(TabShortcut('W', true, false, false) == TabCommand::CloseTab);
 static_assert(TabShortcut('T', true, true, false) == TabCommand::ReopenClosed);
+static_assert(TabShortcut('A', true, true, false) == TabCommand::SearchTabs);
 static_assert(TabShortcut(0x09, true, false, false) == TabCommand::NextTab);
 static_assert(TabShortcut(0x09, true, true, false) == TabCommand::PreviousTab);
 static_assert(!TabShortcut('T', true, true, true));

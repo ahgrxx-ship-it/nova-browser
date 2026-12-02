@@ -205,7 +205,7 @@ enum ControlId { kBack = 100, kForward, kReload, kAddress, kGo, kTabs, kNewTab,
                  kSidebarHome, kSidebarFavorites, kSidebarHistory, kSidebarDownloads,
                  kSidebarExtensions, kSidebarPerformance, kSidebarSync, kSidebarProfile, kSidebarSettings };
 constexpr UINT_PTR kSuggestionTimer=1;
-enum Shortcut { kOpen, kClose, kNext, kPrevious, kLocation, kShowDownloads, kReopen };
+enum Shortcut { kOpen, kClose, kNext, kPrevious, kLocation, kShowDownloads, kReopen, kTabSearch };
 constexpr UINT kShortcutMessage = WM_APP + 1;
 constexpr UINT kFinishTabCloseMessage = WM_APP + 2;
 constexpr UINT kContinueWindowCloseMessage = WM_APP + 3;
@@ -1092,6 +1092,7 @@ bool NativeShell::PostShortcut(int key, bool control, bool shift, bool alt, bool
       case nort::atlas::TabCommand::NextTab: shortcut = kNext; break;
       case nort::atlas::TabCommand::PreviousTab: shortcut = kPrevious; break;
       case nort::atlas::TabCommand::ReopenClosed: shortcut = kReopen; break;
+      case nort::atlas::TabCommand::SearchTabs: shortcut = kTabSearch; break;
       default: return false;
     }
   }
@@ -1392,6 +1393,7 @@ LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
         case kNext: browser_.CycleTab(false); return 0;
         case kPrevious: browser_.CycleTab(true); return 0;
         case kReopen: browser_.ReopenClosedTab(); return 0;
+        case kTabSearch: browser_.SearchTabs(); return 0;
       }
       return 0;
     case kFinishTabCloseMessage:

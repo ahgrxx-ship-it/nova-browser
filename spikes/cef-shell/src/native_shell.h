@@ -16,6 +16,7 @@ class BrowserCommands {
   virtual void SelectTab(std::size_t index) = 0;
   virtual void CycleTab(bool backwards) = 0;
   virtual void ReopenClosedTab() = 0;
+  virtual void SearchTabs() = 0;
   virtual void FinishTabClose(int browser_id) = 0;
   virtual void ContinueWindowClose() = 0;
   virtual void Navigate(const std::wstring& address) = 0;
