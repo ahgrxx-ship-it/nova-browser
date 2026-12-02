@@ -54,7 +54,7 @@ else()
   message(WARNING "IPO/LTCG unavailable: ${nort_ipo_msg}")
 endif()
 
-add_library(nort-spike SHARED src/cef_host.cpp src/native_shell.cpp src/site_icons.cpp src/tab_manager.cpp
+add_library(nort-spike SHARED src/cef_host.cpp src/cef_page_commands.cpp src/native_shell.cpp src/site_icons.cpp src/tab_manager.cpp
   src/temporary_profile.cpp src/browser_data.cpp src/profiles.cpp src/package_access.cpp src/bookmark_import.cpp
   src/download_manager.cpp src/feather_engine.cpp src/trace_probe.cpp src/library_panel.cpp src/main_menu.cpp
   src/liquid_paint.cpp src/liquid_material.cpp resources/main_menu.rc resources/library.rc resources/downloads.rc resources/profiles.rc resources/feather.rc)
@@ -95,6 +95,10 @@ set_target_properties(nort-profile-cleaner PROPERTIES
   MSVC_RUNTIME_LIBRARY MultiThreaded)
 
 enable_testing()
+add_executable(page_commands_test tests/page_commands_test.cpp)
+target_compile_features(page_commands_test PRIVATE cxx_std_20)
+target_include_directories(page_commands_test PRIVATE src)
+add_test(NAME page_commands COMMAND page_commands_test)
 add_executable(temporary_profile_test tests/temporary_profile_test.cpp src/temporary_profile.cpp)
 target_compile_features(temporary_profile_test PRIVATE cxx_std_20)
 target_include_directories(temporary_profile_test PRIVATE src)

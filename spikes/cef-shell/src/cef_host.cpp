@@ -12,6 +12,7 @@
 #include "new_tab_html.h"
 #include "temporary_profile.h"
 #include "trace_probe.h"
+#include "cef_page_commands.h"
 
 #include <shellapi.h>
 #include <algorithm>
@@ -176,17 +177,21 @@ class CefHost final : public BrowserCommands,
     return true;
   }
 
-  void OpenExternal(const std::wstring& address, bool new_tab) {
+  void OpenExternal(const std::wstring& address, bool new_tab, bool foreground = true) {
     if (shutting_down_) return;
-    ShowWindow(shell_.Window(), IsIconic(shell_.Window()) ? SW_RESTORE : SW_SHOW);
-    SetForegroundWindow(shell_.Window());
     if (address.empty()) return;
     CefURLParts parts;
     const CefString raw(address);
     const auto utf8 = raw.ToString();
     if (!nort_navigation_input_valid(reinterpret_cast<const std::uint8_t*>(utf8.data()),utf8.size()) ||
         !CefParseURL(raw,parts) || !IsWebUrl(parts) || CefString(&parts.host)=="nort.invalid") return;
+    if (foreground) {
+      ShowWindow(shell_.Window(), IsIconic(shell_.Window()) ? SW_RESTORE : SW_SHOW);
+      SetForegroundWindow(shell_.Window());
+    }
+    const int previous = tabs_.ActiveId();
     if (new_tab && !CreateTab(raw)) return;
+    if (new_tab && !foreground && tabs_.Select(previous)) RefreshActive(false);
     if (!new_tab) {
       external_launch_ = true;
       Navigate(address);
@@ -585,6 +590,12 @@ class CefHost final : public BrowserCommands,
     if (browser->GetIdentifier() != tabs_.ActiveId() || (event.type != KEYEVENT_RAWKEYDOWN && event.type != KEYEVENT_KEYDOWN)) {
       return false;
     }
+    const auto command = nort::atlas::PageShortcut(event.windows_key_code,
+        (event.modifiers & EVENTFLAG_CONTROL_DOWN) != 0,
+        (event.modifiers & EVENTFLAG_SHIFT_DOWN) != 0,
+        (event.modifiers & EVENTFLAG_ALT_DOWN) != 0);
+    if (command && !(event.modifiers & EVENTFLAG_IS_REPEAT) &&
+        nort::atlas::ExecutePageCommand(browser, *command)) return true;
     return shell_.PostShortcut(event.windows_key_code,
         (event.modifiers & EVENTFLAG_CONTROL_DOWN) != 0,
         (event.modifiers & EVENTFLAG_SHIFT_DOWN) != 0,
@@ -594,12 +605,28 @@ class CefHost final : public BrowserCommands,
 
   bool OnOpenURLFromTab(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>,
                         const CefString& target_url,
-                        CefRequestHandler::WindowOpenDisposition, bool user_gesture) override {
+                        CefRequestHandler::WindowOpenDisposition disposition, bool user_gesture) override {
     // Keep user-requested links inside this profile and its navigation policy.
     // Script-created windows still use the separate popup permission path.
     if (user_gesture && !shutting_down_ && browser &&
         browsers_.count(browser->GetIdentifier())) {
-      OpenExternal(target_url.ToWString(), true);
+      switch (disposition) {
+        case CEF_WOD_CURRENT_TAB:
+          OpenExternal(target_url.ToWString(), false);
+          break;
+        case CEF_WOD_NEW_BACKGROUND_TAB:
+          OpenExternal(target_url.ToWString(), true, false);
+          break;
+        case CEF_WOD_NEW_FOREGROUND_TAB:
+        case CEF_WOD_NEW_WINDOW:
+          // A separate owned tab retains this profile until multiwindow support.
+          OpenExternal(target_url.ToWString(), true);
+          break;
+        default:
+          // Private, download and unsupported dispositions must not silently
+          // become ordinary persistent tabs.
+          break;
+      }
     }
     return true;
   }
