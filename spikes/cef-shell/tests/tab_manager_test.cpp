@@ -43,14 +43,16 @@ int main() {
       tab->address = L"https://example.com/";
     }
     restored.Select(1000+count/2);
-    if (!Check(restored.PendingCount() == count-1, "deferred restore count")) return 1;
+    if (!Check(restored.PendingCount() == static_cast<std::size_t>(count) - 1,
+               "deferred restore count")) return 1;
     restored.Select(1000);
     if (!Check(restored.BindPending(1000,7) && restored.ActiveId()==7 &&
                restored.IdAt(0)==7 && restored.Find(7)->title==L"retained title" &&
                restored.Find(7)->address==L"https://example.com/" &&
                !restored.Find(7)->pending && !restored.BindPending(7,8) &&
                !restored.BindPending(1001,7), "materialize once without reorder or collision")) return 1;
-    if (!Check(restored.Remove(1001) && restored.Tabs().size()==count-1 &&
+    if (!Check(restored.Remove(1001) &&
+               restored.Tabs().size() == static_cast<std::size_t>(count) - 1 &&
                restored.ActiveId()==7, "close pending without disturbing loaded tab")) return 1;
   }
   TabManager parked;
@@ -355,5 +357,48 @@ int main() {
                spaces.Workspaces().size() == 1 && spaces.ClosedWorkspaceCount() == 0 &&
                !spaces.RestoreClosedWorkspace(), "workspace delete and recovery")) return 1;
     if (!Check(!spaces.SaveWorkspace(L""), "empty workspace name is rejected")) return 1;
+  }
+
+  // Unknown identifiers are rejected instead of corrupting state.
+  {
+    TabManager invalid;
+    invalid.Add(1);
+    if (!Check(!invalid.Move(9, 0) && !invalid.SetPinned(9, true) &&
+               !invalid.Duplicate(9, 4) && !invalid.AssignGroup(9, 1) &&
+               !invalid.AssignGroup(1, -1) && !invalid.Park(9, -1) &&
+               !invalid.BindPending(9, 5), "unknown tab operations are rejected")) return 1;
+    invalid.Find(1)->pending = true;
+    if (!Check(!invalid.Duplicate(1, 2), "pending tabs are not duplicated")) return 1;
+    if (!Check(!invalid.Cycle(false), "cycling needs two tabs")) return 1;
+  }
+
+  // Batch grouping reports a change only when a tab actually moves.
+  {
+    TabManager batch;
+    batch.Add(1); batch.Add(2); batch.Add(3);
+    const int group = batch.CreateGroup(L"Work", 2);
+    if (!Check(group > 0 && batch.AssignGroupTo({1, 2}, group),
+               "batch grouping changes ungrouped tabs")) return 1;
+    if (!Check(!batch.AssignGroupTo({1, 2, 9}, group),
+               "batch grouping is idempotent for unknown and grouped tabs")) return 1;
+    if (!Check(batch.AssignGroupTo({3}, group) && batch.AssignGroupTo({3}, 0),
+               "batch grouping can clear a group")) return 1;
+    if (!Check(batch.RemoveGroup(group) && batch.GroupOf(1) == 0,
+               "removing a group ungroups its tabs")) return 1;
+  }
+
+  // Undo is bounded and skips entries whose tab no longer exists.
+  {
+    TabManager bounded;
+    for (int id = 1; id <= static_cast<int>(TabManager::kUndoLimit) + 5; ++id) {
+      bounded.Add(id);
+      bounded.SetPinned(id, true);
+    }
+    if (!Check(bounded.UndoCount() == TabManager::kUndoLimit,
+               "undo history is bounded")) return 1;
+    bounded.Remove(bounded.Tabs().back().id);
+    const auto before = bounded.UndoCount();
+    if (!Check(bounded.Undo() && bounded.UndoCount() < before,
+               "undo skips a closed tab and continues")) return 1;
   }
 }

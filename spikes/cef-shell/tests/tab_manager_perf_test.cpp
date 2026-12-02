@@ -12,45 +12,68 @@ long long Millis(Clock::time_point start) {
       std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - start).count());
 }
 
-bool Under(long long millis, long long limit, const char* operation) {
-  std::cout << operation << ": " << millis << " ms (limit " << limit << ")\n";
+bool Under(long long millis, long long limit, const std::wstring& label) {
+  std::wcout << label << L": " << millis << L" ms (limit " << limit << L")\n";
   return millis <= limit;
 }
-}  // namespace
 
-int main() {
+// Measures the operations that run on the GUI thread every time the tab strip
+// changes. The limits grow with the tab count, so a regression shows up as a
+// superlinear jump rather than a fixed budget.
+bool Run(int tab_count) {
   TabManager tabs;
-  constexpr int kTabs = 500;
-  for (int id = 1; id <= kTabs; ++id) {
-    if (!tabs.Add(id)) return 1;
+  for (int id = 1; id <= tab_count; ++id) {
+    if (!tabs.Add(id)) return false;
     auto* tab = tabs.Find(id);
     tab->title = L"Tab " + std::to_wstring(id);
     tab->address = L"https://example.com/page/" + std::to_wstring(id);
   }
+  int expected = 0;
+  for (int id = 1; id <= tab_count; ++id) {
+    const auto address = L"https://example.com/page/" + std::to_wstring(id);
+    if (address.find(L"page/49") != std::wstring::npos) ++expected;
+  }
 
   auto start = Clock::now();
   for (int iteration = 0; iteration < 200; ++iteration) {
-    const auto matches = tabs.Search(L"page/49");
-    if (matches.size() != 11) return 1;  // 49, 490..499
+    if (static_cast<int>(tabs.Search(L"page/49").size()) != expected) return false;
   }
-  if (!Under(Millis(start), 500, "200 searches over 500 tabs")) return 1;
+  const long long search_ms = Millis(start);
+  if (!Under(search_ms, 200 + tab_count / 2, std::to_wstring(tab_count) + L" tabs: 200 searches"))
+    return false;
 
   start = Clock::now();
   for (int step = 0; step < 100; ++step) {
-    const int id = 1 + step;
-    if (!tabs.Move(id, static_cast<std::size_t>(kTabs - 1))) return 1;
+    if (!tabs.Move(1 + step, static_cast<std::size_t>(tab_count - 1))) return false;
   }
-  if (!Under(Millis(start), 500, "100 reorders over 500 tabs")) return 1;
+  const long long move_ms = Millis(start);
+  if (!Under(move_ms, 200 + tab_count, std::to_wstring(tab_count) + L" tabs: 100 reorders"))
+    return false;
 
   start = Clock::now();
   tabs.SortByTitle();
-  if (!Under(Millis(start), 200, "title sort over 500 tabs")) return 1;
+  const long long sort_ms = Millis(start);
+  if (!Under(sort_ms, 100 + tab_count / 2, std::to_wstring(tab_count) + L" tabs: title sort"))
+    return false;
 
   start = Clock::now();
   for (int iteration = 0; iteration < 20; ++iteration) {
-    if (tabs.Duplicates().size() != 0) return 1;
+    if (!tabs.Duplicates().empty()) return false;
   }
-  if (!Under(Millis(start), 200, "20 duplicate scans over 500 tabs")) return 1;
+  const long long duplicates_ms = Millis(start);
+  if (!Under(duplicates_ms, 100 + tab_count, std::to_wstring(tab_count) + L" tabs: 20 duplicate scans"))
+    return false;
 
+  return true;
+}
+}  // namespace
+
+int main() {
+  for (const int count : {100, 500, 1000}) {
+    if (!Run(count)) {
+      std::wcerr << L"performance check failed at " << count << L" tabs\n";
+      return 1;
+    }
+  }
   return 0;
 }

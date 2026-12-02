@@ -29,6 +29,11 @@
 - Zoom real CEF: `Ctrl++`, `Ctrl+-`, `Ctrl+0` (teclado principal y numérico)
   usan `CefBrowserHost::GetZoomLevel/SetZoomLevel` con límite −5..+5 y aviso
   de porcentaje en la barra de estado. También en el centro de mandos.
+- Correcciones de modelo detectadas en la auditoría: `AssignGroupTo` ya no
+  informa de un cambio cuando todos los identificadores ya estaban en el
+  grupo (evitaba mensajes falsos y entradas de undo vacías), y `Cycle`
+  rechaza un identificador activo inexistente en lugar de calcular un índice
+  fuera de rango.
 - Menú NORT con 17 acciones: al superar la altura del área de trabajo ahora
   se recorta a `max_height` y las filas restantes se alcanzan con rueda,
   flechas/Home/End y barra de desplazamiento dibujada; el foco mantiene la
@@ -49,9 +54,15 @@
 ### Probado
 
 - `cargo test --locked`: 24/24.
-- `page_commands_test` (g++ C++20, `-Wall -Wextra`): incluye zoom con
+- `page_commands_test` (g++ C++20, `-Wall -Wextra -Werror`): incluye zoom con
   `Ctrl++`, `Ctrl+-`, `Ctrl+0`, rechazo sin Ctrl y `Ctrl+Shift+0`.
-- `tab_manager_test`: modelo completo sin regresiones.
+- `tab_manager_test` (`-Werror` y ASan/UBSan limpios): modelo completo más
+  casos límite nuevos — identificadores desconocidos, duplicar pendientes,
+  `Cycle` con menos de dos pestañas, agrupación por lotes idempotente,
+  historial de undo acotado y salto de entradas cerradas.
+- `tab_manager_perf_test` con 100/500/1.000 pestañas (200 búsquedas, 100
+  reórdenes, orden por título y 20 escaneos de duplicados): 6/12/23 ms de
+  búsqueda, 0 ms de reordenación, 0 ms de orden, 0/1/3 ms de duplicados.
 
 ### Verificado visualmente (solo Home web)
 

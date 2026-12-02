@@ -45,7 +45,9 @@ bool TabManager::Select(int id) {
 
 bool TabManager::Cycle(bool backwards) {
   if (tabs_.size() < 2) return false;
-  const auto index = static_cast<std::size_t>(IndexOf(active_id_));
+  const int current = IndexOf(active_id_);
+  if (current < 0) return false;
+  const auto index = static_cast<std::size_t>(current);
   const auto step = backwards ? tabs_.size() - 1 : 1;
   return Select(IdAt((index + step) % tabs_.size()));
 }
@@ -252,6 +254,8 @@ bool TabManager::AssignGroupTo(const std::vector<int>& ids, int group) {
   if (group < 0) return false;
   bool changed = false;
   for (const int id : ids) {
+    const auto* tab = Find(id);
+    if (!tab || tab->group == group) continue;  // Unknown or already there.
     if (AssignGroup(id, group)) changed = true;
   }
   return changed;
