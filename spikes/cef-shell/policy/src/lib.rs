@@ -2,6 +2,8 @@ use nort_browser::browser::navigation::NavigationTarget;
 
 pub mod credentials;
 
+pub mod active_cpu_bench;
+
 mod downloads;
 mod feather;
 mod liquid;
