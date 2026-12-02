@@ -5,6 +5,8 @@ param(
     [string] $FixtureRoot,
     [switch] $Persistent,
     [switch] $Connected,
+    [switch] $Redirects,
+    [switch] $CrossOriginRedirects,
     [ValidateRange(1,2)][int] $Cycles = 2,
     [switch] $LegacyStartup
 )
@@ -16,10 +18,28 @@ using System;
 using System.Runtime.InteropServices;
 using System.Text;
 public static class NortTabSmoke {
+    delegate bool Visitor(IntPtr hwnd, IntPtr data);
+    [DllImport("user32.dll")] static extern bool EnumWindows(Visitor visitor, IntPtr data);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out int process);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode, ExactSpelling=true)] static extern int GetWindowTextW(IntPtr hwnd, StringBuilder value, int size);
+    public static IntPtr FindShell(int process) {
+        IntPtr found=IntPtr.Zero;
+        EnumWindows(delegate(IntPtr hwnd, IntPtr data) {
+            int owner; GetWindowThreadProcessId(hwnd,out owner);
+            var name=new StringBuilder(100);
+            GetClassNameW(hwnd,name,100);
+            if (owner==process && name.ToString()=="NortCefPrototype") { found=hwnd; return false; }
+            return true;
+        },IntPtr.Zero);
+        return found;
+    }
+    public static string ShellTitle(IntPtr hwnd) {
+        var title=new StringBuilder(256); GetWindowTextW(hwnd,title,256); return title.ToString();
+    }
     [DllImport("user32.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]
     public static extern IntPtr GetPropW(IntPtr hwnd, string name);
     [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr hwnd);
-    [DllImport("user32.dll")] public static extern IntPtr GetParent(IntPtr hwnd);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassNameW(IntPtr hwnd, StringBuilder value, int size);
     [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access,bool inherit,int id);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
     [DllImport("advapi32.dll")] static extern bool OpenProcessToken(IntPtr process,uint access,out IntPtr token);
@@ -63,8 +83,7 @@ function Wait-TabCount([IntPtr] $Strip, [int] $Expected) {
         if ($sent -ne [IntPtr]::Zero -and $count.ToUInt64() -eq $Expected) { return }
         Start-Sleep -Milliseconds 75
     } while ([DateTime]::UtcNow -lt $deadline)
-    $stage=[NortTabSmoke]::GetPropW($script:mainWindow,'NORT.TestCreateTab').ToInt64()
-    throw "Tab count did not reach $Expected (last create stage $stage)"
+    throw "Tab count did not reach $Expected"
 }
 
 function Wait-ButtonLabel([IntPtr] $Button, [string] $Label) {
@@ -85,7 +104,8 @@ function Wait-WindowTitle([System.Diagnostics.Process] $Process, [string] $Title
     do {
         $Process.Refresh()
         if ($Process.HasExited) { throw "NORT exited with code $($Process.ExitCode)" }
-        if ($Process.MainWindowTitle -eq "NORT Browser | $Title") { return }
+        $shell=[NortTabSmoke]::FindShell($Process.Id)
+        if ([NortTabSmoke]::ShellTitle($shell) -eq "NORT Browser | $Title") { return }
         Start-Sleep -Milliseconds 150
     } while ([DateTime]::UtcNow -lt $deadline)
     $observed = switch -Exact ($Process.MainWindowTitle) {
@@ -159,8 +179,7 @@ try {
         try {
             if ($LegacyStartup -and $Persistent) { Wait-WindowTitle $process 'Fixture fresh' }
             else { Wait-WindowTitle $process 'NORT Home' }
-            $window = $process.MainWindowHandle
-            $script:mainWindow = $window
+            $window = [NortTabSmoke]::FindShell($process.Id)
             if ([NortTabSmoke]::GetClassLongPtrW($window, -14) -eq [IntPtr]::Zero -or
                 [NortTabSmoke]::GetClassLongPtrW($window, -34) -eq [IntPtr]::Zero) {
                 throw 'The window is missing its large or small icon'
@@ -185,6 +204,8 @@ try {
             $result = [UIntPtr]::Zero
             if ($Persistent) {
                 $target="http://127.0.0.1:$port/"
+                if ($CrossOriginRedirects) { $target += 'cross-origin-redirect' }
+                elseif ($Redirects) { $target += 'redirect' }
                 $script:fixtureTarget=$target
                 if ($go -eq [IntPtr]::Zero -or $address -eq [IntPtr]::Zero) { throw 'Missing navigation controls for loopback fixture.' }
                 if (!$LegacyStartup) { Wait-WindowTitle $process 'NORT Home' }

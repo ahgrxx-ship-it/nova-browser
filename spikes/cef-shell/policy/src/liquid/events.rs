@@ -1,7 +1,7 @@
 // Liquid event system - stub for compilation.
 // Input handling, focus management, keyboard navigation, gesture recognition.
 
-use crate::liquid::{c_int, c_float, RectF, PointF};
+use crate::liquid::{c_float, c_int, PointF, RectF};
 
 #[repr(C)]
 #[derive(Debug, Copy, Clone, PartialEq)]
@@ -57,7 +57,12 @@ pub struct KeyModifiers {
 
 impl Default for KeyModifiers {
     fn default() -> Self {
-        Self { shift: 0, control: 0, alt: 0, meta: 0 }
+        Self {
+            shift: 0,
+            control: 0,
+            alt: 0,
+            meta: 0,
+        }
     }
 }
 
@@ -87,11 +92,17 @@ impl FocusManager {
     pub fn set_focus(&mut self, hwnd: isize) {
         self.focused_window = hwnd;
     }
-    
+
     pub fn advance_focus(&mut self, backward: bool) -> Option<isize> {
-        if self.tab_count == 0 { return None; }
-        
-        let idx = self.tab_order.iter().position(|&w| w == self.focused_window).unwrap_or(0);
+        if self.tab_count == 0 {
+            return None;
+        }
+
+        let idx = self
+            .tab_order
+            .iter()
+            .position(|&w| w == self.focused_window)
+            .unwrap_or(0);
         let tab_count = self.tab_count as usize;
         let next = if backward {
             (idx + tab_count - 1) % tab_count
@@ -101,18 +112,21 @@ impl FocusManager {
         self.focused_window = self.tab_order[next];
         Some(self.focused_window)
     }
-    
+
     pub fn register_tab_stop(&mut self, hwnd: isize) {
         if self.tab_count < 64 && !self.tab_order[..self.tab_count as usize].contains(&hwnd) {
             self.tab_order[self.tab_count as usize] = hwnd;
             self.tab_count += 1;
         }
     }
-    
+
     pub fn unregister_tab_stop(&mut self, hwnd: isize) {
-        if let Some(pos) = self.tab_order[..self.tab_count as usize].iter().position(|&w| w == hwnd) {
+        if let Some(pos) = self.tab_order[..self.tab_count as usize]
+            .iter()
+            .position(|&w| w == hwnd)
+        {
             for i in pos..self.tab_count as usize - 1 {
-                self.tab_order[i] = self.tab_order[i+1];
+                self.tab_order[i] = self.tab_order[i + 1];
             }
             self.tab_count -= 1;
         }
@@ -175,7 +189,9 @@ pub extern "C" fn nort_liquid_events_handle_shortcut(
         (VK_F12, 0, 0, 0) => 19,
         _ => return 0,
     };
-    unsafe { *out_action = action; }
+    unsafe {
+        *out_action = action;
+    }
     1
 }
 
@@ -193,22 +209,29 @@ pub extern "C" fn nort_liquid_events_from_wm_message(
         position: crate::liquid::PointF { x: 0.0, y: 0.0 },
         button: crate::liquid::MouseButton::None,
         key_code: 0,
-        modifiers: KeyModifiers { shift: 0, control: 0, alt: 0, meta: 0 },
+        modifiers: KeyModifiers {
+            shift: 0,
+            control: 0,
+            alt: 0,
+            meta: 0,
+        },
         timestamp: current_time_ms(),
         handled: 0,
     };
-    
+
     let dpi_scale = dpi as f32 / 96.0;
-    
+
     match msg {
-        0x0200 => { // WM_MOUSEMOVE
+        0x0200 => {
+            // WM_MOUSEMOVE
             event.event_type = crate::liquid::EventType::MouseMove;
             event.position = crate::liquid::PointF {
                 x: (lparam as i32 & 0xFFFF) as f32 * dpi_scale,
                 y: ((lparam >> 16) as i32 & 0xFFFF) as f32 * dpi_scale,
             };
         }
-        0x0201 => { // WM_LBUTTONDOWN
+        0x0201 => {
+            // WM_LBUTTONDOWN
             event.event_type = crate::liquid::EventType::MouseDown;
             event.button = crate::liquid::MouseButton::Left;
             event.position = crate::liquid::PointF {
@@ -216,7 +239,8 @@ pub extern "C" fn nort_liquid_events_from_wm_message(
                 y: ((lparam >> 16) as i32 & 0xFFFF) as f32 * dpi_scale,
             };
         }
-        0x0202 => { // WM_LBUTTONUP
+        0x0202 => {
+            // WM_LBUTTONUP
             event.event_type = crate::liquid::EventType::MouseUp;
             event.button = crate::liquid::MouseButton::Left;
             event.position = crate::liquid::PointF {
@@ -224,7 +248,8 @@ pub extern "C" fn nort_liquid_events_from_wm_message(
                 y: ((lparam >> 16) as i32 & 0xFFFF) as f32 * dpi_scale,
             };
         }
-        0x0204 => { // WM_RBUTTONDOWN
+        0x0204 => {
+            // WM_RBUTTONDOWN
             event.event_type = crate::liquid::EventType::MouseDown;
             event.button = crate::liquid::MouseButton::Right;
             event.position = crate::liquid::PointF {
@@ -232,7 +257,8 @@ pub extern "C" fn nort_liquid_events_from_wm_message(
                 y: ((lparam >> 16) as i32 & 0xFFFF) as f32 * dpi_scale,
             };
         }
-        0x0205 => { // WM_RBUTTONUP
+        0x0205 => {
+            // WM_RBUTTONUP
             event.event_type = crate::liquid::EventType::MouseUp;
             event.button = crate::liquid::MouseButton::Right;
             event.position = crate::liquid::PointF {
@@ -240,7 +266,8 @@ pub extern "C" fn nort_liquid_events_from_wm_message(
                 y: ((lparam >> 16) as i32 & 0xFFFF) as f32 * dpi_scale,
             };
         }
-        0x020A => { // WM_MOUSEWHEEL
+        0x020A => {
+            // WM_MOUSEWHEEL
             event.event_type = crate::liquid::EventType::MouseWheel;
             event.position = crate::liquid::PointF {
                 x: (lparam as i32 & 0xFFFF) as f32 * dpi_scale,
@@ -248,34 +275,51 @@ pub extern "C" fn nort_liquid_events_from_wm_message(
             };
             event.key_code = (wparam >> 16) as i32;
         }
-        0x0100 => { // WM_KEYDOWN
+        0x0100 => {
+            // WM_KEYDOWN
             event.event_type = crate::liquid::EventType::KeyDown;
             event.key_code = wparam as i32;
         }
-        0x0101 => { // WM_KEYUP
+        0x0101 => {
+            // WM_KEYUP
             event.event_type = crate::liquid::EventType::KeyUp;
             event.key_code = wparam as i32;
         }
-        0x0102 => { // WM_CHAR
+        0x0102 => {
+            // WM_CHAR
             event.event_type = crate::liquid::EventType::KeyChar;
             event.key_code = wparam as i32;
         }
-        0x0007 => { // WM_SETFOCUS
+        0x0007 => {
+            // WM_SETFOCUS
             event.event_type = crate::liquid::EventType::FocusGained;
         }
-        0x0008 => { // WM_KILLFOCUS
+        0x0008 => {
+            // WM_KILLFOCUS
             event.event_type = crate::liquid::EventType::FocusLost;
         }
         _ => return 0,
     }
-    
-    unsafe { *out_event = event; }
+
+    unsafe {
+        *out_event = event;
+    }
     1
 }
 
 #[no_mangle]
-pub extern "C" fn nort_liquid_events_is_shortcut_key(key: c_int, control: c_int, shift: c_int, alt: c_int) -> c_int {
-    let mods = KeyModifiers { shift, control, alt, meta: 0 };
+pub extern "C" fn nort_liquid_events_is_shortcut_key(
+    key: c_int,
+    control: c_int,
+    shift: c_int,
+    alt: c_int,
+) -> c_int {
+    let mods = KeyModifiers {
+        shift,
+        control,
+        alt,
+        meta: 0,
+    };
     let result = match (key, mods.control, mods.shift, mods.alt) {
         (VK_T, 1, 0, 0) => 1,
         (VK_T, 1, 1, 0) => 2,
@@ -303,5 +347,8 @@ pub extern "C" fn nort_liquid_events_is_shortcut_key(key: c_int, control: c_int,
 
 fn current_time_ms() -> u64 {
     use std::time::{SystemTime, UNIX_EPOCH};
-    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
 }

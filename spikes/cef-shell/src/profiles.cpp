@@ -55,7 +55,7 @@ constexpr Copy setting_body[] = {
     {L"Manage transfers from the downloads button on the navigation bar.",L"Gestiona las transferencias desde el botón de descargas de la barra de navegación."},
     {L"Inactive tabs retain their page state. Closing a tab releases its browser view.",L"Las pestañas inactivas conservan su estado. Al cerrar una pestaña se libera su vista del navegador."},
     {L"Choose the language used by NORT. Reopen any existing panels to apply it.",L"Elige el idioma de NORT. Vuelve a abrir los paneles que ya estaban abiertos para aplicar el cambio."},
-    {L"NORT Browser 0.20.0-preview.5\nCEF 156 · Chromium 156\n\nMore speed. Less waste.",L"NORT Browser 0.20.0-preview.5\nCEF 156 · Chromium 156\n\nMore speed. Less waste."}};
+    {L"NORT Browser 0.28.0-atlas.1\nCEF 156 · Chromium 156\n\nMore speed. Less waste.",L"NORT Browser 0.28.0-atlas.1\nCEF 156 · Chromium 156\n\nMore speed. Less waste."}};
 
 bool IsId(const std::wstring& id) {
   if (id == kDefault) return true;

@@ -2,7 +2,7 @@
 // Modular design: theme, palette, geometry, layout, state, events, resources,
 // materials, components, animation, accessibility, invalidation, composition.
 
-use std::os::raw::{c_int, c_float};
+use std::os::raw::{c_float, c_int};
 
 #[repr(C)]
 #[derive(Debug, Copy, Clone, PartialEq)]
@@ -69,32 +69,38 @@ impl Default for ComponentState {
     }
 }
 
-pub mod theme;
-pub mod palette;
-pub mod geometry;
-pub mod layout;
-pub mod state;
-pub mod events;
-pub mod resources;
-pub mod materials;
-pub mod components;
-pub mod animation;
 pub mod accessibility;
-pub mod invalidation;
+pub mod animation;
+pub mod components;
 pub mod composition;
+pub mod events;
+pub mod geometry;
+pub mod invalidation;
+pub mod layout;
+pub mod materials;
+pub mod palette;
+pub mod resources;
+pub mod state;
+pub mod theme;
 
-pub use palette::Palette;
-pub use geometry::{VectorPath, RoundedRect, PathCommand, PathSegment, IconBuilder};
-pub use layout::{FlexContainer, FlexItem, FlexDirection, JustifyContent, AlignItems, LayoutDirection};
-pub use state::{ComponentInstance, VisualState};
-pub use events::{InputEvent, EventType, MouseButton, KeyModifiers, FocusManager};
-pub use resources::{BrushKey, GradientKey, GeometryKey};
-pub use materials::{Material, MaterialKind};
-pub use components::{ComponentKind, ComponentRect, ComponentMetrics};
-pub use animation::{AnimTiming, Easing, Animation, ComponentAnimations};
-pub use accessibility::{AccessibilityPrefs, AccessibleState, AccessibleRole, ROLE_BUTTON, ROLE_LINK, ROLE_TAB, ROLE_TAB_LIST, ROLE_MENU, ROLE_MENU_ITEM, ROLE_DIALOG, ROLE_TOOLTIP, ROLE_TEXT, ROLE_EDIT, ROLE_SLIDER, ROLE_TOGGLE, ROLE_SCROLLBAR, ROLE_SEPARATOR, ROLE_GROUP};
+pub use accessibility::{
+    AccessibilityPrefs, AccessibleRole, AccessibleState, ROLE_BUTTON, ROLE_DIALOG, ROLE_EDIT,
+    ROLE_GROUP, ROLE_LINK, ROLE_MENU, ROLE_MENU_ITEM, ROLE_SCROLLBAR, ROLE_SEPARATOR, ROLE_SLIDER,
+    ROLE_TAB, ROLE_TAB_LIST, ROLE_TEXT, ROLE_TOGGLE, ROLE_TOOLTIP,
+};
+pub use animation::{AnimTiming, Animation, ComponentAnimations, Easing};
+pub use components::{ComponentKind, ComponentMetrics, ComponentRect};
+pub use composition::{BackdropConfig, CompositionTarget};
+pub use events::{EventType, FocusManager, InputEvent, KeyModifiers, MouseButton};
+pub use geometry::{IconBuilder, PathCommand, PathSegment, RoundedRect, VectorPath};
 pub use invalidation::{DirtyRect, InvalidationConfig};
-pub use composition::{CompositionTarget, BackdropConfig};
+pub use layout::{
+    AlignItems, FlexContainer, FlexDirection, FlexItem, JustifyContent, LayoutDirection,
+};
+pub use materials::{Material, MaterialKind};
+pub use palette::Palette;
+pub use resources::{BrushKey, GeometryKey, GradientKey};
+pub use state::{ComponentInstance, VisualState};
 
 // Re-export commonly used types
-pub use geometry::{VectorPath as GeoVectorPath, RoundedRect as GeoRoundedRect};
+pub use geometry::{RoundedRect as GeoRoundedRect, VectorPath as GeoVectorPath};

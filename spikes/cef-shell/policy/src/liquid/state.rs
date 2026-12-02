@@ -1,7 +1,10 @@
 // Liquid visual state management.
 // Component states, transitions, and persistence.
 
-use crate::liquid::{c_int, c_float, RectF, SizeF, PointF, ComponentState, LiquidTheme, ComponentKind, ComponentRect, ComponentMetrics};
+use crate::liquid::{
+    c_float, c_int, ComponentKind, ComponentMetrics, ComponentRect, ComponentState, LiquidTheme,
+    PointF, RectF, SizeF,
+};
 use std::collections::HashMap;
 
 #[repr(C)]
@@ -59,32 +62,34 @@ impl ComponentInstance {
             child_count: 0,
         }
     }
-    
+
     pub fn hit_test(&self, point: crate::liquid::PointF) -> bool {
-        point.x >= self.bounds.left && point.x < self.bounds.right &&
-        point.y >= self.bounds.top && point.y < self.bounds.bottom
+        point.x >= self.bounds.left
+            && point.x < self.bounds.right
+            && point.y >= self.bounds.top
+            && point.y < self.bounds.bottom
     }
-    
+
     pub fn set_hover(&mut self, hover: bool) {
         self.state.hovered = if hover { 1 } else { 0 };
     }
-    
+
     pub fn set_pressed(&mut self, pressed: bool) {
         self.state.pressed = if pressed { 1 } else { 0 };
     }
-    
+
     pub fn set_focused(&mut self, focused: bool) {
         self.state.focused = if focused { 1 } else { 0 };
     }
-    
+
     pub fn set_selected(&mut self, selected: bool) {
         self.state.selected = if selected { 1 } else { 0 };
     }
-    
+
     pub fn set_disabled(&mut self, disabled: bool) {
         self.state.disabled = if disabled { 1 } else { 0 };
     }
-    
+
     pub fn set_anim_progress(&mut self, progress: f32) {
         self.state.anim_progress = progress.clamp(0.0, 1.0);
     }
@@ -99,17 +104,20 @@ struct StateRegistry {
     capture_id: u64,
 }
 
-static STATE_REGISTRY: std::sync::OnceLock<std::sync::Mutex<StateRegistry>> = std::sync::OnceLock::new();
+static STATE_REGISTRY: std::sync::OnceLock<std::sync::Mutex<StateRegistry>> =
+    std::sync::OnceLock::new();
 
 fn get_registry() -> &'static std::sync::Mutex<StateRegistry> {
-    STATE_REGISTRY.get_or_init(|| std::sync::Mutex::new(StateRegistry {
-        components: HashMap::new(),
-        next_id: 1,
-        root_id: 0,
-        focus_id: 0,
-        hover_id: 0,
-        capture_id: 0,
-    }))
+    STATE_REGISTRY.get_or_init(|| {
+        std::sync::Mutex::new(StateRegistry {
+            components: HashMap::new(),
+            next_id: 1,
+            root_id: 0,
+            focus_id: 0,
+            hover_id: 0,
+            capture_id: 0,
+        })
+    })
 }
 
 #[no_mangle]
@@ -121,10 +129,10 @@ pub extern "C" fn nort_liquid_state_create_component(
     let mut registry = get_registry().lock().unwrap();
     let id = registry.next_id;
     registry.next_id += 1;
-    
+
     let component = ComponentInstance::new(id, kind, bounds, theme);
     registry.components.insert(id, component);
-    
+
     id
 }
 
@@ -142,7 +150,9 @@ pub extern "C" fn nort_liquid_state_destroy_component(id: u64) -> c_int {
 pub extern "C" fn nort_liquid_state_get_component(id: u64, out: *mut ComponentInstance) -> c_int {
     let registry = get_registry().lock().unwrap();
     if let Some(comp) = registry.components.get(&id) {
-        unsafe { *out = comp.clone(); }
+        unsafe {
+            *out = comp.clone();
+        }
         1
     } else {
         0
@@ -150,7 +160,11 @@ pub extern "C" fn nort_liquid_state_get_component(id: u64, out: *mut ComponentIn
 }
 
 #[no_mangle]
-pub extern "C" fn nort_liquid_state_update_component(id: u64, bounds: crate::liquid::RectF, state: ComponentState) -> c_int {
+pub extern "C" fn nort_liquid_state_update_component(
+    id: u64,
+    bounds: crate::liquid::RectF,
+    state: ComponentState,
+) -> c_int {
     let mut registry = get_registry().lock().unwrap();
     if let Some(comp) = registry.components.get_mut(&id) {
         comp.bounds = bounds;
@@ -166,7 +180,9 @@ pub extern "C" fn nort_liquid_state_set_hover(id: u64, hover: c_int) -> c_int {
     let mut registry = get_registry().lock().unwrap();
     if let Some(comp) = registry.components.get_mut(&id) {
         comp.set_hover(hover != 0);
-        if hover != 0 { registry.hover_id = id; }
+        if hover != 0 {
+            registry.hover_id = id;
+        }
         1
     } else {
         0
@@ -178,7 +194,9 @@ pub extern "C" fn nort_liquid_state_set_pressed(id: u64, pressed: c_int) -> c_in
     let mut registry = get_registry().lock().unwrap();
     if let Some(comp) = registry.components.get_mut(&id) {
         comp.set_pressed(pressed != 0);
-        if pressed != 0 { registry.capture_id = id; }
+        if pressed != 0 {
+            registry.capture_id = id;
+        }
         1
     } else {
         0
@@ -190,7 +208,9 @@ pub extern "C" fn nort_liquid_state_set_focus(id: u64, focus: c_int) -> c_int {
     let mut registry = get_registry().lock().unwrap();
     if let Some(comp) = registry.components.get_mut(&id) {
         comp.set_focused(focus != 0);
-        if focus != 0 { registry.focus_id = id; }
+        if focus != 0 {
+            registry.focus_id = id;
+        }
         1
     } else {
         0
@@ -234,11 +254,11 @@ pub extern "C" fn nort_liquid_state_set_bounds(id: u64, bounds: crate::liquid::R
 pub extern "C" fn nort_liquid_state_hit_test(x: c_float, y: c_float) -> u64 {
     let registry = get_registry().lock().unwrap();
     let point = crate::liquid::PointF { x, y };
-    
+
     // Check in reverse z-order (topmost first)
     let mut components: Vec<_> = registry.components.values().collect();
     components.sort_by(|a, b| b.z_index.cmp(&a.z_index));
-    
+
     for comp in components {
         if comp.visible != 0 && comp.hit_test(point) {
             return comp.id;

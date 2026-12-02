@@ -1,7 +1,7 @@
 #include <windows.h>
 1 VERSIONINFO
-FILEVERSION 0,20,0,5
-PRODUCTVERSION 0,20,0,5
+FILEVERSION 0,28,0,1
+PRODUCTVERSION 0,28,0,1
 FILEOS VOS_NT_WINDOWS32
 FILETYPE VFT_APP
 BEGIN
@@ -10,9 +10,9 @@ BEGIN
   BLOCK "040904B0"
   BEGIN
    VALUE "FileDescription", "NORT Browser"
-   VALUE "FileVersion", "0.20.0.5"
+   VALUE "FileVersion", "0.28.0.1"
    VALUE "ProductName", "NORT Browser"
-   VALUE "ProductVersion", "0.20.0-preview.5"
+   VALUE "ProductVersion", "0.28.0-atlas.1"
    VALUE "OriginalFilename", "NORT.exe"
   END
  END
