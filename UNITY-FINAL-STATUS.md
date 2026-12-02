@@ -1,5 +1,24 @@
 # M051 — integration checkpoint
 
+## Verde integration — Revision3
+
+Integrated origin/mission-050/project-unity through 60c828e in 68626e7.
+Kept M051's resize dispatch, CORE-X checks, benchmark window selection and
+packaging fixes. Conflict resolutions retain permission replies and palette
+replies together; no changes to main or another agent's checkout.
+
+Native consumers now include saved site permissions (mixed blocked requests
+deny), per-site download records in privacy/history, pinned tabs/groups/saved
+workspaces in session snapshots, global zoom shortcuts and worker maintenance.
+Windows Release passed; Rust policy 65/65; CTest 13/13 including permission
+policy, session/tab model, FFI and privacy panel contracts. Two persistent
+cross-origin smoke cycles passed, with cleanup/process drain. Window suite:
+five pass, zero failures, two informational (not verified keyboard/focus cases).
+
+Revision3 is the new delivery folder. Older Revision2 remains intact.
+Extensions, authenticated Google, Shield and full installer upgrade acceptance
+remain pending; integration does not make these experimental features verified.
+
 Base: `mission-050/project-unity`, `bbe81b16fe23b19a14ba203642db474f0769c168`.
 Independent checkout and branch: `mission-051/unity-final`. Main unchanged.
 
