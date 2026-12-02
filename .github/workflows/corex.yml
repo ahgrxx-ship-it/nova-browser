@@ -37,6 +37,10 @@ jobs:
             path: experiments/corex/memory-lab
           - tool: corex-concurrency-lab
             path: experiments/corex/concurrency-lab
+          - tool: corex-compiler-lab
+            path: experiments/corex/compiler-lab
+          - tool: corex-windows-lab
+            path: experiments/corex/windows-lab
     steps:
       - name: Checkout
         uses: actions/checkout@v4

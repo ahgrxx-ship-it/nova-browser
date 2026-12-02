@@ -1,0 +1,228 @@
+{
+  "schema": "corex-windows-lab/1",
+  "os": {
+    "major": 10,
+    "minor": 0,
+    "build": 26200,
+    "eco_qos_supported": true,
+    "hires_timer_supported": true
+  },
+  "timer_reps": 30,
+  "timers": [
+    {
+      "method": "sleep",
+      "requested_ms": 1,
+      "samples": 30,
+      "median_ms": 15.56,
+      "p95_ms": 16.06,
+      "jitter_ms": 0.39,
+      "cv_percent": 2.5,
+      "error_ms": 14.51,
+      "overslept_percent": 100.0
+    },
+    {
+      "method": "timer-hires",
+      "requested_ms": 1,
+      "samples": 30,
+      "median_ms": 1.51,
+      "p95_ms": 1.62,
+      "jitter_ms": 0.11,
+      "cv_percent": 7.2,
+      "error_ms": 0.51,
+      "overslept_percent": 0.0
+    },
+    {
+      "method": "timer-std",
+      "requested_ms": 1,
+      "samples": 30,
+      "median_ms": 15.56,
+      "p95_ms": 16.02,
+      "jitter_ms": 2.5,
+      "cv_percent": 16.5,
+      "error_ms": 14.14,
+      "overslept_percent": 100.0
+    },
+    {
+      "method": "sleep",
+      "requested_ms": 2,
+      "samples": 30,
+      "median_ms": 15.58,
+      "p95_ms": 16.05,
+      "jitter_ms": 0.38,
+      "cv_percent": 2.5,
+      "error_ms": 13.52,
+      "overslept_percent": 100.0
+    },
+    {
+      "method": "timer-hires",
+      "requested_ms": 2,
+      "samples": 30,
+      "median_ms": 2.05,
+      "p95_ms": 2.48,
+      "jitter_ms": 0.17,
+      "cv_percent": 7.9,
+      "error_ms": 0.15,
+      "overslept_percent": 0.0
+    },
+    {
+      "method": "timer-std",
+      "requested_ms": 2,
+      "samples": 30,
+      "median_ms": 15.69,
+      "p95_ms": 16.11,
+      "jitter_ms": 0.62,
+      "cv_percent": 4.0,
+      "error_ms": 13.53,
+      "overslept_percent": 100.0
+    },
+    {
+      "method": "sleep",
+      "requested_ms": 5,
+      "samples": 30,
+      "median_ms": 15.79,
+      "p95_ms": 16.12,
+      "jitter_ms": 0.34,
+      "cv_percent": 2.2,
+      "error_ms": 10.72,
+      "overslept_percent": 100.0
+    },
+    {
+      "method": "timer-hires",
+      "requested_ms": 5,
+      "samples": 30,
+      "median_ms": 5.1,
+      "p95_ms": 5.56,
+      "jitter_ms": 0.2,
+      "cv_percent": 3.8,
+      "error_ms": 0.2,
+      "overslept_percent": 0.0
+    },
+    {
+      "method": "timer-std",
+      "requested_ms": 5,
+      "samples": 30,
+      "median_ms": 15.46,
+      "p95_ms": 16.05,
+      "jitter_ms": 0.38,
+      "cv_percent": 2.5,
+      "error_ms": 10.5,
+      "overslept_percent": 100.0
+    },
+    {
+      "method": "sleep",
+      "requested_ms": 10,
+      "samples": 30,
+      "median_ms": 15.39,
+      "p95_ms": 16.15,
+      "jitter_ms": 0.4,
+      "cv_percent": 2.6,
+      "error_ms": 5.46,
+      "overslept_percent": 100.0
+    },
+    {
+      "method": "timer-hires",
+      "requested_ms": 10,
+      "samples": 30,
+      "median_ms": 10.22,
+      "p95_ms": 10.46,
+      "jitter_ms": 0.16,
+      "cv_percent": 1.6,
+      "error_ms": 0.2,
+      "overslept_percent": 0.0
+    },
+    {
+      "method": "timer-std",
+      "requested_ms": 10,
+      "samples": 30,
+      "median_ms": 15.61,
+      "p95_ms": 16.07,
+      "jitter_ms": 1.03,
+      "cv_percent": 6.5,
+      "error_ms": 5.73,
+      "overslept_percent": 100.0
+    },
+    {
+      "method": "sleep",
+      "requested_ms": 15,
+      "samples": 30,
+      "median_ms": 15.56,
+      "p95_ms": 29.71,
+      "jitter_ms": 4.35,
+      "cv_percent": 25.6,
+      "error_ms": 1.99,
+      "overslept_percent": 20.0
+    },
+    {
+      "method": "timer-hires",
+      "requested_ms": 15,
+      "samples": 30,
+      "median_ms": 15.24,
+      "p95_ms": 15.55,
+      "jitter_ms": 0.2,
+      "cv_percent": 1.3,
+      "error_ms": 0.28,
+      "overslept_percent": 0.0
+    },
+    {
+      "method": "timer-std",
+      "requested_ms": 15,
+      "samples": 30,
+      "median_ms": 15.53,
+      "p95_ms": 26.53,
+      "jitter_ms": 3.78,
+      "cv_percent": 22.6,
+      "error_ms": 1.69,
+      "overslept_percent": 13.3
+    }
+  ],
+  "qos_rounds": 138668829,
+  "qos_reps": 5,
+  "qos": [
+    {
+      "name": "normal",
+      "applied_ok": true,
+      "error": null,
+      "throughput_mops": 547.91,
+      "relative_percent": 100.0,
+      "cv_percent": 1.3
+    },
+    {
+      "name": "eco-qos",
+      "applied_ok": true,
+      "error": null,
+      "throughput_mops": 573.52,
+      "relative_percent": 104.7,
+      "cv_percent": 1.0
+    },
+    {
+      "name": "idle-priority",
+      "applied_ok": true,
+      "error": null,
+      "throughput_mops": 552.49,
+      "relative_percent": 100.8,
+      "cv_percent": 0.6
+    },
+    {
+      "name": "below-normal",
+      "applied_ok": true,
+      "error": null,
+      "throughput_mops": 552.24,
+      "relative_percent": 100.8,
+      "cv_percent": 1.0
+    },
+    {
+      "name": "normal-restore",
+      "applied_ok": true,
+      "error": null,
+      "throughput_mops": 557.56,
+      "relative_percent": 101.8,
+      "cv_percent": 0.6
+    }
+  ],
+  "notes": [
+    "Las mediciones de throughput se hicieron en una sesión compartida; la carga externa puede mover los porcentajes varios puntos.",
+    "No se llamó a timeBeginPeriod: sleep se midió con la resolución por defecto del sistema.",
+    "EcoQoS es una recomendación al planificador, no una garantía de frecuencia: el resultado depende del hardware.",
+    "Deriva entre los dos controles normal: +1.8%."
+  ]
+}

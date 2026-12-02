@@ -47,7 +47,7 @@ Propietario: OpenCode. No se modifican las carpetas de Kilo (`NORT-OpenCode`) ni
 | E | Rust Memory Lab y Concurrency Lab (prototipos aislados) | hecho |
 | F | Auditoría FFI Rust↔C++ con pruebas de tamaño/alineación | hecho |
 | G | Compiler Optimization Lab (LTO/CGU/PGO medido) | hecho |
-| H | Windows Systems Research (EcoQoS, throttling, waitable timers) | pendiente |
+| H | Windows Systems Research (EcoQoS, throttling, waitable timers) | hecho |
 | I | Stress Engine + Stability Lab (Miri, fugas, carreras) | pendiente |
 | J | Security Audit de dependencias/`unsafe`/rutas | pendiente |
 | K | Informe de rendimiento final + PR a `mission-014/project-beta` | pendiente |
@@ -206,3 +206,30 @@ Propietario: OpenCode. No se modifican las carpetas de Kilo (`NORT-OpenCode`) ni
   nada. 10 pruebas (4 workload + 6 runner); fmt, clippy -D warnings y
   check/test --locked verdes. Recomendación para el release de NORT:
   `thin-cgu1`, no activar PGO hasta medirlo sobre el binario completo.
+- **2026-12-02 · Bloque H — Windows Systems Research** —
+  `experiments/corex/windows-lab/`: H1 timers (Sleep vs waitable timer
+  con/sin `CREATE_WAITABLE_TIMER_HIGH_RESOLUTION`, 1/2/5/10/15 ms × 30
+  muestras) y H2 QoS (EcoQoS, `THREAD_PRIORITY_IDLE/BELOW_NORMAL` con
+  **rondas intercaladas** + control de deriva). Evidencia
+  `docs/corex/evidence/windows-lab-report.json` (`corex-windows-lab/1`);
+  informe `docs/corex/windows-lab.md`. SO: Win11 build 26200, EcoQoS y
+  timer hires soportados. **H1 (concluyente)**: `Sleep` tiene suelo en
+  **~15,6 ms** para cualquier pedido <15 ms (error +14,5 ms a 1 ms, 100 %
+  de excesos, p95 29,7 ms = doble quantum); `timer-std` se comporta igual
+  → **el flag de alta resolución es lo que importa, no el timer**: con
+  él, latencia = pedido + ~0,5 ms, **0 % de excesos**, jitter 0,1–0,2 ms.
+  **H2**: deriva de control +1,8 % (sin deriva); prioridad −15/−1 da
+  +0,8 % → **dentro de la deriva, sin efecto medible en máquina en
+  calma** (confirmado: la prioridad solo cuenta bajo contención, no
+  medido aquí); EcoQoS **+4,7 % (CV 1,0 %)** — contra-intuitivo y solo
+  un poco por encima del control, marcado como **no concluyente** con 3
+  hipótesis NO medidas (umbral de tiempo del planificador, absorción por
+  turbo, frecuencia no leída). **Bugs de medición encontrados con
+  evidencia**: (a) `eco_probe()` leía con `version: 0` y devolvía "no
+  soportado" falso en un SO que sí lo soporta; (b) el diseño secuencial
+  metía el arranque del proceso en la primera celda (`normal` inicial
+  4,9 % bajo) → rediseño a intercalado; (c) CV por celda añadido para
+  poder distinguir señal de ruido. 20 pruebas en verde; fmt, clippy
+  `-D warnings`, check/test `--locked` verdes. Nota de entorno:
+  `rust-toolchain.toml` fija GNU en el host → los crates `windows-sys`
+  requieren `cargo +1.100.1-x86_64-pc-windows-msvc` explícito.
