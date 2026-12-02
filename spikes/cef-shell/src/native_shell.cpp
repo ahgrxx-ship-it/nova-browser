@@ -1038,28 +1038,29 @@ LRESULT CALLBACK NativeShell::MessageHook(int code, WPARAM wparam, LPARAM lparam
   if (code == HC_ACTION && wparam == PM_REMOVE && active_shell) {
     auto* message = reinterpret_cast<MSG*>(lparam);
     const auto window = active_shell->Window();
-    if (message->message == WM_KEYDOWN && message->wParam == VK_TAB &&
-        GetKeyState(VK_CONTROL) >= 0 && GetKeyState(VK_MENU) >= 0 &&
-        active_shell->AdvanceToolbarFocus(message->hwnd, GetKeyState(VK_SHIFT) < 0)) {
-      message->message = WM_NULL;
-    }
-    if (message->message == WM_KEYDOWN && message->wParam == VK_HOME &&
-        GetKeyState(VK_MENU) < 0 && GetKeyState(VK_CONTROL) >= 0 &&
-        (message->hwnd == window || IsChild(window, message->hwnd))) {
-      message->message = WM_NULL;
-      PostMessageW(window, kShortcutMessage, kHome, 0);
-    }
-    if (message->message == WM_KEYDOWN && message->wParam == VK_F11 &&
-        (message->hwnd == window || IsChild(window, message->hwnd))) {
-      message->message = WM_NULL;
-      PostMessageW(window, kShortcutMessage, kFullscreen, 0);
-    }
-    if (message->message == WM_KEYDOWN &&
-        (message->hwnd == window || IsChild(window, message->hwnd)) &&
-        active_shell->PostShortcut(static_cast<int>(message->wParam),
-            GetKeyState(VK_CONTROL) < 0, GetKeyState(VK_SHIFT) < 0,
-            GetKeyState(VK_MENU) < 0, (message->lParam & (1LL << 30)) != 0)) {
-      message->message = WM_NULL;
+    if (message->message == WM_KEYDOWN) {
+      // Compute the (relatively expensive) ancestor test once per keystroke
+      // instead of up to three times, and skip the remaining chords as soon as
+      // one consumes the message (message becomes WM_NULL), preserving the
+      // original short-circuit order exactly.
+      const bool in_shell = message->hwnd == window || IsChild(window, message->hwnd);
+      if (message->wParam == VK_TAB &&
+          GetKeyState(VK_CONTROL) >= 0 && GetKeyState(VK_MENU) >= 0 &&
+          active_shell->AdvanceToolbarFocus(message->hwnd, GetKeyState(VK_SHIFT) < 0)) {
+        message->message = WM_NULL;
+      } else if (message->wParam == VK_HOME &&
+          GetKeyState(VK_MENU) < 0 && GetKeyState(VK_CONTROL) >= 0 && in_shell) {
+        message->message = WM_NULL;
+        PostMessageW(window, kShortcutMessage, kHome, 0);
+      } else if (message->wParam == VK_F11 && in_shell) {
+        message->message = WM_NULL;
+        PostMessageW(window, kShortcutMessage, kFullscreen, 0);
+      } else if (in_shell &&
+          active_shell->PostShortcut(static_cast<int>(message->wParam),
+              GetKeyState(VK_CONTROL) < 0, GetKeyState(VK_SHIFT) < 0,
+              GetKeyState(VK_MENU) < 0, (message->lParam & (1LL << 30)) != 0)) {
+        message->message = WM_NULL;
+      }
     }
   }
   return CallNextHookEx(nullptr, code, wparam, lparam);
