@@ -349,6 +349,7 @@ class CefHost final : public BrowserCommands,
         }
         continue;
       }
+      if (reply->HasKey("zoom")) { HandleZoomReply(reply); continue; }
       if (privacy_.Reply(serial, reply)) continue;
       if (feather_.Reply(serial, reply)) continue;
       if (library_.Reply(serial, reply)) continue;
@@ -863,8 +864,49 @@ class CefHost final : public BrowserCommands,
     else level = 0.0;
     level = std::clamp(level, -5.0, 5.0);
     host->SetZoomLevel(level);
+    PersistZoom(level);
     const int percent = static_cast<int>(std::lround(std::pow(1.2, level) * 100.0));
     shell_.SetStatus(L"Zoom " + std::to_wstring(percent) + L"%");
+    return true;
+  }
+
+  // CEF keeps zoom per origin for this session only; the profile store keeps
+  // it per host. Only http(s) origins are persisted, never internal pages.
+  void PersistZoom(double level) {
+    const auto* tab = tabs_.Find(tabs_.ActiveId());
+    if (!tab || tab->address.empty() || !session_ready_) return;
+    CefURLParts parts;
+    if (!CefParseURL(CefString(tab->address), parts)) return;
+    const auto scheme = CefString(&parts.scheme).ToString();
+    const auto host = CefString(&parts.host).ToWString();
+    if (host.empty() || (scheme != "http" && scheme != "https")) return;
+    data_.Send(BrowserData::Op::ZoomSet, CefString(host).ToString(), std::to_string(level));
+  }
+
+  void RequestZoom(CefRefPtr<CefBrowser> browser, const std::wstring& address) {
+    CefURLParts parts;
+    if (!session_ready_ || !browser || address.empty() ||
+        !CefParseURL(CefString(address), parts)) return;
+    const auto scheme = CefString(&parts.scheme).ToString();
+    const auto host = CefString(&parts.host).ToWString();
+    if (host.empty() || (scheme != "http" && scheme != "https")) return;
+    if (!data_.Send(BrowserData::Op::ZoomGet, CefString(host).ToString())) return;
+    zoom_lookup_browser_ = browser->GetIdentifier();
+    zoom_lookup_host_ = host;
+  }
+
+  bool HandleZoomReply(CefRefPtr<CefDictionaryValue> reply) {
+    const int id = zoom_lookup_browser_;
+    zoom_lookup_browser_ = 0;
+    if (!id || reply->GetType("zoom") != VTYPE_DOUBLE) return true;
+    const auto entry = browsers_.find(id);
+    if (entry == browsers_.end() || !entry->second.browser) return true;
+    const auto frame = entry->second.browser->GetMainFrame();
+    CefURLParts parts;
+    if (!frame || !CefParseURL(frame->GetURL(), parts)) return true;
+    // The user may have navigated while the lookup was in flight.
+    if (Lower(CefString(&parts.host).ToWString()) != Lower(zoom_lookup_host_)) return true;
+    entry->second.browser->GetHost()->SetZoomLevel(reply->GetDouble("zoom"));
     return true;
   }
 
@@ -1268,6 +1310,10 @@ class CefHost final : public BrowserCommands,
     if (auto* tab = tabs_.Find(browser->GetIdentifier()); successful && tab && tab->track_visit) {
       tab->completed_url = frame->GetURL().ToString();
     }
+    if (successful) {
+      const auto* tab = tabs_.Find(browser->GetIdentifier());
+      RequestZoom(browser, tab && !tab->address.empty() ? tab->address : frame->GetURL().ToString());
+    }
   }
 
   void OnLoadError(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, ErrorCode error,
@@ -1662,6 +1708,8 @@ class CefHost final : public BrowserCommands,
   bool restore_neighbor_started_ = false;
   std::uint32_t startup_session_request_ = 0;
   std::uint32_t previous_session_request_ = 0;
+  int zoom_lookup_browser_ = 0;
+  std::wstring zoom_lookup_host_;
   std::string saved_session_;
   std::vector<int> recent_commands_;
   IMPLEMENT_REFCOUNTING(CefHost);

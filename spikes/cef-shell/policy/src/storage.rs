@@ -77,7 +77,7 @@ impl Store {
                  ) STRICT;
                  PRAGMA user_version=1;",
             )?,
-            1..=6 => (),
+            1..=7 => (),
             _ => return Err(rusqlite::Error::InvalidQuery),
         }
         if version < 2 {
@@ -107,6 +107,9 @@ impl Store {
                 tx.execute_batch("CREATE INDEX IF NOT EXISTS idx_visits_url ON visits(url);")?;
             }
             tx.execute_batch("PRAGMA user_version=6;")?;
+        }
+        if version < 7 {
+            crate::zoom::migrate(&tx)?;
         }
         tx.commit()?;
         Ok(Self(db))

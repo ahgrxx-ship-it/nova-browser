@@ -198,7 +198,7 @@ pub fn clear_site(db: &Connection, host: &str) -> rusqlite::Result<usize> {
     Ok(removed)
 }
 
-fn normalize_host(host: &str) -> rusqlite::Result<String> {
+pub(crate) fn normalize_host(host: &str) -> rusqlite::Result<String> {
     let host = host.trim().trim_end_matches('.').to_ascii_lowercase();
     if host.is_empty() || host.len() > MAX_HOST {
         return Err(rusqlite::Error::InvalidQuery);

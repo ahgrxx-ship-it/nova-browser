@@ -48,6 +48,8 @@ enum Operation {
     MaintenanceStats,
     MaintenancePrune,
     MaintenanceCompact,
+    ZoomGet,
+    ZoomSet,
 }
 
 impl Operation {
@@ -81,6 +83,8 @@ impl Operation {
             26 => Self::MaintenanceStats,
             27 => Self::MaintenancePrune,
             28 => Self::MaintenanceCompact,
+            29 => Self::ZoomGet,
+            30 => Self::ZoomSet,
             _ => return None,
         })
     }
@@ -279,6 +283,14 @@ impl Worker {
                                 64 * 1024 * 1024,
                             )
                             .map(|c| reply["compacted"] = c.into()),
+                            ZoomGet => crate::zoom::get(&store.0, &request.url)
+                                .map(|level| reply["zoom"] = serde_json::json!(level)),
+                            ZoomSet => crate::zoom::set(
+                                &store.0,
+                                &request.url,
+                                request.title.parse::<f64>().unwrap_or(f64::NAN),
+                            )
+                            .map(|level| reply["zoom"] = serde_json::json!(level)),
                         };
                         if outcome.is_ok() {
                             if matches!(request.operation, Visit | SaveSession) {

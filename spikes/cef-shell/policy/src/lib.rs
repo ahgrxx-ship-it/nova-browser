@@ -14,6 +14,7 @@ mod sessions;
 mod storage;
 mod storage_ffi;
 mod urls;
+mod zoom;
 
 /// Resolve native address-bar input into an owned URL copied to the caller.
 /// No allocation crosses the ABI and insufficient output space writes nothing.
