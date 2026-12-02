@@ -50,6 +50,13 @@ jobs:
         working-directory: spikes/cef-shell
         run: node tests/home_settings_test.mjs
 
+      - name: Policy Rust contracts
+        working-directory: spikes/cef-shell/policy
+        run: |
+          cargo fmt --check
+          cargo check --locked --examples
+          cargo test --locked
+
       - name: Source guards
         working-directory: spikes/cef-shell
         run: |
