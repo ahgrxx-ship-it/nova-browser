@@ -21,8 +21,8 @@ producto.
 | GameSense | Phantom | base | PARCIAL | ✔ EcoQoS + veto de restauración | panel | ✔ | ✘ | ✘ | Consumido en el motor; sin medición propia |
 | CORE-X | OpenCode | bfa70c9 | EXPERIMENTAL | tools | CLI | — | ✘ | parcial | Sin consumidor en navegador |
 | Connected/Chromium | Nexus | base | PARCIAL | ✔ | chrome:// lab | perfiles | ✘ | ✘ | MV3 sin verificar |
-| Extensiones | Connected | base | EXPERIMENTAL | Chrome Runtime | solo abrir | CEF | ✘ | ✘ | Sin instalar/desactivar |
-| Privacy Center | Nexus/UNITY | 91454b6, dd11f09 | INTEGRADO | ✔ Rust | ✔ panel | ✔ SQLite | ✔ 56/56 + contrato | ✘ | Sin compilar ni ver en Windows |
+| Extensiones | Connected | base | LIMITADO POR CEF | Chrome Runtime | solo abrir chrome://extensions | `--load-extension` al arrancar | ✘ | ✘ | CEF 156 eliminó `LoadExtension`: no hay API de instalar/listar en caliente |
+| Privacy Center | Nexus/UNITY | 91454b6, dd11f09 | INTEGRADO | ✔ Rust + `CefPermissionHandler` | ✔ panel | ✔ SQLite | ✔ 56/56 + contrato + compila | ✘ | Permisos aplicados a cámara/micrófono/ubicación/notificaciones; sin probar en ejecución |
 | Recovery Engine | Nexus/UNITY | 91454b6, dd11f09 | INTEGRADO | ✔ Rust | ✔ panel (copia) | ✔ archivos | ✔ 56/56 | ✘ | Restauración automática al abrir; sin restaurar en caliente |
 | Mantenimiento SQLite | Fortress/UNITY | 0a58595, dd11f09 | INTEGRADO | ✔ Rust | ✔ panel | ✔ | ✔ 56/56 | ✘ | Poda/compactación manuales; sin programación automática |
 | Command Center | Horizon/UNITY | base | INTEGRADO | ✔ | palette | recientes memoria | ✔ | ✘ | Busca historial y favoritos (asíncrono); sin ver en Windows |

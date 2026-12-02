@@ -28,8 +28,9 @@
 | U-201 | Fold de búsqueda solo usa locale de Windows; documentar y probar en CI Windows. |
 | U-202 | `menu_layout::Measure` no fija mínimo cuando max_height < cabecera+pie. |
 | U-203 | FFI de storage: `ApplyImport` conserva preview, pero no hay prueba específica. |
-| U-204 | Extensiones: solo apertura de chrome://extensions; sin instalación/persistencia MV3. |
+| U-204 | Extensiones: CEF 156 **eliminó** `CefExtensionHandler`/`LoadExtension` (verificado en las cabeceras fijadas). Solo queda `--load-extension` al arrancar con Chrome runtime, ya usado por las pruebas. Lista persistente de carpetas = única vía viable; requiere reinicio. |
 | U-205 | CORE-X (`tools/*`) sin consumidor en el navegador; no eliminar, marcar experimental. |
+| U-206 | `download_records` no guarda la URL de origen, así que el inventario de privacidad no puede atribuir descargas. Añadir columna `url` (esquema v8), rellenarla al iniciar la descarga y borrar solo los registros del sitio al limpiar. |
 
 ## Resuelto en UNITY-2
 

@@ -29,6 +29,8 @@ importación.
 | `98a8031` | CI Linux dispara en `mission-**`; retirado un acceso público de Feather sin consumidor | YAML válido |
 | `bbe81b1` | Home: el editor ya lista y borra accesos guardados (confirmación en dos pasos, lista vacía persistida) | Node `home_settings` |
 | Command Center | Historial y favoritos asíncronos en el palette, con recarga al llegar cada serial | compila Windows |
+| Permisos | `CefPermissionHandler` aplica los permisos guardados de cámara, micrófono, ubicación y notificaciones; ASK pregunta y persiste; origen ilegible se deniega | compila Windows; 56/56 Rust |
+| Extensiones | **Bloqueado por la plataforma**: CEF 156 ya no expone `LoadExtension`/`CefExtensionHandler`. Solo `--load-extension` al arrancar (Chrome runtime) | cabeceras verificadas |
 | docs | este informe, matriz y backlog | — |
 
 Correcciones de backend encontradas al conectar la UI:

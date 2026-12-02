@@ -50,6 +50,7 @@ enum Operation {
     MaintenanceCompact,
     ZoomGet,
     ZoomSet,
+    PrivacyList,
 }
 
 impl Operation {
@@ -85,6 +86,7 @@ impl Operation {
             28 => Self::MaintenanceCompact,
             29 => Self::ZoomGet,
             30 => Self::ZoomSet,
+            31 => Self::PrivacyList,
             _ => return None,
         })
     }
@@ -268,6 +270,8 @@ impl Worker {
                                 .map(|rows| reply["sites"] = serde_json::json!(rows)),
                             PrivacyClear => crate::privacy::clear_site(&store.0, &request.url)
                                 .map(|removed| reply["removed"] = removed.into()),
+                            PrivacyList => crate::privacy::all(&store.0)
+                                .map(|rows| reply["permissions_list"] = serde_json::json!(rows)),
                             Backup => crate::recovery::create(store, &directory).map(|path| {
                                 reply["backup"] = path.to_string_lossy().to_string().into()
                             }),

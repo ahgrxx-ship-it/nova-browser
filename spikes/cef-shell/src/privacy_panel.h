@@ -1,6 +1,7 @@
 #pragma once
 #include "browser_data.h"
 #include "slate_dialog.h"
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -10,7 +11,7 @@
 class PrivacyPanel {
  public:
   explicit PrivacyPanel(BrowserData& data) : data_(data) {}
-  void Show(HWND owner, std::wstring host);
+  void Show(HWND owner, std::wstring host, std::function<void()> changed = {});
   bool Reply(std::uint32_t serial, CefRefPtr<CefDictionaryValue> reply);
  private:
   static INT_PTR CALLBACK Dialog(HWND, UINT, WPARAM, LPARAM);
@@ -27,11 +28,12 @@ class PrivacyPanel {
   std::optional<slate::Theme> theme_;
   struct Site {
     std::wstring host;
-    int visits = 0, bookmarks = 0, downloads = 0;
+    int visits = 0, bookmarks = 0;
   };
   std::vector<Site> sites_;
   std::wstring host_;
   std::uint32_t request_ = 0, mutation_ = 0, stats_ = 0;
   int camera_ = 0, microphone_ = 0, location_ = 0, notifications_ = 0;
   bool have_site_ = false;
+  std::function<void()> changed_;
 };

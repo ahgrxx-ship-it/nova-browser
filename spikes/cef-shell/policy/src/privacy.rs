@@ -97,6 +97,27 @@ pub fn get(db: &Connection, host: &str) -> rusqlite::Result<Permissions> {
     Ok(found.unwrap_or_else(|| Permissions::or_ask(&host)))
 }
 
+/// Every stored row, newest first, for the browser's in-memory permission
+/// cache. Bounded so a huge profile cannot stall startup.
+pub fn all(db: &Connection) -> rusqlite::Result<Vec<Permissions>> {
+    let mut statement = db.prepare(
+        "SELECT host,camera,microphone,location,notifications FROM site_permissions
+         ORDER BY updated_at DESC LIMIT 2048",
+    )?;
+    let rows = statement
+        .query_map([], |r| {
+            Ok(Permissions {
+                host: r.get(0)?,
+                camera: r.get(1)?,
+                microphone: r.get(2)?,
+                location: r.get(3)?,
+                notifications: r.get(4)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows)
+}
+
 pub fn set(db: &Connection, host: &str, kind: u8, value: i64) -> rusqlite::Result<Permissions> {
     let host = normalize_host(host)?;
     if kind > NOTIFICATIONS || !(ASK..=BLOCK).contains(&value) {
@@ -127,25 +148,24 @@ pub struct SiteData {
     pub host: String,
     pub visits: i64,
     pub bookmarks: i64,
-    pub downloads: i64,
 }
 
 /// Plain inventory derived from what is actually stored. `LIKE` is escaped so a
 /// host cannot widen the match; the trailing dot is the label boundary.
 pub fn inventory(db: &Connection) -> rusqlite::Result<Vec<SiteData>> {
     let mut map: std::collections::BTreeMap<String, SiteData> = std::collections::BTreeMap::new();
-    let mut add = |map: &mut std::collections::BTreeMap<String, SiteData>, url: &str, field: u8| {
+    // Download records carry no origin, so they are deliberately not counted:
+    // a per-site number that is always zero would be a false inventory.
+    let add = |map: &mut std::collections::BTreeMap<String, SiteData>, url: &str, field: u8| {
         if let Some(host) = host_of(url) {
             let entry = map.entry(host.clone()).or_insert_with(|| SiteData {
                 host,
                 visits: 0,
                 bookmarks: 0,
-                downloads: 0,
             });
             match field {
                 0 => entry.visits += 1,
-                1 => entry.bookmarks += 1,
-                _ => entry.downloads += 1,
+                _ => entry.bookmarks += 1,
             }
         }
     };
@@ -160,14 +180,6 @@ pub fn inventory(db: &Connection) -> rusqlite::Result<Vec<SiteData>> {
         .query_map([], |r| r.get::<_, String>(0))?
     {
         add(&mut map, &row?, 1);
-    }
-    for row in db
-        .prepare("SELECT path FROM download_records WHERE path IS NOT NULL")?
-        .query_map([], |r| r.get::<_, Option<String>>(0))?
-    {
-        if let Some(path) = row? {
-            add(&mut map, &path, 2);
-        }
     }
     Ok(map.into_values().collect())
 }
@@ -274,6 +286,10 @@ mod tests {
         assert!(set(&store.0, "example.com", CAMERA, 9).is_err());
         assert!(set(&store.0, "example.com", 4, ALLOW).is_err());
         assert!(set(&store.0, "allowed.example", CAMERA, ALLOW).is_ok());
+        let stored = all(&store.0).unwrap();
+        assert!(stored
+            .iter()
+            .any(|p| p.host == "allowed.example" && p.camera == ALLOW));
         assert!(set(&store.0, "bad host", CAMERA, ALLOW).is_err());
         drop(store);
         assert_eq!(

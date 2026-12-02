@@ -166,7 +166,8 @@ class CefHost final : public BrowserCommands,
                       public CefFindHandler,
                       public CefJSDialogHandler,
                       public CefRequestHandler,
-                      public CefDownloadHandler {
+                      public CefDownloadHandler,
+                      public CefPermissionHandler {
  public:
   CefHost() : shell_(*this) {}
 
@@ -174,6 +175,7 @@ class CefHost final : public BrowserCommands,
     if (!shell_.Create(instance)) return false;
     data_.Start(shell_.Window());
     feather_.Start(shell_.Window());
+    LoadPermissions();
     if (!CreateTab(kStartPage)) {
       shell_.Destroy();
       return false;
@@ -240,7 +242,66 @@ class CefHost final : public BrowserCommands,
     return CefString(&parts.host).ToWString();
   }
 
-  void OpenPrivacy() { privacy_.Show(shell_.Window(), ActiveHost()); }
+  void OpenPrivacy() {
+    privacy_.Show(shell_.Window(), ActiveHost(), [this] { LoadPermissions(); });
+  }
+
+  struct CachedPermission {
+    int camera = 0, microphone = 0, location = 0, notifications = 0;
+  };
+
+  static int PermissionValue(const CachedPermission& permission, int kind) {
+    switch (kind) {
+      case 0: return permission.camera;
+      case 1: return permission.microphone;
+      case 2: return permission.location;
+      default: return permission.notifications;
+    }
+  }
+
+  std::wstring OriginHost(const CefString& origin) const {
+    CefURLParts parts;
+    if (!CefParseURL(origin, parts)) return {};
+    auto host = CefString(&parts.host).ToWString();
+    std::transform(host.begin(), host.end(), host.begin(),
+                   [](wchar_t value) { return static_cast<wchar_t>(std::towlower(value)); });
+    return host;
+  }
+
+  int StoredPermission(const std::wstring& host, int kind) const {
+    const auto entry = permissions_.find(host);
+    return entry == permissions_.end() ? 0 : PermissionValue(entry->second, kind);
+  }
+
+  void RememberPermission(CefRefPtr<CefDictionaryValue> permission) {
+    const auto host = permission->GetString("host").ToWString();
+    if (host.empty()) return;
+    permissions_[host] = CachedPermission{
+        static_cast<int>(permission->GetInt("camera")),
+        static_cast<int>(permission->GetInt("microphone")),
+        static_cast<int>(permission->GetInt("location")),
+        static_cast<int>(permission->GetInt("notifications"))};
+  }
+
+  void LoadPermissions() {
+    if (permission_list_request_) return;
+    permission_list_request_ = data_.Send(BrowserData::Op::PrivacyList);
+  }
+
+  void SavePermission(const std::wstring& host, int kind, int value) {
+    const auto serial = data_.Send(BrowserData::Op::PrivacySet,
+        CefString(host).ToString(), std::to_string(value), kind);
+    if (serial) pending_permissions_[serial] = host;
+  }
+
+  bool AskPermission(const std::wstring& host, const std::wstring& what) {
+    const std::wstring text = host + NortText(L" wants to use ", L" quiere usar ") + what +
+        NortText(L".\n\nAllow it? NORT remembers this answer in Privacy and storage.",
+                 L".\n\n\u00bfPermitirlo? NORT recordar\u00e1 esta respuesta en Privacidad y almacenamiento.");
+    return MessageBoxW(shell_.Window(), text.c_str(),
+        NortText(L"NORT \u00b7 Site permission", L"NORT \u00b7 Permiso del sitio"),
+        MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES;
+  }
 
   void ShowFeather() {
     feather_.Show([this] {
@@ -347,6 +408,26 @@ class CefHost final : public BrowserCommands,
           }
           shell_.SetSuggestions(suggestion_query_,std::move(items));
         }
+        continue;
+      }
+      if (serial == permission_list_request_) {
+        permission_list_request_ = 0;
+        permissions_.clear();
+        if (const auto rows = reply->GetBool("ok") ? reply->GetList("permissions_list") : nullptr) {
+          for (std::size_t i = 0; i < rows->GetSize(); ++i) {
+            if (const auto row = rows->GetDictionary(i)) RememberPermission(row);
+          }
+        }
+        continue;
+      }
+      if (const auto pending = pending_permissions_.find(serial);
+          pending != pending_permissions_.end()) {
+        if (reply->GetBool("ok")) {
+          if (const auto permissions = reply->GetDictionary("permissions")) {
+            RememberPermission(permissions);
+          }
+        }
+        pending_permissions_.erase(pending);
         continue;
       }
       if (serial == palette_history_request_ || serial == palette_bookmarks_request_) {
@@ -1054,6 +1135,81 @@ class CefHost final : public BrowserCommands,
   CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override { return this; }
   CefRefPtr<CefFindHandler> GetFindHandler() override { return this; }
   CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return this; }
+  CefRefPtr<CefPermissionHandler> GetPermissionHandler() override { return this; }
+
+  // The Privacy Center stores permissions per site; these handlers are what
+  // makes them effective. Unknown or unreadable origins are denied rather than
+  // delegated, and every answer is remembered in the same profile row the
+  // panel edits.
+  bool OnRequestMediaAccessPermission(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
+      const CefString& requesting_origin, uint32_t requested_permissions,
+      CefRefPtr<CefMediaAccessCallback> callback) override {
+    if (!callback) return false;
+    constexpr uint32_t kCapture = CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE |
+                                  CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE;
+    // Screen capture is not a stored NORT permission; keep the CEF default.
+    if ((requested_permissions & kCapture) == 0) return false;
+    const auto host = OriginHost(requesting_origin);
+    if (host.empty()) { callback->Cancel(); return true; }
+    const bool video = (requested_permissions & CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE) != 0;
+    const bool audio = (requested_permissions & CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE) != 0;
+    const int camera = video ? StoredPermission(host, 0) : 1;
+    const int microphone = audio ? StoredPermission(host, 1) : 1;
+    if (camera == 2 || microphone == 2) { callback->Cancel(); return true; }
+    if (camera == 1 && microphone == 1) { callback->Continue(requested_permissions); return true; }
+    std::wstring what;
+    if (video && audio) what = NortText(L"your camera and microphone", L"tu c\u00e1mara y micr\u00f3fono");
+    else if (video) what = NortText(L"your camera", L"tu c\u00e1mara");
+    else what = NortText(L"your microphone", L"tu micr\u00f3fono");
+    if (AskPermission(host, what)) {
+      if (video) SavePermission(host, 0, 1);
+      if (audio) SavePermission(host, 1, 1);
+      callback->Continue(requested_permissions);
+    } else {
+      if (video) SavePermission(host, 0, 2);
+      if (audio) SavePermission(host, 1, 2);
+      callback->Cancel();
+    }
+    return true;
+  }
+
+  bool OnShowPermissionPrompt(CefRefPtr<CefBrowser>, uint64_t,
+      const CefString& requesting_origin, uint32_t requested_permissions,
+      CefRefPtr<CefPermissionPromptCallback> callback) override {
+    if (!callback) return false;
+    constexpr uint32_t kHandled = CEF_PERMISSION_TYPE_GEOLOCATION | CEF_PERMISSION_TYPE_NOTIFICATIONS;
+    const uint32_t kinds = requested_permissions & kHandled;
+    // A mixed prompt is left to the browser default so no request is dropped.
+    if (kinds == 0 || (requested_permissions & ~kHandled) != 0) return false;
+    const auto host = OriginHost(requesting_origin);
+    if (host.empty()) { callback->Continue(CEF_PERMISSION_RESULT_DENY); return true; }
+    const bool geo = (kinds & CEF_PERMISSION_TYPE_GEOLOCATION) != 0;
+    const bool notify = (kinds & CEF_PERMISSION_TYPE_NOTIFICATIONS) != 0;
+    const int location = geo ? StoredPermission(host, 2) : 1;
+    const int notifications = notify ? StoredPermission(host, 3) : 1;
+    if (location == 2 || notifications == 2) {
+      callback->Continue(CEF_PERMISSION_RESULT_DENY);
+      return true;
+    }
+    if (location == 1 && notifications == 1) {
+      callback->Continue(CEF_PERMISSION_RESULT_ACCEPT);
+      return true;
+    }
+    std::wstring what;
+    if (geo && notify) what = NortText(L"your location and to show notifications", L"tu ubicaci\u00f3n y mostrar notificaciones");
+    else if (geo) what = NortText(L"your location", L"tu ubicaci\u00f3n");
+    else what = NortText(L"to show notifications", L"mostrar notificaciones");
+    if (AskPermission(host, what)) {
+      if (geo) SavePermission(host, 2, 1);
+      if (notify) SavePermission(host, 3, 1);
+      callback->Continue(CEF_PERMISSION_RESULT_ACCEPT);
+    } else {
+      if (geo) SavePermission(host, 2, 2);
+      if (notify) SavePermission(host, 3, 2);
+      callback->Continue(CEF_PERMISSION_RESULT_DENY);
+    }
+    return true;
+  }
 
   void OnFindResult(CefRefPtr<CefBrowser> browser, int, int count,
                     const CefRect&, int activeMatchOrdinal, bool) override {
@@ -1746,6 +1902,9 @@ class CefHost final : public BrowserCommands,
   std::string favorite_url_;
   bool favorite_lookup_current_ = false;
   std::uint32_t library_request_ = 0;
+  std::map<std::wstring, CachedPermission> permissions_;
+  std::map<std::uint32_t, std::wstring> pending_permissions_;
+  std::uint32_t permission_list_request_ = 0;
   std::uint32_t palette_history_request_ = 0;
   std::uint32_t palette_bookmarks_request_ = 0;
   std::vector<PaletteLink> palette_history_;
