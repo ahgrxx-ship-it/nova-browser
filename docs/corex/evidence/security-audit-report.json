@@ -1,0 +1,115 @@
+{
+  "schema": "corex-security-audit/1",
+  "date": "2026-12-02",
+  "tool": {
+    "cargo_audit": "0.23.0 (installed via cargo +1.100.1-x86_64-pc-windows-msvc)",
+    "advisory_db_commit": "8b46c1ad6c00f8bf237b4b12a64652364eb3b2e8",
+    "advisory_db_updated": "2026-12-01T18:08:24+01:00",
+    "advisory_count": 1594
+  },
+  "dependency_surface": {
+    "lockfiles_total": 10,
+    "unique_external_crates": 27,
+    "root_runtime_deps": ["serde"],
+    "notes": [
+      "No HTTP client, no TLS stack, no async runtime, no crypto library in Rust: networking/TLS is Chromium/CEF's responsibility.",
+      "The only runtime dependency of the nort-browser crate itself is serde."
+    ]
+  },
+  "audit_before_fix": {
+    "command_template": "cargo audit --json --file <lockfile>",
+    "results": [
+      { "lockfile": "Cargo.lock", "vulnerabilities": 0, "warnings": 0 },
+      { "lockfile": "experiments/corex/compiler-lab/Cargo.lock", "vulnerabilities": 0, "warnings": 0 },
+      { "lockfile": "experiments/corex/concurrency-lab/Cargo.lock", "vulnerabilities": 0, "warnings": 0 },
+      { "lockfile": "experiments/corex/memory-lab/Cargo.lock", "vulnerabilities": 0, "warnings": 0 },
+      { "lockfile": "experiments/corex/stability-lab/Cargo.lock", "vulnerabilities": 0, "warnings": 0 },
+      { "lockfile": "experiments/corex/windows-lab/Cargo.lock", "vulnerabilities": 0, "warnings": 0 },
+      { "lockfile": "spikes/cef-shell/policy/Cargo.lock", "vulnerabilities": 1, "warnings": 0 },
+      { "lockfile": "tools/benchmark-lab/Cargo.lock", "vulnerabilities": 0, "warnings": 0 },
+      { "lockfile": "tools/corex-profiler/Cargo.lock", "vulnerabilities": 0, "warnings": 0 },
+      { "lockfile": "tools/stress-engine/Cargo.lock", "vulnerabilities": 0, "warnings": 0 }
+    ],
+    "finding": {
+      "advisory": "RUSTSEC-2026-0459",
+      "cve": "CVE-2026-119375",
+      "ghsa": "GHSA-72w2-rjgg-q729",
+      "package": "libsqlite3-sys 0.35.0 (bundled SQLite 3.53.x via rusqlite 0.37.0)",
+      "title": "SQLite < 3.54.0 can return uninitialized page-cache memory when opening a database whose sibling WAL file has a different page size",
+      "cvss": "CVSS:4.0/AV:L/AC:L/AT:N/PR:N/UI:P/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
+      "vector": "local — a less-trusted party writes a crafted DB+WAL pair; the victim opens it; ordinary queries can return stale process memory",
+      "exposure_in_nort": "spikes/cef-shell/policy opens browser.sqlite3 from the user profile directory; a profile planted/synced by another party is the realistic vector",
+      "patched_in": "libsqlite3-sys >= 0.39.0 (bundles SQLite 3.54.0+), shipped with rusqlite 0.41",
+      "detected_by": "cargo audit in mission CORE-X Block J"
+    }
+  },
+  "fix": {
+    "change": "spikes/cef-shell/policy: rusqlite 0.37 -> 0.41 (bundled feature kept)",
+    "lockfile_updates": {
+      "rusqlite": "0.37.0 -> 0.41.1",
+      "libsqlite3-sys": "0.35.0 -> 0.39.1",
+      "also_bumped": ["cc 1.11.2->1.12.0", "find-msvc-tools 0.1.15->0.1.16", "foldhash 0.1.5->0.2.0", "hashbrown 0.15.5->0.17.2", "hashlink 0.10.0->0.12.2", "smallvec 1.16.5->1.16.6", "+thiserror 2.0.21 (new transitive)"]
+    },
+    "code_change": "storage.rs:133 — PAGE_SIZE as i64 + 1 (rusqlite 0.41 removed `impl ToSql for usize`)",
+    "verification": {
+      "cargo_check_locked": 0,
+      "cargo_test_locked": "42 passed, 0 failed (policy)",
+      "cargo_fmt_check": 0,
+      "cargo_clippy_D_warnings": 0,
+      "cargo_audit_after": "0 vulnerabilities, 0 warnings on the policy lockfile"
+    }
+  },
+  "audit_after_fix": {
+    "result": "10/10 lockfiles: 0 vulnerabilities, 0 warnings (RUSTSEC DB 2026-12-01)",
+    "command_template": "cargo audit --json --file <lockfile>"
+  },
+  "manual_review": {
+    "unsafe": {
+      "src_root_real_unsafe": 0,
+      "src_root_note": "the 2 grep hits in src/ are test names (rejects_unsafe_characters, rejects_unsafe_or_malformed...)",
+      "repo_wide_lines_mentioning_unsafe": 112,
+      "breakdown": {
+        "tools/corex-profiler/src/platform.rs": 25,
+        "experiments/corex/memory-lab/src/counting.rs": 9,
+        "experiments/corex/windows-lab (qos+timer+report)": 20,
+        "experiments/corex/stability-lab (lib+tests)": 12,
+        "spikes/cef-shell/policy (storage_ffi+credentials+downloads+...)": 40,
+        "tools/stress-engine/src/health.rs": 2,
+        "tools/other": 2
+      },
+      "verdict": "All audited sites carry SAFETY comments or are in test-only/demo code; the FFI boundary (storage_ffi.rs) validates null/alignment/length/absolute-path before dereferencing and wraps every entry in catch_unwind."
+    },
+    "secrets": {
+      "patterns": ["ghp_*", "sk-*", "AKIA*", "BEGIN PRIVATE KEY", "github_pat_*"],
+      "matches": 0,
+      "note": "no high-entropy credential patterns anywhere in the tree; credentials.rs uses Windows DPAPI (CryptProtectData) — no custom crypto, no md5/sha1/des/rc4/rand usage found"
+    },
+    "insecure_flags": {
+      "patterns": ["--no-sandbox", "disable-web-security", "ignore-certificate-errors", "disable-site-isolation", "allow-insecure", "verify_mode ACCEPT_INVALID"],
+      "code_matches": 0,
+      "doc_mentions_only": ["SECURITY.md:56", "ARCHITECTURE.md:314", "AI_HANDOFF.md:136"],
+      "verdict": "no code path disables sandbox, site isolation or TLS verification (mission rule respected)"
+    },
+    "sql_injection": {
+      "surface": "spikes/cef-shell/policy/src/storage.rs (rusqlite)",
+      "verdict": "all queries parameterized (params![] / [id]); suggest() bounds input to 512 chars, rejects control chars, uses instr() (literal, no %/_ wildcards), LIMITs candidate window (256/512) — 'parameters never become SQL' holds by construction"
+    },
+    "path_traversal": {
+      "surface": "spikes/cef-shell/policy/src/downloads.rs",
+      "verdict": "unsafe_name() rejects '..', absolute paths, control chars and bidi overrides (test restricts_untrusted_names); safe_dir() enforces profile-containment with Windows prefix/drive checks (GetDriveTypeW); publication never replaces existing files (test publication_does_not_replace_existing_files)"
+    },
+    "cpp_buffer_safety": {
+      "surface": "spikes/cef-shell/tests/temporary_profile_test.cpp:47",
+      "verdict": "the single memcpy is bounded: guard `device_path.size() >= 4095` before copying substitute_length bytes into wchar_t paths[4096]"
+    },
+    "evidence_hygiene": {
+      "verdict": "committed evidence carries no user paths: profiler redact_path() replaces %LOCALAPPDATA%/%APPDATA%/%USERPROFILE% with placeholders (longest-first, path-boundary match, tests in model.rs); CORE-X artifacts re-redacted in this block"
+    }
+  },
+  "limits": [
+    "cargo audit only sees Rust crates in lockfiles: CEF/Chromium C++ and Windows system libraries are out of scope (covered by Block F FFI audit and Chromium's own process).",
+    "Static greps cannot prove absence of logic bugs; the manual review covers named classes (SQLi, traversal, buffers) with the evidence cited per class.",
+    "The advisory DB is fetched at run time; CI job (corex.yml security-audit) re-runs it on every push to mission-020/**.",
+    "rusqlite 0.41 -> 0.43 exists (audit reported 'available: v0.43.0'); we took the minimum patched line (0.41.x) to limit API-churn risk."
+  ]
+}

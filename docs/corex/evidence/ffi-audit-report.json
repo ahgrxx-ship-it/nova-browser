@@ -1,0 +1,6 @@
+{
+  "schema": "corex-ffi-audit/1",
+  "checks": 44,
+  "failures": 0,
+  "verdict": "OK"
+}

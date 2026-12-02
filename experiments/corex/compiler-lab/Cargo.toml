@@ -1,0 +1,16 @@
+[package]
+name = "corex-compiler-lab"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "corex-workload"
+path = "src/main.rs"
+
+[[bin]]
+name = "corex-runner"
+path = "src/bin/runner.rs"
+
+[dependencies]
+nort-browser = { path = "../../.." }
