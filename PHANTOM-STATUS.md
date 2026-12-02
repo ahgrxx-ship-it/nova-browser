@@ -3,6 +3,9 @@
 Rama: `mission-026/phantom-performance`
 Base: `mission-021-024/project-ascension` (HEAD `84e2650`)
 Build: `Desktop\NORT-Builds\M0026-Phantom`
+Commit: `13114c4122f351ad30c322d487b30cec440d36b0`
+NORT.exe SHA256: `B9440A488D36C507864225B0937710D887A8CEF767A897A2735690EFF07B2F1B`
+NORT.dll SHA256: `E25804BF37C9164421A7FD7E9EA870011E86C95ADA7C09767249778F1D07ADAC`
 
 ## Auditoría de rutas calientes (en progreso)
 
