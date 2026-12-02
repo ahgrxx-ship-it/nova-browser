@@ -12,6 +12,7 @@
 #include "package_access.h"
 #include "bookmark_import.h"
 #include "tab_manager.h"
+#include "text_prompt.h"
 #include "new_tab_html.h"
 #include "temporary_profile.h"
 #include "trace_probe.h"
@@ -569,6 +570,7 @@ class CefHost final : public BrowserCommands,
                   group && group->collapsed
                       ? NortText(L"Expand group", L"Desplegar grupo")
                       : NortText(L"Collapse group", L"Plegar grupo"));
+      AppendMenuW(menu, MF_STRING, 11, NortText(L"Rename group\u2026", L"Renombrar grupo\u2026"));
       AppendMenuW(menu, MF_STRING, 10, NortText(L"Delete group", L"Borrar grupo"));
       AppendMenuW(menu, MF_STRING, 7, NortText(L"Remove from group", L"Quitar del grupo"));
     } else
@@ -625,6 +627,23 @@ class CefHost final : public BrowserCommands,
         RefreshTabs();
         SaveSession();
         shell_.SetStatus(NortText(L"Group deleted, tabs kept", L"Grupo borrado, pesta\u00f1as conservadas"));
+        break;
+      }
+      case 11: {
+        const auto* group = tabs_.FindGroup(tab->group);
+        if (!group) break;
+        const auto name = PromptText(shell_.Window(),
+            NortText(L"NORT \u00b7 Rename group", L"NORT \u00b7 Renombrar grupo"),
+            NortText(L"Group name", L"Nombre del grupo"), group->name,
+            TabManager::kMaxNameLength);
+        if (!name || *name == group->name) break;
+        if (!tabs_.RenameGroup(group->id, *name)) {
+          shell_.SetStatus(NortText(L"That group name is already in use",
+                                   L"Ese nombre de grupo ya existe"));
+          break;
+        }
+        RefreshTabs();
+        SaveSession();
         break;
       }
       default: break;

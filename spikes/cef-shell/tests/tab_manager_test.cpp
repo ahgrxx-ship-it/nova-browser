@@ -270,6 +270,27 @@ int main() {
                "group count is bounded")) return 1;
   }
 
+  // Names are bounded and clean: the session snapshot rejects a longer or
+  // control-laden name, so creating one here would lose every saved group.
+  {
+    TabManager names;
+    names.Add(1);
+    const int group = names.CreateGroup(L"Ok", 1);
+    if (!Check(!names.RenameGroup(group, std::wstring(81, L'x')),
+               "a group name over the limit is refused")) return 1;
+    if (!Check(!names.RenameGroup(group, L"bad\nname"),
+               "a control character is refused in a group name")) return 1;
+    if (!Check(!names.SaveWorkspace(std::wstring(81, L'w')),
+               "a workspace name over the limit is refused")) return 1;
+    if (!Check(names.SaveWorkspace(L"ok"), "a valid workspace name is stored")) return 1;
+    if (!Check(!names.RenameWorkspace(L"ok", L"bad\tname"),
+               "a control character is refused in a workspace name")) return 1;
+    const auto long_title = std::wstring(200, L'z');
+    const int generated = names.CreateGroup(long_title, 3);
+    if (!Check(generated > 0 && names.FindGroup(generated)->name.size() <= 80,
+               "an unusable title falls back to a bounded group name")) return 1;
+  }
+
   // A collapsed group hides its tabs from the strip but keeps them alive, and
   // the active tab always stays reachable even when its own group is folded.
   {

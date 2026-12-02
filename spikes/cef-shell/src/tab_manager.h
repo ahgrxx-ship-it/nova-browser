@@ -61,6 +61,10 @@ class TabManager {
   static constexpr std::size_t kGroupLimit = 24;
   static constexpr std::size_t kUndoLimit = 20;
   static constexpr int kMaxGroupColor = 8;
+  // Group and workspace names travel through the session snapshot, which
+  // rejects anything longer; a longer name created here would silently drop
+  // the whole registry on the next start.
+  static constexpr std::size_t kMaxNameLength = 80;
 
   bool Add(int id);
   bool Remove(int id);
@@ -164,6 +168,7 @@ class TabManager {
   void RecordUndo(UndoEntry entry);
   void SortBlock(std::size_t begin, std::size_t end, bool by_title);
   static std::wstring NormalizedAddress(const std::wstring& address);
+  static bool ValidName(const std::wstring& name);
 
   std::vector<TabState> tabs_;
   int active_id_ = 0;
