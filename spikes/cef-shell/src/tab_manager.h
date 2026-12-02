@@ -95,6 +95,11 @@ class TabManager {
   bool SetGroupColor(int id, int color);
   bool SetGroupCollapsed(int id, bool collapsed);
   bool RemoveGroup(int id);  // Tabs become ungrouped; they are never closed.
+  // Restores saved metadata after a restart without creating browsers. Rejects
+  // malformed sets (bad ids, empty names, too many entries) and drops tab
+  // assignments whose group is not in the saved registry.
+  bool RestoreGroups(const std::vector<TabGroup>& groups);
+  bool RestoreWorkspaces(std::vector<Workspace> workspaces);
   const TabGroup* FindGroup(int id) const;
   const std::vector<TabGroup>& Groups() const { return groups_; }
   bool AssignGroup(int id, int group);

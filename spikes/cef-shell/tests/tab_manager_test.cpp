@@ -268,6 +268,43 @@ int main() {
                "group count is bounded")) return 1;
   }
 
+  // Saved group registry and workspaces return from a session snapshot.
+  {
+    TabManager saved;
+    saved.Add(1); saved.Add(2);
+    if (!Check(saved.RestoreGroups({TabGroup{7, L"Research", 2, true},
+                                    TabGroup{9, L"Media", 4, false}}),
+               "restore a saved group registry")) return 1;
+    if (!Check(saved.FindGroup(7)->collapsed && saved.FindGroup(9)->color == 4 &&
+               saved.CreateGroup(L"Next", 0) == 10,
+               "restored groups keep ids and continue numbering")) return 1;
+    if (!Check(saved.AssignGroup(1, 7) && saved.GroupOf(1) == 7,
+               "assign a restored group")) return 1;
+    if (!Check(saved.RestoreWorkspaces({Workspace{L"Study", WorkspaceKind::Study,
+            {TabSeed{L"A", L"https://a.example/", true, 7}}}}) &&
+               saved.Workspaces().size() == 1 && saved.Workspaces()[0].tabs[0].group == 7,
+               "restore a saved workspace")) return 1;
+    std::vector<int> added;
+    if (!Check(saved.OpenWorkspace(L"Study", 40, &added) && added.size() == 1 &&
+               saved.Find(40)->pinned && saved.GroupOf(40) == 7,
+               "a restored workspace opens with its pinned grouped tab")) return 1;
+    TabManager bad;
+    bad.Add(1);
+    if (!Check(!bad.RestoreGroups({TabGroup{0, L"x", 1, false}}) &&
+               !bad.RestoreGroups({TabGroup{5, L"", 1, false}}) &&
+               !bad.RestoreGroups({TabGroup{5, L"x", 1, false},
+                                   TabGroup{5, L"y", 1, false}}) &&
+               !bad.RestoreGroups(std::vector<TabGroup>(25, TabGroup{1, L"g", 0, false})) &&
+               bad.Groups().empty(),
+               "malformed group registries are rejected without mutating")) return 1;
+    if (!Check(!bad.RestoreWorkspaces({Workspace{L"", WorkspaceKind::Custom, {}}}) &&
+               !bad.RestoreWorkspaces({Workspace{L"Empty", WorkspaceKind::Custom, {}}}) &&
+               !bad.RestoreWorkspaces({Workspace{L"Dup", WorkspaceKind::Custom, {TabSeed{}}},
+                                       Workspace{L"Dup", WorkspaceKind::Custom, {TabSeed{}}}}) &&
+               bad.Workspaces().empty(),
+               "malformed workspaces are rejected without mutating")) return 1;
+  }
+
   // Ordering respects the pinned block and is reversible.
   {
     TabManager order;

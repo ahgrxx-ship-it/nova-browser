@@ -484,6 +484,9 @@ class CefHost final : public BrowserCommands,
         session_ready_ = true;
         if (startup) shell_.EnableSettings();
         SaveSession();
+        // Bounded growth: the storage worker prunes/compacts at most weekly, so
+        // the UI thread never waits for maintenance work.
+        data_.Send(BrowserData::Op::MaintenanceAuto);
       } else if (serial == favorite_request_) {
         shell_.SetFavorite(true, reply->GetBool("saved"));
       } else if (serial == library_request_) {
@@ -576,6 +579,7 @@ class CefHost final : public BrowserCommands,
         const int group = tabs_.CreateGroup(tab->title.substr(0, 32), id % 9);
         if (group > 0 && tabs_.AssignGroup(id, group)) {
           RefreshTabs();
+          SaveSession();
           shell_.SetStatus(NortText(L"Group created", L"Grupo creado"));
         } else {
           shell_.SetStatus(NortText(L"Group limit reached", L"L\u00edmite de grupos alcanzado"));
@@ -583,8 +587,10 @@ class CefHost final : public BrowserCommands,
         break;
       }
       case 7:
-        tabs_.AssignGroup(id, 0);
-        RefreshTabs();
+        if (tabs_.AssignGroup(id, 0)) {
+          RefreshTabs();
+          SaveSession();
+        }
         break;
       case 8:
         if (tabs_.Undo()) RefreshTabs();
@@ -1090,6 +1096,7 @@ class CefHost final : public BrowserCommands,
           [&name](const Workspace& workspace) { return workspace.name == name; });
       if (taken) continue;
       if (!tabs_.SaveWorkspace(name)) break;
+      SaveSession();
       shell_.SetStatus(NortText(L"Workspace saved", L"Espacio guardado"));
       return;
     }
@@ -1594,17 +1601,66 @@ class CefHost final : public BrowserCommands,
     }
     const auto urls = CefListValue::Create();
     const auto titles = CefListValue::Create();
+    const auto pinned = CefListValue::Create();
+    const auto assignments = CefListValue::Create();
     for (std::size_t index = 0; index < tabs_.Tabs().size(); ++index) {
       urls->SetString(index, SavedUrl(CefString(tabs_.Tabs()[index].address)));
       auto title = tabs_.Tabs()[index].title.substr(0, 120);
       if (!title.empty() && title.back() >= 0xd800 && title.back() <= 0xdbff) title.pop_back();
       for (auto& ch : title) if (ch < 32 || (ch >= 127 && ch <= 159)) ch = L' ';
       titles->SetString(index, title);
+      pinned->SetBool(index, tabs_.Tabs()[index].pinned);
+      assignments->SetInt(index, tabs_.Tabs()[index].group);
     }
     const auto snapshot = CefDictionaryValue::Create();
     snapshot->SetList("urls", urls);
     snapshot->SetList("titles", titles);
+    snapshot->SetList("pinned", pinned);
+    snapshot->SetList("tab_groups", assignments);
     snapshot->SetInt("active", std::max(0, tabs_.IndexOf(tabs_.ActiveId())));
+    if (!tabs_.Groups().empty()) {
+      const auto groups = CefListValue::Create();
+      for (std::size_t index = 0; index < tabs_.Groups().size(); ++index) {
+        const auto& group = tabs_.Groups()[index];
+        auto name = group.name.substr(0, 32);
+        for (auto& ch : name) if (ch < 32 || (ch >= 127 && ch <= 159)) ch = L' ';
+        if (name.empty()) name = L"Group " + std::to_wstring(group.id);
+        const auto entry = CefDictionaryValue::Create();
+        entry->SetInt("id", group.id);
+        entry->SetString("name", CefString(name));
+        entry->SetInt("color", group.color);
+        entry->SetBool("collapsed", group.collapsed);
+        groups->SetDictionary(index, entry);
+      }
+      snapshot->SetList("groups", groups);
+    }
+    if (!tabs_.Workspaces().empty()) {
+      const auto workspaces = CefListValue::Create();
+      for (std::size_t index = 0; index < tabs_.Workspaces().size(); ++index) {
+        const auto& workspace = tabs_.Workspaces()[index];
+        auto name = workspace.name.substr(0, 80);
+        for (auto& ch : name) if (ch < 32 || (ch >= 127 && ch <= 159)) ch = L' ';
+        if (name.empty()) name = L"Workspace " + std::to_wstring(index + 1);
+        const auto entry = CefDictionaryValue::Create();
+        entry->SetString("name", CefString(name));
+        const auto seeds = CefListValue::Create();
+        for (std::size_t seed_index = 0; seed_index < workspace.tabs.size(); ++seed_index) {
+          const auto& seed = workspace.tabs[seed_index];
+          auto title = seed.title.substr(0, 120);
+          if (!title.empty() && title.back() >= 0xd800 && title.back() <= 0xdbff) title.pop_back();
+          for (auto& ch : title) if (ch < 32 || (ch >= 127 && ch <= 159)) ch = L' ';
+          const auto tab = CefDictionaryValue::Create();
+          tab->SetString("url", SavedUrl(CefString(seed.address)));
+          tab->SetString("title", CefString(title));
+          tab->SetBool("pinned", seed.pinned);
+          tab->SetInt("group", seed.group);
+          seeds->SetDictionary(seed_index, tab);
+        }
+        entry->SetList("tabs", seeds);
+        workspaces->SetDictionary(index, entry);
+      }
+      snapshot->SetList("workspaces", workspaces);
+    }
     const auto value = CefValue::Create();
     value->SetDictionary(snapshot);
     const auto payload = CefWriteJSON(value, JSON_WRITER_DEFAULT).ToString();
@@ -1635,6 +1691,7 @@ class CefHost final : public BrowserCommands,
         ? static_cast<std::size_t>(raw_active) : 0;
     TabManager restored;
     CefString active_target(kStartPage);
+    std::vector<int> restored_ids;
     for (std::size_t index = 0; index < urls->GetSize(); ++index) {
       auto safe = SavedUrl(urls->GetString(index));
       if (!safe.empty() && !nort_navigation_input_valid(
@@ -1642,6 +1699,7 @@ class CefHost final : public BrowserCommands,
       const bool deferred = nort_feather_restore_deferred(index, active, urls->GetSize());
       const int id = deferred ? next_pending_id_++ : browser->GetIdentifier();
       if (!restored.Add(id)) return;
+      restored_ids.push_back(id);
       auto* tab = restored.Find(id);
       tab->pending = deferred;
       tab->restoring = !deferred;
@@ -1649,6 +1707,61 @@ class CefHost final : public BrowserCommands,
       tab->title = titles && index < titles->GetSize() ? titles->GetString(index).ToWString() : L"";
       if (tab->title.empty()) tab->title = safe.empty() ? L"NORT Home" : tab->address;
       if (!deferred) active_target = safe.empty() ? kStartPage : safe.c_str();
+    }
+    // Pinned flags, group registry/assignments and saved workspaces belong to
+    // the same snapshot; apply them before the manager becomes live.
+    if (const auto groups = snapshot->GetList("groups")) {
+      std::vector<TabGroup> saved_groups;
+      for (std::size_t index = 0; index < groups->GetSize(); ++index) {
+        const auto entry = groups->GetDictionary(index);
+        if (!entry) continue;
+        TabGroup group;
+        group.id = entry->GetInt("id");
+        group.name = entry->GetString("name").ToWString();
+        group.color = entry->GetInt("color");
+        group.collapsed = entry->GetBool("collapsed");
+        saved_groups.push_back(std::move(group));
+      }
+      restored.RestoreGroups(saved_groups);
+    }
+    if (const auto pinned = snapshot->GetList("pinned")) {
+      for (std::size_t index = 0; index < restored_ids.size() && index < pinned->GetSize(); ++index) {
+        if (pinned->GetType(index) == VTYPE_BOOL && pinned->GetBool(index)) {
+          restored.SetPinned(restored_ids[index], true);
+        }
+      }
+    }
+    if (const auto assignments = snapshot->GetList("tab_groups")) {
+      for (std::size_t index = 0; index < restored_ids.size() && index < assignments->GetSize(); ++index) {
+        if (assignments->GetType(index) != VTYPE_INT) continue;
+        const int group = assignments->GetInt(index);
+        if (group > 0 && restored.FindGroup(group)) restored.AssignGroup(restored_ids[index], group);
+      }
+    }
+    if (const auto workspaces = snapshot->GetList("workspaces")) {
+      std::vector<Workspace> saved_workspaces;
+      for (std::size_t index = 0; index < workspaces->GetSize(); ++index) {
+        const auto entry = workspaces->GetDictionary(index);
+        if (!entry) continue;
+        Workspace workspace;
+        workspace.name = entry->GetString("name").ToWString();
+        if (const auto seeds = entry->GetList("tabs")) {
+          for (std::size_t seed_index = 0; seed_index < seeds->GetSize(); ++seed_index) {
+            const auto saved = seeds->GetDictionary(seed_index);
+            if (!saved) continue;
+            TabSeed seed;
+            seed.address = CefString(SavedUrl(saved->GetString("url"))).ToWString();
+            auto title = saved->GetString("title").ToWString().substr(0, 120);
+            for (auto& ch : title) if (ch < 32 || (ch >= 127 && ch <= 159)) ch = L' ';
+            seed.title = std::move(title);
+            seed.pinned = saved->GetBool("pinned");
+            seed.group = saved->GetInt("group");
+            workspace.tabs.push_back(std::move(seed));
+          }
+        }
+        saved_workspaces.push_back(std::move(workspace));
+      }
+      restored.RestoreWorkspaces(std::move(saved_workspaces));
     }
     restored.Select(browser->GetIdentifier());
     tabs_ = std::move(restored);
