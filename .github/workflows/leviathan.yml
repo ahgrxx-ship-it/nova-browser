@@ -58,6 +58,12 @@ jobs:
           g++ -std=c++20 -Wall -Wextra -Werror -I src tests/extension_folders_test.cpp src/extension_folders.cpp -o /tmp/extension_folders
           /tmp/extension_folders
 
+      - name: Site key
+        working-directory: spikes/cef-shell
+        run: |
+          g++ -std=c++20 -Wall -Wextra -Werror -I src tests/host_key_test.cpp -o /tmp/host_key
+          /tmp/host_key
+
       - name: FFI operation contract
         working-directory: spikes/cef-shell
         run: python3 tests/ffi_operations_test.py .

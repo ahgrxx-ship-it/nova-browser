@@ -1,4 +1,5 @@
 #include "feather_engine.h"
+#include "host_key.h"
 #include "profiles.h"
 #include "include/cef_parser.h"
 #include <tlhelp32.h>
@@ -33,7 +34,9 @@ void FeatherEngine::Start(HWND owner) {
 }
 void FeatherEngine::Wake() { {std::lock_guard lock(mutex_);++generation_;}wake_.notify_one(); }
 bool FeatherEngine::Excluded(const std::wstring& host) const {
-  const auto key=Lower(host);
+  // The saved list is validated to lowercase labels; deriving the same key the
+  // privacy rows use keeps "example.com." from slipping past an exclusion.
+  const auto key=NormalizedHostKey(host);
   return std::find(excluded_.begin(),excluded_.end(),key)!=excluded_.end();
 }
 bool FeatherEngine::WarmNeighbor() const {

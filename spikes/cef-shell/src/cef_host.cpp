@@ -17,6 +17,7 @@
 #include "trace_probe.h"
 #include "cef_page_commands.h"
 #include "find_bar.h"
+#include "host_key.h"
 #include "internal_navigation.h"
 #include "permission_policy.h"
 
@@ -242,7 +243,7 @@ class CefHost final : public BrowserCommands,
     if (!tab) return {};
     CefURLParts parts;
     if (!CefParseURL(tab->address, parts)) return {};
-    return CefString(&parts.host).ToWString();
+    return NormalizedHostKey(CefString(&parts.host).ToWString());
   }
 
   void OpenPrivacy() {
@@ -265,10 +266,9 @@ class CefHost final : public BrowserCommands,
   std::wstring OriginHost(const CefString& origin) const {
     CefURLParts parts;
     if (!CefParseURL(origin, parts)) return {};
-    auto host = CefString(&parts.host).ToWString();
-    std::transform(host.begin(), host.end(), host.begin(),
-                   [](wchar_t value) { return static_cast<wchar_t>(std::towlower(value)); });
-    return host;
+    // The policy stores privacy rows under this exact key, so a raw CEF host
+    // ("Example.com.", "[::1]") would otherwise miss the saved decision.
+    return NormalizedHostKey(CefString(&parts.host).ToWString());
   }
 
   int StoredPermission(const std::wstring& host, int kind) const {

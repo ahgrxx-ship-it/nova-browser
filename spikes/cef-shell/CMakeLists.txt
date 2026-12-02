@@ -113,6 +113,12 @@ target_include_directories(tab_manager_test PRIVATE src)
 add_test(NAME tab_manager COMMAND tab_manager_test)
 set_tests_properties(tab_manager PROPERTIES TIMEOUT 15)
 
+add_executable(host_key_test tests/host_key_test.cpp)
+target_compile_features(host_key_test PRIVATE cxx_std_20)
+target_include_directories(host_key_test PRIVATE src)
+add_test(NAME host_key COMMAND host_key_test)
+set_tests_properties(host_key PROPERTIES TIMEOUT 15)
+
 add_executable(extension_folders_test tests/extension_folders_test.cpp src/extension_folders.cpp)
 target_compile_features(extension_folders_test PRIVATE cxx_std_20)
 target_include_directories(extension_folders_test PRIVATE src)
