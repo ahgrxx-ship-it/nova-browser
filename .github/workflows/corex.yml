@@ -41,6 +41,10 @@ jobs:
             path: experiments/corex/compiler-lab
           - tool: corex-windows-lab
             path: experiments/corex/windows-lab
+          - tool: corex-stress-engine
+            path: tools/stress-engine
+          - tool: corex-stability-lab
+            path: experiments/corex/stability-lab
     steps:
       - name: Checkout
         uses: actions/checkout@v4

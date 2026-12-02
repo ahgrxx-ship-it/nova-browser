@@ -48,7 +48,7 @@ Propietario: OpenCode. No se modifican las carpetas de Kilo (`NORT-OpenCode`) ni
 | F | Auditoría FFI Rust↔C++ con pruebas de tamaño/alineación | hecho |
 | G | Compiler Optimization Lab (LTO/CGU/PGO medido) | hecho |
 | H | Windows Systems Research (EcoQoS, throttling, waitable timers) | hecho |
-| I | Stress Engine + Stability Lab (Miri, fugas, carreras) | pendiente |
+| I | Stress Engine + Stability Lab (Miri, fugas, carreras) | hecho |
 | J | Security Audit de dependencias/`unsafe`/rutas | pendiente |
 | K | Informe de rendimiento final + PR a `mission-014/project-beta` | pendiente |
 
@@ -233,3 +233,41 @@ Propietario: OpenCode. No se modifican las carpetas de Kilo (`NORT-OpenCode`) ni
   `-D warnings`, check/test `--locked` verdes. Nota de entorno:
   `rust-toolchain.toml` fija GNU en el host → los crates `windows-sys`
   requieren `cargo +1.100.1-x86_64-pc-windows-msvc` explícito.
+- **2026-12-02 · Bloque I — Stress Engine + Stability Lab** —
+  **I-1 `tools/stress-engine/`**: 4 escenarios sobre código real
+  (omnibox-flood, tabs-policy, alloc-churn, thread-churn), 15 s × 4
+  hilos, monitor Win32 cada 500 ms (working set, privados, handles),
+  ventanas de throughput y veredicto con umbrales testeados
+  (`analysis.rs`, 9 tests con datos sintéticos). Evidencia
+  `docs/corex/evidence/stress-engine-report.json`
+  (`corex-stress-engine/1`); informe `docs/corex/stress-engine.md`.
+  **4/4 PASS, sin degradación (0,0 % en 30 ventanas) ni fugas**:
+  omnibox **9,96 M resolves/s** (WS +0,1 MiB, handles +3), tabs-policy
+  68,3 M ops/s (handles +0), alloc-churn 330 k lotes/s (WS estable,
+  crecimiento esperado no flaggeado), thread-churn **12,66 k
+  spawns+joins/s** con trabajo real dentro (≈3,1 k por hilo/s).
+  Pendiente de WS ≤6,2 KiB/s en todos. **I-2
+  `experiments/corex/stability-lab/`**: allocator contador
+  (`#[global_allocator]`, desactivado bajo Miri) + ciclos reales.
+  Runner: **30 000 ciclos, 254 000 allocs = 254 000 deallocs, delta
+  exacto 0 B** (1 197 → 1 197), 0 violaciones de protección de
+  pestañas sobre 31 665 decisiones — evidencia
+  `stability-lab-report.json`, informe `docs/corex/stability-lab.md`.
+  **Miri** (nightly 1.102.0 + miri, instalado para la misión): corrida
+  limpia **exit 0** (sin UB/carreras/fugas en los ciclos reales) y
+  **3/3 demos intencionados detectados** (carrera de datos, OOB/dangling,
+  fuga — exit 1 con el mensaje exacto cada uno; uno por uno porque Miri
+  aborta en la primera detección) — evidencia
+  `stability-miri-report.json`. Sin los demos, "0 fallos" no probaría
+  nada. **Bug de test encontrado (colgó la corrida 900 s)**: el primer
+  test de `worker` creaba `stop=false` con comentario "ya estaba en
+  true" → bucle infinito; dividido en dos tests (progreso-hasta-parar +
+  ya-parado-no-hace-nada). Otro: la "mediana" de mitad par tomaba el
+  elemento superior y el test sintético de degradación lo cazó.
+  21 (stress) + 8 (stability, nativos; +1 limpio y 3 demos bajo Miri)
+  pruebas en verde; fmt, clippy
+  `-D warnings`, check/test `--locked` verdes en ambos + raíz.
+  CI: `corex-stress-engine` y `corex-stability-lab` añadidos a la
+  matriz de `corex.yml` (6 tools ahora). Límites declarados: 15 s por
+  escenario (no horas), Miri no cubre FFI con CEF ni tests con sleeps
+  (Concurrency Lab), una corrida de Miri por comando.

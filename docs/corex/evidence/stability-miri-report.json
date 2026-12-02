@@ -1,0 +1,48 @@
+{
+  "schema": "corex-stability-miri/1",
+  "toolchain": "nightly-x86_64-pc-windows-gnu (rustc 1.102.0-nightly, 2026-11-30) + miri",
+  "sysroot": "C:\\Users\\Admin\\AppData\\Local\\rust-lang\\miri\\cache\\nightly-x86_64-pc-windows-gnu",
+  "clean_run": {
+    "command": "cargo +nightly miri test --locked --manifest-path experiments/corex/stability-lab/Cargo.toml",
+    "exit_code": 0,
+    "lib_tests_passed": 4,
+    "integration_tests_passed": 1,
+    "integration_tests_ignored": 3,
+    "verdict": "PASS — sin UB, sin carreras y sin fugas detectadas por Miri en los ciclos reales (omnibox, pestañas/política, filas de página)"
+  },
+  "detector_demos": {
+    "note": "Cada demo introduce un defecto INTENCIONADO y DEBE hacer fallar la corrida; si pasaran en silencio, la corrida limpia no probaría nada. Se ejecutan una por una porque Miri aborta el proceso en la primera detección.",
+    "demos": [
+      {
+        "test": "miri_detects_data_race",
+        "command_suffix": "-- --ignored miri_detects_data_race",
+        "exit_code": 1,
+        "detected": true,
+        "error": "Undefined Behavior: Data race detected between (1) non-atomic write on thread `unnamed-2` and (2) non-atomic read on thread `miri_detects_data_race`"
+      },
+      {
+        "test": "miri_detects_out_of_bounds_read",
+        "command_suffix": "-- --ignored miri_detects_out_of_bounds_read",
+        "exit_code": 1,
+        "detected": true,
+        "error": "Undefined Behavior: constructing invalid value of type &[u8]: encountered a dangling reference (going beyond the bounds of its allocation)"
+      },
+      {
+        "test": "miri_detects_leak",
+        "command_suffix": "-- --ignored miri_detects_leak",
+        "exit_code": 1,
+        "detected": true,
+        "error": "memory leaked: alloc49212 (Rust heap, size: 4096, align: 1), allocated here: Box::leak(Box::new([0u8; 4096]))",
+        "note": "El propio test 'passed' (0.23s) pero el proceso falla en la revisión de fugas al salir: la fuga se detecta en el teardown, no en el assert."
+      }
+    ],
+    "detected_count": 3,
+    "expected_count": 3
+  },
+  "limits": [
+    "Miri corre en un solo proceso interpretado: no cubre la FFI con CEF (sin shims de Win32 en el camino del navegador real).",
+    "Los tests con sleeps/deadlines (Concurrency Lab) no son aptos para Miri: se excluyeron; allí la evidencia es la corrida x5 de litmus.",
+    "La corrida limpia cubre ciclos de ~32-8 operaciones por tipo (Miri es ~100x más lento que nativo); la escala grande la cubre el runner nativo con allocator contador (delta 0 tras 30.000 ciclos).",
+    "Una sola corrida de Miri por comando (Miri es determinista salvo -Zmiri-seed; no se repitió con semillas distintas)."
+  ]
+}

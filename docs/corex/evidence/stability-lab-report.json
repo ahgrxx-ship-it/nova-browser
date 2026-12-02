@@ -1,0 +1,30 @@
+{
+  "schema": "corex-stability-lab/1",
+  "cycles": {
+    "omnibox": 20000,
+    "tabs_policy": 5000,
+    "row_churn": 5000,
+    "omnibox_ok": 10000,
+    "omnibox_err": 10000,
+    "policy_decisions": 31665,
+    "policy_violations": 0,
+    "row_bytes": 6904480
+  },
+  "baseline_live_bytes": 1197,
+  "after_live_bytes": 1197,
+  "live_delta_bytes": 0,
+  "allocs": 254000,
+  "deallocs": 254000,
+  "peak_live_bytes": 4269,
+  "elapsed_ms": 42,
+  "verdict": "PASS",
+  "reasons": [
+    "live_bytes vuelve exactamente al baseline tras 30000 ciclos",
+    "0 violaciones de protección de pestañas"
+  ],
+  "notes": [
+    "Medición con allocator contador propio (no working set del SO): mide el heap lógico del proceso, exacto por diseño.",
+    "El test harness de Rust aloca durante la corrida; por eso el baseline se toma tras el warmup y en la misma hebra que los ciclos.",
+    "Bajo Miri este runner no se usa: la verificación la hace el detector de fugas integrado de Miri (ver informe)."
+  ]
+}
