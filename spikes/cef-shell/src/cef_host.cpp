@@ -61,9 +61,13 @@ class StartPageFactory final : public CefSchemeHandlerFactory {
  public:
   CefRefPtr<CefResourceHandler> Create(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
                                        const CefString&, CefRefPtr<CefRequest> request) override {
+    // CEF normally canonicalizes the trailing slash, but a restored session or
+    // an external link may keep the bare origin; both must render Home.
+    const auto main_url = request->GetURL();
+    const bool home_url = main_url == kStartPage || main_url == "https://nort.invalid";
     const bool allowed = frame && frame->IsMain() &&
         request->GetResourceType() == RT_MAIN_FRAME &&
-        request->GetMethod() == "GET" && request->GetURL() == kStartPage;
+        request->GetMethod() == "GET" && home_url;
     static char not_found[] = "Not found";
     const bool script = frame && frame->IsMain() && request->GetMethod() == "GET" &&
         request->GetResourceType() == RT_SCRIPT && request->GetURL() == "https://nort.invalid/home.js";
@@ -545,7 +549,9 @@ class CefHost final : public BrowserCommands,
   void OpenHome() override {
     const auto browser = ActiveBrowser();
     if (!browser) {
-      CreateTab(kStartPage);
+      // A pending tab owns no CEF browser yet; materializing it lands on Home.
+      if (tabs_.Find(tabs_.ActiveId())) RefreshActive(true);
+      else CreateTab(kStartPage);
       return;
     }
     const auto frame = browser->GetMainFrame();
