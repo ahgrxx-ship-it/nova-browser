@@ -1653,7 +1653,9 @@ class CefHost final : public BrowserCommands,
           tab->SetString("url", SavedUrl(CefString(seed.address)));
           tab->SetString("title", CefString(title));
           tab->SetBool("pinned", seed.pinned);
-          tab->SetInt("group", seed.group);
+          // The storage validator rejects a reference to a group that is not in
+          // the snapshot, so a stale workspace seed is written as ungrouped.
+          tab->SetInt("group", tabs_.FindGroup(seed.group) ? seed.group : 0);
           seeds->SetDictionary(seed_index, tab);
         }
         entry->SetList("tabs", seeds);

@@ -132,7 +132,9 @@ void TabManager::InsertSeed(const TabSeed& seed, int id, bool pending) {
   tab.title = seed.title.empty() ? L"New tab" : seed.title;
   tab.address = seed.address;
   tab.pinned = seed.pinned;
-  tab.group = seed.group;
+  // A seed may outlive its group (a closed tab, a saved workspace): never let a
+  // tab point at a group that is not in the registry.
+  tab.group = seed.group != 0 && FindGroup(seed.group) ? seed.group : 0;
   tab.pending = pending;
   std::size_t position = tabs_.size();
   if (seed.pinned) {
@@ -249,6 +251,17 @@ bool TabManager::RemoveGroup(int id) {
   if (found == groups_.end()) return false;
   for (auto& tab : tabs_) {
     if (tab.group == id) tab.group = 0;
+  }
+  for (auto& seed : closed_) {
+    if (seed.group == id) seed.group = 0;
+  }
+  // Saved and closed workspaces must not resurrect a deleted group id.
+  for (auto* spaces : {&workspaces_, &closed_workspaces_}) {
+    for (auto& workspace : *spaces) {
+      for (auto& seed : workspace.tabs) {
+        if (seed.group == id) seed.group = 0;
+      }
+    }
   }
   groups_.erase(found);
   return true;

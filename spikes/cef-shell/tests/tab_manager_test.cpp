@@ -106,7 +106,9 @@ int main() {
     reopen.Find(2)->title = L"Second";
     reopen.Find(2)->address = L"https://second.example/";
     reopen.Find(2)->pinned = true;
-    reopen.Find(2)->group = 4;
+    // Reference a group that actually exists: a seed never revives a dangling id.
+    const int kept = reopen.CreateGroup(L"Kept", 0);
+    reopen.Find(2)->group = kept;
     if (!Check(reopen.Remove(2) && reopen.Remove(1) && reopen.ClosedCount() == 2,
                "close records history")) return 1;
     if (!Check(reopen.ReopenClosed(3) && reopen.ActiveId() == 3 &&
@@ -114,7 +116,7 @@ int main() {
                reopen.Find(3)->title == L"First" && reopen.Find(3)->pending &&
                reopen.ClosedCount() == 1, "reopen restores most recent close")) return 1;
     if (!Check(reopen.ReopenClosed(4) && reopen.Find(4)->pinned &&
-               reopen.Find(4)->group == 4 && reopen.Find(4)->address == L"https://second.example/" &&
+               reopen.Find(4)->group == kept && reopen.Find(4)->address == L"https://second.example/" &&
                reopen.IdAt(0) == 4 && reopen.ClosedCount() == 0,
                "reopen preserves pin, group and pinned order")) return 1;
     if (!Check(!reopen.ReopenClosed(4) && !reopen.ReopenClosed(0),
@@ -303,6 +305,21 @@ int main() {
                                        Workspace{L"Dup", WorkspaceKind::Custom, {TabSeed{}}}}) &&
                bad.Workspaces().empty(),
                "malformed workspaces are rejected without mutating")) return 1;
+  }
+
+  // A deleted group never reappears through a workspace or a closed tab.
+  {
+    TabManager spaces;
+    spaces.Add(1);
+    const int temporary = spaces.CreateGroup(L"Temp", 1);
+    spaces.AssignGroup(1, temporary);
+    if (!Check(spaces.SaveWorkspace(L"Space"), "save a grouped workspace")) return 1;
+    spaces.Remove(1);  // The closed tab keeps its group seed until removal.
+    if (!Check(spaces.RemoveGroup(temporary) &&
+               spaces.Workspaces()[0].tabs[0].group == 0,
+               "deleting a group clears saved workspace seeds")) return 1;
+    if (!Check(spaces.ReopenClosed(2) && spaces.GroupOf(2) == 0,
+               "a reopened tab never revives a deleted group")) return 1;
   }
 
   // Ordering respects the pinned block and is reversible.
