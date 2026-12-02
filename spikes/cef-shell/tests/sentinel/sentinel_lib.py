@@ -21,7 +21,7 @@ ps = c.WinDLL("psapi", use_last_error=True)
 
 ENUM = c.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
 u.EnumWindows.argtypes = [ENUM, w.LPARAM]
-u.EnumChildWindows.argtypes = [ENUM, w.LPARAM]
+u.EnumChildWindows.argtypes = [w.HWND, ENUM, w.LPARAM]
 u.GetWindowThreadProcessId.argtypes = [w.HWND, c.POINTER(w.DWORD)]
 u.GetWindowRect.argtypes = [w.HWND, c.POINTER(w.RECT)]
 u.GetClientRect.argtypes = [w.HWND, c.POINTER(w.RECT)]
@@ -35,10 +35,18 @@ u.SendMessageW.restype = c.c_ssize_t
 u.SetForegroundWindow.argtypes = [w.HWND]
 u.GetDlgItem.argtypes = [w.HWND, c.c_int]
 u.GetDlgItem.restype = w.HWND
-k.OpenProcess.argtypes = [w.DWORD, w.BOOL, w.DWORD]
+g.CreateCompatibleDC.argtypes = [w.HDC]
+g.CreateCompatibleBitmap.argtypes = [w.HDC, c.c_int, c.c_int]
+g.SelectObject.argtypes = [w.HDC, w.HGDIOBJ]
+g.BitBlt.argtypes = [w.HDC, c.c_int, c.c_int, c.c_int, c.c_int, w.HDC, c.c_int, c.c_int, w.DWORD]
+g.GetDIBits.argtypes = [w.HDC, w.HBITMAP, w.UINT, w.UINT, c.c_void_p, c.c_void_p, w.UINT]
+g.DeleteObject.argtypes = [w.HGDIOBJ]
+g.DeleteDC.argtypes = [w.HDC]
+u.GetWindowDC.argtypes = [w.HWND]
+u.GetWindowDC.restype = w.HDC
+u.ReleaseDC.argtypes = [w.HWND, w.HDC]
 k.OpenProcess.restype = w.HANDLE
 k.CloseHandle.argtypes = [w.HANDLE]
-k.GetModuleFileNameExW.argtypes = [w.HANDLE, w.HMODULE, w.LPWSTR, w.DWORD]
 ps.GetProcessMemoryInfo.argtypes = [w.HANDLE, c.c_void_p, w.DWORD]
 
 WM_CLOSE = 0x0010
@@ -142,14 +150,15 @@ def screenshot(hwnd, out_path):
     import struct
     x, y, x2, y2 = rect(hwnd)
     wpx, hpx = x2 - x, y2 - y
-    hdc = g.GetWindowDC(hwnd)
+    hdc = u.GetWindowDC(hwnd)
     mem = g.CreateCompatibleDC(hdc)
     bmp = g.CreateCompatibleBitmap(hdc, wpx, hpx)
     g.SelectObject(mem, bmp)
     # WM_PRINT client area + non-client into the compatible bitmap
     PRF_CLIENT = 1
     PRF_NONCLIENT = 2
-    u.SendMessageW(hwnd, 0x317, PRF_CLIENT | PRF_NONCLIENT, c.c_void_p(mem))  # WM_PRINT
+    mem_ptr = c.c_void_p(mem).value
+    u.SendMessageW(hwnd, 0x317, PRF_CLIENT | PRF_NONCLIENT, mem_ptr)  # WM_PRINT
     # Save raw DIB (BMP) and convert to PNG lazily by the caller if Pillow is present.
     class BMI(c.Structure):
         _fields_ = [("biSize", w.DWORD), ("biWidth", w.LONG), ("biHeight", w.LONG),
@@ -170,7 +179,8 @@ def screenshot(hwnd, out_path):
     _write_bmp_then_png(out_path, buf.raw, wpx, hpx)
     g.DeleteObject(bmp)
     g.DeleteDC(mem)
-    g.ReleaseDC(hwnd, hdc)
+    g.ReleaseDC = None  # placeholder removed; release uses user32
+    u.ReleaseDC(hwnd, hdc)
     return str(out_path)
 
 def _write_bmp_then_png(path, raw, wpx, hpx):
@@ -215,6 +225,24 @@ def wait(predicate, timeout=15, interval=0.05, message="condition"):
             return True
         time.sleep(interval)
     raise TimeoutError("Timed out waiting for " + message)
+
+def _exe_path(pid):
+    """Return the image path of a PID using psapi.GetModuleFileNameExW."""
+    hproc = k.OpenProcess(0x1010, False, pid)  # PROCESS_QUERY_LIMITED_INFO | PROCESS_VM_READ
+    if not hproc:
+        return None
+    try:
+        buf = c.create_unicode_buffer(1024)
+        # QueryFullProcessImageNameW is in kernel32 and does not need psapi.
+        k.QueryFullProcessImageNameW.argtypes = [w.HANDLE, w.DWORD, w.LPWSTR, c.POINTER(w.DWORD)]
+        k.QueryFullProcessImageNameW.restype = w.BOOL
+        size = w.DWORD(1024)
+        if k.QueryFullProcessImageNameW(hproc, 0, buf, c.byref(size)):
+            return buf.value
+        return None
+    finally:
+        k.CloseHandle(hproc)
+
 
 def process_tree_root(exe_path):
     """Return the PID of a root process whose image path matches exe_path, if running."""
