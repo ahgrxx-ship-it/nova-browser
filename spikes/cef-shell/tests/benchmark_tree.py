@@ -88,15 +88,7 @@ def windows(pid):
         ident=w.DWORD();u.GetWindowThreadProcessId(hwnd,c.byref(ident))
         if ident.value==pid and u.IsWindowVisible(hwnd):found.append(hwnd)
         return True
-    u.EnumWindows(inspect,0)
-    # The Liquid shadow is another visible top-level window. It is not the
-    # browser UI and has no address control. Preserve Chrome fallback ordering.
-    u.GetClassNameW.argtypes=[w.HWND,w.LPWSTR,c.c_int]
-    def priority(hwnd):
-        name=c.create_unicode_buffer(128)
-        u.GetClassNameW(hwnd,name,len(name))
-        return 0 if name.value == "NortCefPrototype" else 1
-    return sorted(found,key=priority)
+    u.EnumWindows(inspect,0);return found
 
 def title(hwnd):
     text=c.create_unicode_buffer(512);u.GetWindowTextW(hwnd,text,len(text));return text.value
