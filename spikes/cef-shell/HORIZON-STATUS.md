@@ -1,4 +1,4 @@
-# HORIZON — estado de integración (M0029 + M0031)
+# HORIZON — estado de integración (M0029 + M0031 + M0037)
 
 ## Base y rama
 
@@ -8,15 +8,89 @@
   merge; su modelo Rust de pestañas se retiró por duplicar `TabManager`.
 - Modelo único: `spikes/cef-shell/src/tab_manager.{h,cpp}`.
 
-## Estado por fase M0031
+## M0037 — Project Supernova
+
+### Implementado
+
+- Phase A (sidebar): el panel lateral deja de mostrarse al arrancar
+  (`sidebar_visible_ = false`, ventana creada sin `WS_VISIBLE`). No reserva
+  espacio ni deja franja: la omnibox usa el ancho completo y los botones de
+  favorito/menú se anclan a `bounds.right`.
+- Barra lateral compacta opcional (168 px) con cinco acciones reales —
+  Inicio, Favoritos, Historial, Descargas, Ajustes — como `BS_PUSHBUTTON`
+  estándar; antes eran `BS_OWNERDRAW` sin `WM_DRAWITEM` ni `WM_COMMAND`, así
+  que no se dibujaban ni respondían. `SidebarProc` gestiona ahora
+  `WM_COMMAND/BN_CLICKED` y cada botón abre el panel existente.
+- Alternar sidebar: fila 17 del menú NORT y `Ctrl+Shift+S` vía
+  `ToggleSidebar`/`SetSidebarVisible`.
+- F11: `NativeShell::ToggleFullscreen` guarda estilo y rectángulo, cubre el
+  monitor con `SWP_FRAMECHANGED` y restaura al salir. Se maneja en el hook de
+  mensajes (foco en chrome) y en `CefHost::OnPreKeyEvent` (foco en contenido).
+- Zoom real CEF: `Ctrl++`, `Ctrl+-`, `Ctrl+0` (teclado principal y numérico)
+  usan `CefBrowserHost::GetZoomLevel/SetZoomLevel` con límite −5..+5 y aviso
+  de porcentaje en la barra de estado. También en el centro de mandos.
+- Menú NORT con 17 acciones: al superar la altura del área de trabajo ahora
+  se recorta a `max_height` y las filas restantes se alcanzan con rueda,
+  flechas/Home/End y barra de desplazamiento dibujada; el foco mantiene la
+  fila activa visible. Antes las últimas filas quedaban fuera de pantalla.
+- Home premium: paleta obsidiana/grafito/humo/plata, brújula geométrica,
+  buscador compacto, isla flotante de accesos, wallpaper configurable
+  (degradado, sólido, abstracto, imagen local) y diálogos con `max-height`
+  y scroll para resoluciones bajas.
+
+### Integrado
+
+- Reutiliza `TabManager` y los paneles existentes (`Library`, ajustes,
+  descargas); no hay modelo de pestañas nuevo ni motor gráfico nuevo.
+- `PageCommand` amplía `ZoomIn/ZoomOut/ZoomReset`; los atajos de contenido
+  siguen resolviéndose en un único punto (`PageShortcut`).
+- El menú conserva todas las funciones que antes ofrecía la barra lateral.
+
+### Probado
+
+- `cargo test --locked`: 24/24.
+- `page_commands_test` (g++ C++20, `-Wall -Wextra`): incluye zoom con
+  `Ctrl++`, `Ctrl+-`, `Ctrl+0`, rechazo sin Ctrl y `Ctrl+Shift+0`.
+- `tab_manager_test`: modelo completo sin regresiones.
+
+### Verificado visualmente (solo Home web)
+
+- Home servido e inspeccionado en navegador Cloud con viewports
+  1366×768, 1920×1080 y 1024×600: sin desbordamiento horizontal ni vertical
+  (`scrollWidth == innerWidth`), hero centrado, isla de 535 px dentro del
+  contenedor de 560 px, buscador de 520 px, fondo obsidiana `#09090B`.
+- Diálogo de wallpaper medido a 1024×600: contenido 788 px con ventana de
+  562 px; se añadió `max-height` + `overflow:auto` para que los botones sean
+  alcanzables.
+- Capturas: `artifacts/home-1366.png`, `artifacts/home-1920.png`,
+  `artifacts/home-1024.png`.
+
+### Pendiente
+
+- Compilación y ejecución reales en Windows/CEF (maximizar, Snap, DPI, F11,
+  zoom y menú con desplazamiento) — requiere MSVC + CEF de Codex.
+- Command Center ampliado (historial, favoritos, ajustes, perfiles, temas).
+- Tab Intelligence visual: plegado real de grupos, Ctrl+clic, arrastre,
+  pestañas verticales.
+- Persistencia de espacios/fijadas/grupos (Fortress).
+- Vista dividida/PiP (sin API CEF compatible), Focus Mode, Time Machine y
+  Smart Actions.
+
+### Bloqueado
+
+- Cloud no tiene MSVC, SDK de Windows ni cabeceras CEF: `main_menu.cpp`,
+  `native_shell.cpp` y `cef_host.cpp` no se compilan aquí.
+- Sin token de GitHub no se pueden leer Actions ni abrir PR; Codex compila.
+
+## M0031 — estado por fase
 
 | Fase | Estado | Detalle |
 | --- | --- | --- |
-| A | parcial | modelo único, Ctrl+F, recuento, menú contextual, Ctrl+Shift+T; PR/CI CEF dependen de GitHub |
+| A | parcial | modelo único, Ctrl+F, recuento, menú contextual, Ctrl+Shift+T |
 | B | implementado en modelo y menú | grupos, color, plegado, fijadas, duplicado, búsqueda, orden, selección múltiple, movimiento, duplicados, undo, protección de cierre |
 | C | parcial | espacios con tipo, renombrar, borrar, recuperar; sin persistencia SQLite |
 | D | no | PiP y vista dividida sin API Alloy/contenedor doble; audio solo silencio |
-| E | MVP | Ctrl+K: comandos, pestañas y espacios, recientes, todo local |
+| E | MVP | Ctrl+K: comandos, pestañas, espacios, recientes, todo local |
 | F | no | depende de Fortress/Recovery Engine para no duplicar |
 | G | no | Focus Mode requiere preferencias persistentes y UI |
 | H | no | reglas locales pendientes de diseño de Gravity |
@@ -44,9 +118,10 @@
 - Ctrl+F en Alloy abre barra nativa y usa `FindInPage`; F3/Shift+F3 repiten.
   `CefFindHandler::OnFindResult` alimenta el recuento `activa/total`.
 - Ctrl+Shift+A: selector de pestañas con filtro.
-- Ctrl+K: centro de mandos local (comandos, pestañas, espacios, recientes).
+- Ctrl+K: centro de mandos local (comandos, pestañas, espacios, recientes,
+  zoom).
 - Menú NORT: reabrir, duplicar, fijar, silenciar, guardar/abrir espacio,
-  buscar pestañas, centro de mandos.
+  buscar pestañas, centro de mandos, alternar sidebar.
 - Menú contextual de pestaña: reabrir, duplicar, fijar, silenciar, nuevo grupo
   o quitar del grupo, deshacer, cerrar.
 - Marcadores de tira: `•` fijada, `▣` grupo, `×` silenciada.
@@ -56,15 +131,16 @@
 - `cargo test --locked`: 24/24.
 - `tab_manager_test` (g++ C++20): modelo completo, grupos, selección, orden,
   duplicados, undo, espacios y regresiones previas.
-- `page_commands_test`: atajos de contenido, pestañas, búsqueda y Ctrl+K.
+- `page_commands_test`: atajos de contenido, pestañas, búsqueda, Ctrl+K y zoom.
 - `tab_manager_perf_test`, 500 pestañas: 200 búsquedas 15 ms, 100 reórdenes
   0 ms, orden por título 0 ms, 20 escaneos de duplicados 1 ms.
 - No se compiló ni ejecutó Windows/CEF en Cloud. Sin MSVC, SDK ni cabeceras.
 
 ## Límites declarados
 
-- CI Windows/CEF: el push dispara `windows.yml`; `cef-prototype.yml` solo en PR.
-  Este host no puede leer resultados ni abrir PR (sin token). Codex compila.
+- CI Windows/CEF: el push dispara `windows.yml` y `cef-prototype.yml` en
+  `mission-**`; este host no puede leer resultados ni abrir PR (sin token).
+  Codex compila.
 - Persistencia de fijadas, grupos, selección y espacios: Fortress. Hoy la
   sesión guarda URL, título y activa.
 - Plegado de grupos: metadato listo; ocultar pestañas exige que la tira y la
@@ -73,14 +149,15 @@
   controles (Ctrl+clic, arrastrar) en la tira.
 - Indicador de audio en reproducción: CEF Alloy no lo expone; solo silencio.
 - PiP y vista dividida: sin API compatible; no se simulan.
-- Recuento de búsqueda sin probar en runtime: requiere `CefFindHandler`.
 - Focus Mode, Time Machine y Smart Actions: pendientes; no se duplica el
   Recovery Engine de Fortress.
+- El Home se verificó como contenido web aislado; no se ejecutó NORT en
+  Windows, así que la integración visual final depende de Codex.
 
 ## Coordinación
 
-- Codex: compilar, verificar `CefFindHandler`, `SetAudioMuted` y los menús;
-  actualizar el acceso directo definitivo.
+- Codex: compilar, verificar `CefFindHandler`, `SetAudioMuted`, menú con
+  scroll, F11/zoom y los menús; actualizar el acceso directo definitivo.
 - Gravity: controles de tira (fijadas, grupos plegables, selección múltiple),
   barra de búsqueda y centro de mandos.
 - Fortress: esquema para fijadas/grupos/espacios y recuperación.

@@ -205,7 +205,7 @@ enum ControlId { kBack = 100, kForward, kReload, kAddress, kGo, kTabs, kNewTab,
                  kSidebarHome, kSidebarFavorites, kSidebarHistory, kSidebarDownloads,
                  kSidebarExtensions, kSidebarPerformance, kSidebarSync, kSidebarProfile, kSidebarSettings };
 constexpr UINT_PTR kSuggestionTimer=1;
-enum Shortcut { kOpen, kClose, kNext, kPrevious, kLocation, kShowDownloads, kReopen, kTabSearch, kCommandCenter };
+enum Shortcut { kOpen, kClose, kNext, kPrevious, kLocation, kShowDownloads, kReopen, kTabSearch, kCommandCenter, kFullscreen };
 constexpr UINT kShortcutMessage = WM_APP + 1;
 constexpr UINT kFinishTabCloseMessage = WM_APP + 2;
 constexpr UINT kContinueWindowCloseMessage = WM_APP + 3;
@@ -336,21 +336,25 @@ bool NativeShell::CreateSidebar() {
   if (!RegisterClassExW(&sidebar_class)) return false;
 
   // Create as child window so it moves with main window and shares Z-order
+  // Hidden until requested: the compact sidebar is opt-in, so it must not
+  // flash over the page during startup.
   sidebar_ = CreateWindowExW(0,
-                             L"NortSidebar", L"", WS_CHILD | WS_VISIBLE,
+                             L"NortSidebar", L"", WS_CHILD,
                              0, 0, Px(kSidebarWidth), 400,
                              window_, nullptr, instance, this);
   if (!sidebar_) return false;
   SetWindowSubclass(sidebar_, SidebarProc, 1, reinterpret_cast<DWORD_PTR>(this));
 
-  const auto add = [this, instance](const wchar_t* label, ControlId id, nort::Glyph glyph) -> HWND {
+  // Compact sidebar. Only actions that the shell can actually perform are
+  // listed: every button opens an existing panel or navigation target.
+  const auto add = [this, instance](const wchar_t* label, ControlId id) -> HWND {
     const auto btn = CreateWindowExW(0, L"BUTTON", label,
-                                     WS_CHILD | WS_VISIBLE | BS_OWNERDRAW,
+                                     WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
                                      0, 0, Px(kSidebarWidth), Px(36),
                                      sidebar_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
                                      instance, nullptr);
     if (btn) {
-      SetWindowLongPtrW(btn, GWLP_USERDATA, static_cast<LONG_PTR>(glyph));
+      SendMessageW(btn, WM_SETFONT, reinterpret_cast<WPARAM>(GetStockObject(DEFAULT_GUI_FONT)), TRUE);
       sidebar_buttons_.push_back(btn);
       if (!SetWindowSubclass(btn, SurfaceProc, 1, reinterpret_cast<DWORD_PTR>(this))) {
         return nullptr;
@@ -359,15 +363,11 @@ bool NativeShell::CreateSidebar() {
     return btn;
   };
 
-  add(NortText(L"Home", L"Inicio"), kSidebarHome, nort::Glyph::Home);
-  add(NortText(L"Favorites", L"Favoritos"), kSidebarFavorites, nort::Glyph::Star);
-  add(NortText(L"History", L"Historial"), kSidebarHistory, nort::Glyph::History);
-  add(NortText(L"Downloads", L"Descargas"), kSidebarDownloads, nort::Glyph::Download);
-  add(NortText(L"Extensions", L"Extensiones"), kSidebarExtensions, nort::Glyph::Extensions);
-  add(NortText(L"Performance", L"Rendimiento"), kSidebarPerformance, nort::Glyph::Feather);
-  add(NortText(L"Sync", L"Sincronizaci\u00f3n"), kSidebarSync, nort::Glyph::Globe);
-  add(NortText(L"Profile", L"Perfil"), kSidebarProfile, nort::Glyph::Profile);
-  add(NortText(L"Settings", L"Ajustes"), kSidebarSettings, nort::Glyph::Settings);
+  add(NortText(L"Home", L"Inicio"), kSidebarHome);
+  add(NortText(L"Favorites", L"Favoritos"), kSidebarFavorites);
+  add(NortText(L"History", L"Historial"), kSidebarHistory);
+  add(NortText(L"Downloads", L"Descargas"), kSidebarDownloads);
+  add(NortText(L"Settings", L"Ajustes"), kSidebarSettings);
 
   // Add tooltips
   if (tips_) {
@@ -430,7 +430,9 @@ void NativeShell::UpdateFont() {
 RECT NativeShell::AddressBounds() const {
   RECT bounds{};
   GetClientRect(window_, &bounds);
-  return {Px(120), Px(kTabRowHeight + 3), bounds.right - Px(128),
+  // The field runs up to the favourite/menu cluster so the toolbar has no
+  // unused strip on the right.
+  return {Px(120), Px(kTabRowHeight + 3), bounds.right - Px(84),
           Px(kToolbarHeight - 6)};
 }
 
@@ -457,9 +459,8 @@ void NativeShell::Layout() {
   MoveWindow(reload_, Px(80), row + Px(3), Px(32), Px(32), TRUE);
   MoveWindow(go_, field.left + Px(6), row + Px(6), Px(28), Px(28), TRUE);
   LayoutAddressEdit(field);
-  MoveWindow(favorite_, field.right - Px(34), row + Px(6), Px(28), Px(28), TRUE);
-  // Move toolbar actions to sidebar; keep only compact window controls
-  MoveWindow(library_, field.right + Px(10), row + Px(3), Px(32), Px(32), TRUE);
+  MoveWindow(favorite_, bounds.right - Px(76), row + Px(6), Px(28), Px(28), TRUE);
+  MoveWindow(library_, bounds.right - Px(40), row + Px(3), Px(32), Px(32), TRUE);
   InvalidateRect(window_, nullptr, FALSE);
   browser_.Resize(bounds);
   UpdateVeil(window_, veil_, dpi_);
@@ -859,6 +860,16 @@ LRESULT CALLBACK NativeShell::SurfaceProc(HWND window, UINT message, WPARAM wpar
 LRESULT CALLBACK NativeShell::SidebarProc(HWND window, UINT message, WPARAM wparam,
     LPARAM lparam, UINT_PTR, DWORD_PTR data) {
   auto* shell = reinterpret_cast<NativeShell*>(data);
+  if (message == WM_COMMAND && HIWORD(wparam) == BN_CLICKED) {
+    switch (LOWORD(wparam)) {
+      case kSidebarHome: shell->browser_.Navigate(L"nort://home"); return 0;
+      case kSidebarFavorites: shell->browser_.OpenFavorites(); return 0;
+      case kSidebarHistory: shell->browser_.OpenHistory(); return 0;
+      case kSidebarDownloads: shell->browser_.OpenDownloads(); return 0;
+      case kSidebarSettings: shell->browser_.OpenSettings(); return 0;
+      default: return 0;
+    }
+  }
   if (message == WM_PAINT) {
     PAINTSTRUCT ps{};
     BeginPaint(window, &ps);
@@ -916,6 +927,30 @@ void NativeShell::SetSidebarVisible(bool visible) {
     LayoutSidebar();
     InvalidateRect(window_, nullptr, FALSE);
   }
+}
+
+void NativeShell::ToggleFullscreen() {
+  if (!window_) return;
+  if (!fullscreen_) {
+    window_style_ = GetWindowLongPtrW(window_, GWL_STYLE);
+    GetWindowRect(window_, &window_rect_);
+    MONITORINFO monitor{sizeof(monitor)};
+    if (!GetMonitorInfoW(MonitorFromWindow(window_, MONITOR_DEFAULTTONEAREST), &monitor)) return;
+    SetWindowLongPtrW(window_, GWL_STYLE, window_style_ & ~WS_OVERLAPPEDWINDOW);
+    SetWindowPos(window_, HWND_TOP, monitor.rcMonitor.left, monitor.rcMonitor.top,
+                 monitor.rcMonitor.right - monitor.rcMonitor.left,
+                 monitor.rcMonitor.bottom - monitor.rcMonitor.top,
+                 SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+    fullscreen_ = true;
+  } else {
+    SetWindowLongPtrW(window_, GWL_STYLE, window_style_);
+    SetWindowPos(window_, nullptr, window_rect_.left, window_rect_.top,
+                 window_rect_.right - window_rect_.left,
+                 window_rect_.bottom - window_rect_.top,
+                 SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+    fullscreen_ = false;
+  }
+  Layout();
 }
 
 void NativeShell::SetSidebarPosition(bool right) {
@@ -1121,6 +1156,11 @@ LRESULT CALLBACK NativeShell::MessageHook(int code, WPARAM wparam, LPARAM lparam
         GetKeyState(VK_CONTROL) >= 0 && GetKeyState(VK_MENU) >= 0 &&
         active_shell->AdvanceToolbarFocus(message->hwnd, GetKeyState(VK_SHIFT) < 0)) {
       message->message = WM_NULL;
+    }
+    if (message->message == WM_KEYDOWN && message->wParam == VK_F11 &&
+        (message->hwnd == window || IsChild(window, message->hwnd))) {
+      message->message = WM_NULL;
+      PostMessageW(window, kShortcutMessage, kFullscreen, 0);
     }
     if (message->message == WM_KEYDOWN &&
         (message->hwnd == window || IsChild(window, message->hwnd)) &&
@@ -1406,6 +1446,7 @@ LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
         case kReopen: browser_.ReopenClosedTab(); return 0;
         case kTabSearch: browser_.SearchTabs(); return 0;
         case kCommandCenter: browser_.CommandCenter(); return 0;
+        case kFullscreen: ToggleFullscreen(); return 0;
       }
       return 0;
     case kFinishTabCloseMessage:

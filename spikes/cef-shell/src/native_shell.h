@@ -31,6 +31,8 @@ class BrowserCommands {
   virtual void CloseWindow() = 0;
   virtual void ToggleFavorite() = 0;
   virtual void OpenLibrary() = 0;
+  virtual void OpenFavorites() = 0;
+  virtual void OpenHistory() = 0;
   virtual void OpenDownloads() = 0;
   virtual void OpenSettings() = 0;
   virtual void StorageReply() = 0;
@@ -78,6 +80,8 @@ class NativeShell {
   void SetSidebarVisible(bool visible);
   bool SidebarVisible() const { return sidebar_visible_; }
   void SetSidebarPosition(bool right);
+  // F11: borderless monitor-sized window, restoring the previous frame on exit.
+  void ToggleFullscreen();
 
  private:
   static LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam,
@@ -151,8 +155,11 @@ class NativeShell {
   // Sidebar
   HWND sidebar_ = nullptr;
   std::vector<HWND> sidebar_buttons_;
-  bool sidebar_visible_ = true;
+  bool sidebar_visible_ = false;
   bool sidebar_right_ = false;
+  bool fullscreen_ = false;
+  LONG_PTR window_style_ = 0;
+  RECT window_rect_{};
   enum class SidebarItem { Home, Favorites, History, Downloads, Extensions, Performance, Sync, Profile, Settings };
-  static constexpr int kSidebarWidth = 52;
+  static constexpr int kSidebarWidth = 168;
 };

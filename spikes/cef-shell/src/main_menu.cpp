@@ -71,6 +71,11 @@ struct Panel {
   HBRUSH canvas = nullptr;
   int width = 0;
   int height = 0;
+  int max_height = 0;
+  int scroll = 0;
+  int scroll_max = 0;
+  int content_top = 0;
+  int content_bottom = 0;
 
   ~Panel() {
     if (body) DeleteObject(body);
@@ -98,21 +103,56 @@ void Layout(Panel& panel) {
   const int margin = panel.Px(10);
   const int row_height = panel.Px(42);
   const int section_height = panel.Px(30);
+  const int footer_height = panel.Px(38);
   panel.width = panel.Px(348);
+  // The panel can grow taller than the work area on short screens, so rows are
+  // measured once, then windowed: only max_height is shown and the rest is
+  // reachable by wheel, keyboard and the scrollbar.
+  std::vector<RECT> raw;
+  raw.reserve(panel.rows.size());
   int top = panel.Px(74);
   panel.header = {0, 0, panel.width, top};
-  panel.row_bounds.clear();
   panel.selectable.clear();
   for (std::size_t i = 0; i < panel.rows.size(); ++i) {
     const auto& row = panel.rows[i];
     const int height = row.kind == Row::Kind::Section ? section_height : row_height;
-    panel.row_bounds.push_back({margin, top, panel.width - margin, top + height});
+    raw.push_back({margin, top, panel.width - margin, top + height});
     if (row.kind == Row::Kind::Action) panel.selectable.push_back(static_cast<int>(i));
     top += height;
   }
-  top += panel.Px(6);
-  panel.footer = {0, top, panel.width, top + panel.Px(38)};
-  panel.height = panel.footer.bottom;
+  const int natural = top + panel.Px(6) + footer_height;
+  panel.height = panel.max_height > 0 ? std::min(natural, panel.max_height) : natural;
+  panel.footer = {0, panel.height - footer_height, panel.width, panel.height};
+  panel.content_top = panel.header.bottom;
+  panel.content_bottom = panel.footer.top;
+  const int visible = std::max(1, panel.content_bottom - panel.content_top);
+  const int content = top + panel.Px(6) - panel.content_top;
+  panel.scroll_max = std::max(0, content - visible);
+  panel.scroll = std::clamp(panel.scroll, 0, panel.scroll_max);
+  panel.row_bounds.clear();
+  panel.row_bounds.reserve(raw.size());
+  for (auto bounds : raw) {
+    OffsetRect(&bounds, 0, -panel.scroll);
+    panel.row_bounds.push_back(bounds);
+  }
+}
+
+void ScrollBy(Panel& panel, int delta) {
+  const int next = std::clamp(panel.scroll + delta, 0, panel.scroll_max);
+  if (next == panel.scroll) return;
+  panel.scroll = next;
+  Layout(panel);
+  InvalidateRect(panel.window, nullptr, FALSE);
+}
+
+void EnsureVisible(Panel& panel, int row) {
+  if (row < 0 || row >= static_cast<int>(panel.row_bounds.size())) return;
+  const auto& bounds = panel.row_bounds[static_cast<std::size_t>(row)];
+  if (bounds.bottom > panel.content_bottom) {
+    ScrollBy(panel, bounds.bottom - panel.content_bottom + panel.Px(4));
+  } else if (bounds.top < panel.content_top) {
+    ScrollBy(panel, bounds.top - panel.content_top - panel.Px(4));
+  }
 }
 
 void Paint(Panel& panel) {
@@ -146,9 +186,13 @@ void Paint(Panel& panel) {
   GetCursorPos(&cursor);
   ScreenToClient(panel.window, &cursor);
 
+  // Rows scroll inside the band between header and footer.
+  const auto clip_saved = SaveDC(dc);
+  IntersectClipRect(dc, 0, panel.content_top, client.right, panel.content_bottom);
   for (std::size_t i = 0; i < panel.rows.size(); ++i) {
     const auto& row = panel.rows[i];
     const auto& bounds = panel.row_bounds[i];
+    if (bounds.bottom <= panel.content_top || bounds.top >= panel.content_bottom) continue;
     if (row.kind == Row::Kind::Section) {
       RECT label = bounds;
       label.left += panel.Px(14);
@@ -158,7 +202,8 @@ void Paint(Panel& panel) {
       continue;
     }
     const bool hot = panel.active == static_cast<int>(i);
-    const bool hovered = PtInRect(&bounds, cursor) != FALSE;
+    const bool hovered = PtInRect(&bounds, cursor) != FALSE &&
+                         cursor.y >= panel.content_top && cursor.y < panel.content_bottom;
     if (hot || hovered) {
       RECT pill = bounds;
       InflateRect(&pill, -panel.Px(2), -panel.Px(1));
@@ -194,6 +239,24 @@ void Paint(Panel& panel) {
     }
     Text(dc, row.label, text, ink, panel.body);
   }
+  RestoreDC(dc, clip_saved);
+
+  if (panel.scroll_max > 0) {
+    const int x = client.right - panel.Px(6);
+    RECT track{x, panel.content_top + panel.Px(6), x + panel.Px(2),
+               panel.content_bottom - panel.Px(6)};
+    const int track_height = std::max(1, static_cast<int>(track.bottom - track.top));
+    const int visible = std::max(1, panel.content_bottom - panel.content_top);
+    const int content = visible + panel.scroll_max;
+    const int thumb_height = std::max(panel.Px(28), track_height * visible / content);
+    const int thumb_top =
+        track.top + (track_height - thumb_height) * panel.scroll / panel.scroll_max;
+    RECT thumb{track.left, thumb_top, track.right, thumb_top + thumb_height};
+    const auto previous =
+        SetDCBrushColor(dc, panel.dark ? RGB(110, 114, 130) : RGB(168, 172, 188));
+    FillRect(dc, &thumb, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+    SetDCBrushColor(dc, previous);
+  }
 
   // Footer.
   RECT footer_line{panel.Px(14), panel.footer.top, client.right - panel.Px(14),
@@ -209,6 +272,7 @@ void Paint(Panel& panel) {
 }
 
 int RowAt(Panel& panel, POINT point) {
+  if (point.y < panel.content_top || point.y >= panel.content_bottom) return -1;
   for (std::size_t i = 0; i < panel.row_bounds.size(); ++i) {
     if (panel.rows[i].kind != Row::Kind::Action) continue;
     if (PtInRect(&panel.row_bounds[i], point)) return static_cast<int>(i);
@@ -221,6 +285,7 @@ void Select(Panel& panel, int row) {
   if (panel.rows[row].kind != Row::Kind::Action || !panel.rows[row].enabled) return;
   if (panel.active == row) return;
   panel.active = row;
+  EnsureVisible(panel, row);
   InvalidateRect(panel.window, nullptr, FALSE);
 }
 
@@ -290,6 +355,11 @@ LRESULT CALLBACK Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
         InvalidateRect(window, nullptr, FALSE);
       }
       return 0;
+    case WM_MOUSEWHEEL: {
+      const int steps = GET_WHEEL_DELTA_WPARAM(wparam) / WHEEL_DELTA;
+      if (steps) ScrollBy(*panel, -steps * panel->Px(42) * 2);
+      return 0;
+    }
     case WM_LBUTTONDOWN: {
       const int row = RowAt(*panel, {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)});
       panel->pressed = row;
@@ -338,6 +408,12 @@ LRESULT CALLBACK Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
       return 0;
     case WM_DPICHANGED: {
       panel->dpi = HIWORD(wparam);
+      MONITORINFO monitor{sizeof(monitor)};
+      if (GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitor)) {
+        panel->max_height =
+            std::max(320, static_cast<int>(monitor.rcWork.bottom - monitor.rcWork.top) -
+                              panel->Px(24));
+      }
       Layout(*panel);
       SetWindowPos(window, nullptr, 0, 0, panel->width, panel->height,
                    SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
@@ -389,7 +465,7 @@ POINT Anchor(HWND owner, int width, int height) {
 
 int ShowNortMenu(HWND owner, bool previous_restored, bool restore_at_start, bool chrome_lab,
                  bool can_reopen, bool tab_pinned, bool tab_muted,
-                 const std::vector<std::wstring>& workspaces) {
+                 const std::vector<std::wstring>& workspaces, bool sidebar_visible) {
   Trace("enter");
   if (!owner) { Trace("no-owner"); return 0; }
   if (!Register()) { Trace("register-failed"); return 0; }
@@ -399,6 +475,11 @@ int ShowNortMenu(HWND owner, bool previous_restored, bool restore_at_start, bool
   panel.dpi = GetDpiForWindow(owner);
   if (!panel.dpi) panel.dpi = 96;
   panel.dark = !HighContrast();
+  MONITORINFO monitor{sizeof(monitor)};
+  if (GetMonitorInfoW(MonitorFromWindow(owner, MONITOR_DEFAULTTONEAREST), &monitor)) {
+    panel.max_height = std::max(
+        320, static_cast<int>(monitor.rcWork.bottom - monitor.rcWork.top) - panel.Px(24));
+  }
 
   const auto add = [&panel](int id, nort::Glyph glyph, const std::wstring& label,
                             const std::wstring& hint = {}, bool enabled = true) {
@@ -442,6 +523,9 @@ int ShowNortMenu(HWND owner, bool previous_restored, bool restore_at_start, bool
       L"Ctrl+Shift+A");
   add(16, nort::Glyph::Menu, NortText(L"Command center", L"Centro de mandos"),
       L"Ctrl+K");
+  add(17, nort::Glyph::Menu,
+      sidebar_visible ? NortText(L"Hide sidebar", L"Ocultar barra lateral")
+                      : NortText(L"Show compact sidebar", L"Mostrar barra compacta"));
   if (!workspaces.empty()) {
     section(NortText(L"WORKSPACES", L"ESPACIOS"));
     std::size_t shown = 0;

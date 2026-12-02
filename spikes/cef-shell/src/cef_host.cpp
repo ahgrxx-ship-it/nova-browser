@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <cmath>
 #include <cwctype>
 #include <cstddef>
 #include <cstdint>
@@ -213,6 +214,16 @@ class CefHost final : public BrowserCommands,
     if (!favorite_request_) { favorite_lookup_current_ = false; StorageError(); }
   }
 
+  void OpenFavorites() override {
+    library_.Show(shell_.Window(), false, [this](std::wstring url) { Navigate(url); },
+                  [this] { CheckFavorite(true); });
+  }
+
+  void OpenHistory() override {
+    library_.Show(shell_.Window(), true, [this](std::wstring url) { Navigate(url); },
+                  [this] { CheckFavorite(true); });
+  }
+
   void OpenDownloads() override { downloads_.Show(); }
 
   void OpenSettings() override {
@@ -248,7 +259,7 @@ class CefHost final : public BrowserCommands,
     for (const auto& workspace : tabs_.Workspaces()) workspace_names.push_back(workspace.name);
     const auto selected = ShowNortMenu(shell_.Window(), restored_previous_, restore_on_start_,UseChromeRuntime(),
         tabs_.ClosedCount() > 0, menu_tab && menu_tab->pinned, menu_tab && menu_tab->muted,
-        workspace_names);
+        workspace_names, shell_.SidebarVisible());
     if(selected==9 && UseChromeRuntime()){Navigate(L"chrome://extensions/");return;}
     if (selected == 10) { ReopenClosedTab(); return; }
     if (selected == 11) { DuplicateTab(); return; }
@@ -257,6 +268,7 @@ class CefHost final : public BrowserCommands,
     if (selected == 14) { SaveWorkspace(); return; }
     if (selected == 15) { SearchTabs(); return; }
     if (selected == 16) { CommandCenter(); return; }
+    if (selected == 17) { shell_.ToggleSidebar(); return; }
     if (selected >= 20 && selected < 20 + static_cast<int>(std::min<std::size_t>(3, workspace_names.size()))) {
       OpenWorkspace(workspace_names[static_cast<std::size_t>(selected - 20)]);
       return;
@@ -615,7 +627,10 @@ class CefHost final : public BrowserCommands,
     kPaletteDownloads = -10,
     kPaletteHistory = -11,
     kPaletteFavorites = -12,
-    kPaletteCloseTab = -13
+    kPaletteCloseTab = -13,
+    kPaletteZoomIn = -14,
+    kPaletteZoomOut = -15,
+    kPaletteZoomReset = -16
   };
 
   static const std::vector<int>& PaletteCommands() {
@@ -623,7 +638,7 @@ class CefHost final : public BrowserCommands,
         kPaletteNewTab, kPaletteReopen, kPaletteDuplicate, kPalettePin,
         kPaletteMute, kPaletteSearchTabs, kPaletteSaveWorkspace, kPaletteUndo,
         kPaletteSettings, kPaletteDownloads, kPaletteHistory, kPaletteFavorites,
-        kPaletteCloseTab};
+        kPaletteCloseTab, kPaletteZoomIn, kPaletteZoomOut, kPaletteZoomReset};
     return commands;
   }
 
@@ -648,6 +663,9 @@ class CefHost final : public BrowserCommands,
       case kPaletteHistory: return NortText(L"Open history", L"Abrir historial");
       case kPaletteFavorites: return NortText(L"Open favorites", L"Abrir favoritos");
       case kPaletteCloseTab: return NortText(L"Close tab", L"Cerrar pesta\u00f1a");
+      case kPaletteZoomIn: return NortText(L"Zoom in", L"Acercar");
+      case kPaletteZoomOut: return NortText(L"Zoom out", L"Alejar");
+      case kPaletteZoomReset: return NortText(L"Reset zoom", L"Restablecer zoom");
       default: return L"";
     }
   }
@@ -659,6 +677,9 @@ class CefHost final : public BrowserCommands,
       case kPaletteSearchTabs: return L"Ctrl+Shift+A";
       case kPaletteDownloads: return L"Ctrl+J";
       case kPaletteCloseTab: return L"Ctrl+W";
+      case kPaletteZoomIn: return L"Ctrl++";
+      case kPaletteZoomOut: return L"Ctrl+-";
+      case kPaletteZoomReset: return L"Ctrl+0";
       default: return L"";
     }
   }
@@ -741,8 +762,31 @@ class CefHost final : public BrowserCommands,
             [this] { CheckFavorite(true); });
         break;
       case kPaletteCloseTab: CloseActiveTab(); break;
+      case kPaletteZoomIn: ApplyZoom(nort::atlas::PageCommand::ZoomIn); break;
+      case kPaletteZoomOut: ApplyZoom(nort::atlas::PageCommand::ZoomOut); break;
+      case kPaletteZoomReset: ApplyZoom(nort::atlas::PageCommand::ZoomReset); break;
       default: break;
     }
+  }
+
+  bool ApplyZoom(nort::atlas::PageCommand command) {
+    if (command != nort::atlas::PageCommand::ZoomIn &&
+        command != nort::atlas::PageCommand::ZoomOut &&
+        command != nort::atlas::PageCommand::ZoomReset) {
+      return false;
+    }
+    const auto browser = ActiveBrowser();
+    if (!browser) return false;
+    const auto host = browser->GetHost();
+    double level = host->GetZoomLevel();
+    if (command == nort::atlas::PageCommand::ZoomIn) level += 0.1;
+    else if (command == nort::atlas::PageCommand::ZoomOut) level -= 0.1;
+    else level = 0.0;
+    level = std::clamp(level, -5.0, 5.0);
+    host->SetZoomLevel(level);
+    const int percent = static_cast<int>(std::lround(std::pow(1.2, level) * 100.0));
+    shell_.SetStatus(L"Zoom " + std::to_wstring(percent) + L"%");
+    return true;
   }
 
   void ShowFindBar() {
@@ -917,11 +961,17 @@ class CefHost final : public BrowserCommands,
     if (browser->GetIdentifier() != tabs_.ActiveId() || (event.type != KEYEVENT_RAWKEYDOWN && event.type != KEYEVENT_KEYDOWN)) {
       return false;
     }
+    if (event.windows_key_code == VK_F11 &&
+        !(event.modifiers & (EVENTFLAG_CONTROL_DOWN | EVENTFLAG_ALT_DOWN))) {
+      shell_.ToggleFullscreen();
+      return true;
+    }
     const auto command = nort::atlas::PageShortcut(event.windows_key_code,
         (event.modifiers & EVENTFLAG_CONTROL_DOWN) != 0,
         (event.modifiers & EVENTFLAG_SHIFT_DOWN) != 0,
         (event.modifiers & EVENTFLAG_ALT_DOWN) != 0);
     if (command && !(event.modifiers & EVENTFLAG_IS_REPEAT)) {
+      if (ApplyZoom(*command)) return true;
       if (nort::atlas::ExecutePageCommand(browser, *command)) return true;
       // Alloy has no Chromium find bubble; the native bar forwards the query
       // to the existing Atlas FindInPage API. Chrome runtime keeps its own.
