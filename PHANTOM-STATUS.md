@@ -21,9 +21,36 @@ continuo ni busy-wait en las rutas propias.
   `feather_engine.cpp:168`, `feather.rs:220`.
 - Diálogos Feather: `SetTimer(...,5000)` solo mientras el panel está visible.
 
+## Baseline (verificado)
+
+- Build OK en `NORT-Builds\M0026-Phantom\build\package`.
+- `NORT.exe` SHA256 `B9440A488D36C507864225B0937710D887A8CEF767A897A2735690EFF07B2F1B`.
+- `NORT.dll` 3.5 MB, `libcef.dll` 294 MB. Versión 0.20.0.5.
+- ctest: 4/4 passed (temporary_profile, tab_manager, credential_vault, package_members).
+- Arranque verificado con `--user-data-dir` válido: proceso vivo a los 8 s.
+- Commit checkpoint `67c1d63`.
+
+## Medición real (baseline, 3 repeticiones)
+
+Repos, 5 pestañas (1 cargada + 4 diferidas), perfil aislado, `--idle-seconds`:
+
+| Rep | CPU reposo (machine %) | Commit privado | Working set |
+|-----|------------------------|----------------|-------------|
+| 1   | 0.50 (cohorte inestable) | 268 MB | 378 MB |
+| 2   | 0.46 (estable)         | 265 MB | 377 MB |
+| 3   | 0.28 (estable)         | 280 MB | 381 MB |
+
+- CPU reposo ~0.28–0.46% (objetivo orientativo <0,5% ya cumplido en reposo).
+- RAM 5 páginas ~265–280 MB commit privado, ~377–381 MB working set
+  (objetivo <400 MB cumplido a nivel working set).
+- Arranque (perfil frío, ventana visible): 0.67 / 1.59 / 0.77 s.
+- Evidencia: `docs/phantom/evidence/idle-measure-*.json`, `startup.json`.
+- Harness nuevos: `tests/idle_measure.py`, `tests/startup_measure.py`.
+- Commits: `072bc0a` (idle), `418e1f8` (startup).
+
 ## Pendiente
 
-- Compilación baseline y arranque verificado.
-- Medición real (CPU reposo/minimizado, RAM 5 páginas, arranque, latencias).
-- Investigación ETW/WPR del pico 0,2%→21% al navegar y 3–11% tras ChatGPT.
-- A/B LTO/PGO/Release con ≥3 repeticiones.
+- Investigación ETW/WPR del pico 0,2%→21% al navegar y 3–11% tras ChatGPT
+  (probable renderer/Chromium; requiere captura con carga real).
+- A/B LTO/PGO/Release con ≥3 repeticiones sobre carga equivalente.
+- CPU minimizado (<0,2%) y latencia de interacción.
