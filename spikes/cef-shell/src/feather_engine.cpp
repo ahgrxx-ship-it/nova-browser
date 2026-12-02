@@ -84,7 +84,9 @@ void FeatherEngine::Show(std::function<std::wstring()> stats, std::function<std:
 void FeatherEngine::Observe() {
   using Clock=std::chrono::steady_clock;
   std::map<std::pair<DWORD,std::uint64_t>,std::uint64_t> previous;
-  std::set<DWORD> known_own;
+  // A PID alone is not an identity: Windows may reuse it after exit. Cache the
+  // creation time too, so a reused PID is re-validated by image path.
+  std::map<DWORD,std::uint64_t> known_own;
   auto last=Clock::now();
   unsigned pressure=3;
   wchar_t image[32768]{};GetModuleFileNameW(nullptr,image,32768);
@@ -130,17 +132,21 @@ void FeatherEngine::Observe() {
       DWORD length=static_cast<DWORD>(path.size());
       PROCESS_MEMORY_COUNTERS_EX counters{};counters.cb=sizeof(counters);
       FILETIME created{},exit{},kernel{},user{};
-      bool own = known_own.count(pid) != 0;
-      if(!own) {
-        if(!QueryFullProcessImageNameW(process,0,path.data(),&length))++next.missing;
-        else if(CompareStringOrdinal(path.data(),static_cast<int>(length),own_image.data(),
-                                     static_cast<int>(own_image.size()),TRUE)==CSTR_EQUAL) {
-          own = true;
+      bool own=false, missing=false;
+      if(GetProcessTimes(process,&created,&exit,&kernel,&user)) {
+        const auto cached=known_own.find(pid);
+        if(cached!=known_own.end() && cached->second==Ticks(created)) {
+          own=true;
+        } else if(QueryFullProcessImageNameW(process,0,path.data(),&length) &&
+                  CompareStringOrdinal(path.data(),static_cast<int>(length),own_image.data(),
+                                       static_cast<int>(own_image.size()),TRUE)==CSTR_EQUAL) {
+          own=true;
         }
+      } else {
+        ++next.missing;missing=true;
       }
       if(own) {
-        if(GetProcessMemoryInfo(process,reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&counters),sizeof(counters)) &&
-           GetProcessTimes(process,&created,&exit,&kernel,&user)) {
+        if(GetProcessMemoryInfo(process,reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&counters),sizeof(counters))) {
           ++next.processes;next.private_bytes+=counters.PrivateUsage;next.working_set+=counters.WorkingSetSize;
           const auto key=std::make_pair(pid,Ticks(created));const auto cpu=Ticks(kernel)+Ticks(user);
           current[key]=cpu;
@@ -148,11 +154,13 @@ void FeatherEngine::Observe() {
           if(const auto old=previous.find(key);old!=previous.end() && cpu>=old->second)delta+=cpu-old->second;
           else matching_counters=false;
         } else ++next.missing;
-      } else ++next.missing;
+      } else if(!missing) {
+        ++next.missing;
+      }
       CloseHandle(process);
     }
-    known_own = std::set<DWORD>();
-    for(const auto& d:next.details)known_own.insert(d.pid);
+    known_own.clear();
+    for(const auto& d:next.details)known_own[d.pid]=d.created;
     const auto now=Clock::now();
     const double seconds=std::chrono::duration<double>(now-last).count();
     // A renderer born/exited between endpoints cannot be silently counted as

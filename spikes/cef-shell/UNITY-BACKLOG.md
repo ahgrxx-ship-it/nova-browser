@@ -6,7 +6,7 @@
 |---|---|---|---|
 | U-001 | El candidato no se ha compilado ni ejecutado en Windows/CEF. | Sin MSVC/SDK/CEF en Cloud; CI Windows no legible sin token. | `build.ps1` + `ctest` + Sentinel P0 en el host autorizado. |
 | U-002 | Privacy Center, Recovery y Maintenance no tienen consumidor C++/UI. | `privacy.rs`, `recovery.rs`, `maintenance.rs` solo expuestos por FFI; `browser_data` no los llama. | Añadir operaciones tipadas y panel; compilar; probar permisos por sitio y backup/restore. |
-| U-003 | Cache `known_own` de Phantom indexa solo PID. | `feather_engine.cpp`: `std::set<DWORD>`; un PID reutilizado se contaría como propio un tick. | Cachear `(pid, creation_time)` y validar identidad antes de omitir la consulta de imagen. |
+| U-003 | Cache `known_own` de Phantom indexaba solo PID: uno reutilizado se contaba como propio un tick. | Corregido a `map<pid, creation_time>`; la imagen solo se omite si la creación coincide. | Compilar/verificar en Windows; no se pudo aquí. |
 
 ## P1
 
