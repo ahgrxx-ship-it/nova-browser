@@ -1,7 +1,7 @@
 {
   "schema": "corex-stability-miri/1",
   "toolchain": "nightly-x86_64-pc-windows-gnu (rustc 1.102.0-nightly, 2026-11-30) + miri",
-  "sysroot": "C:\\Users\\Admin\\AppData\\Local\\rust-lang\\miri\\cache\\nightly-x86_64-pc-windows-gnu",
+  "sysroot": "%LOCALAPPDATA%\\rust-lang\\miri\\cache\\nightly-x86_64-pc-windows-gnu",
   "clean_run": {
     "command": "cargo +nightly miri test --locked --manifest-path experiments/corex/stability-lab/Cargo.toml",
     "exit_code": 0,

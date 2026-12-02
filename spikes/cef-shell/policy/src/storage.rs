@@ -130,7 +130,7 @@ impl Store {
                  OR instr(lower(url),lower(?3))>0) ORDER BY id DESC LIMIT ?2"
         };
         let mut stmt = self.0.prepare_cached(sql)?;
-        let rows = stmt.query_map(params![before, PAGE_SIZE + 1, query], |row| {
+        let rows = stmt.query_map(params![before, PAGE_SIZE as i64 + 1, query], |row| {
             Ok(Row {
                 id: row.get::<_, i64>(0)?.to_string(),
                 url: row.get(1)?,

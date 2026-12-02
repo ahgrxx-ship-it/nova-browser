@@ -2,7 +2,7 @@
 
 Laboratorio de ingeniería de sistemas avanzada y rendimiento de NORT.
 Rama: `mission-020/core-x-laboratory` (base: `mission-014/project-beta`).
-Directorio independiente: `C:\Users\Admin\Desktop\NORT-CoreX`.
+Directorio independiente: `%USERPROFILE%\Desktop\NORT-CoreX`.
 Propietario: OpenCode. No se modifican las carpetas de Kilo (`NORT-OpenCode`) ni Codex (`nova-browser`).
 
 ## Entorno verificado (1 dic 2026)
@@ -49,7 +49,7 @@ Propietario: OpenCode. No se modifican las carpetas de Kilo (`NORT-OpenCode`) ni
 | G | Compiler Optimization Lab (LTO/CGU/PGO medido) | hecho |
 | H | Windows Systems Research (EcoQoS, throttling, waitable timers) | hecho |
 | I | Stress Engine + Stability Lab (Miri, fugas, carreras) | hecho |
-| J | Security Audit de dependencias/`unsafe`/rutas | pendiente |
+| J | Security Audit de dependencias/`unsafe`/rutas | hecho |
 | K | Informe de rendimiento final + PR a `mission-014/project-beta` | pendiente |
 
 ## Registro de progreso
@@ -271,3 +271,33 @@ Propietario: OpenCode. No se modifican las carpetas de Kilo (`NORT-OpenCode`) ni
   matriz de `corex.yml` (6 tools ahora). Límites declarados: 15 s por
   escenario (no horas), Miri no cubre FFI con CEF ni tests con sleeps
   (Concurrency Lab), una corrida de Miri por comando.
+- **2026-12-02 · Bloque J — Security Audit** — Máquina + revisión
+  manual. `cargo audit` 0.23.0 (DB RustSec 2026-12-01, 1 594
+  advisories) sobre **los 10 lockfiles** (27 crates externos únicos;
+  deps de runtime raíz: solo `serde` — sin HTTP/TLS/async/cripto
+  propios). **Hallazgo real: RUSTSEC-2026-0459 / CVE-2026-119375** en
+  `libsqlite3-sys 0.35.0` (SQLite bundled < 3.54.0): una BD + WAL
+  hermano con page-size distinto puede devolver **bytes no
+  inicializados de caché del proceso** (vector local, perfil
+  plantado/sincronizado). **Fix aplicado**: `rusqlite 0.37 → 0.41.1` /
+  `libsqlite3-sys 0.35 → 0.39.1` en `spikes/cef-shell/policy` +
+  1 línea de código (`PAGE_SIZE as i64 + 1`: rusqlite 0.41 quitó
+  `ToSql for usize`). Verificado: policy check/test/fmt/clippy verdes
+  (**42/42 tests**) y re-auditoría **0 vulns, 0 warnings en 10/10**.
+  Revisión manual (todas con evidencia en
+  `docs/corex/evidence/security-audit-report.json`, informe
+  `docs/corex/security-audit.md`): `unsafe` real en `src/` = **0**
+  (112 líneas en tools/experiments/spikes, todas con `SAFETY` o en
+  tests); FFI `storage_ffi.rs` valida null/alineación/longitud/path
+  absoluto + `catch_unwind` en cada entrada; SQL 100 % parametrizado
+  (`suggest()` acota 512 chars, rechaza control-chars, `instr()` sin
+  comodines, LIMIT 256/512); traversal protegido en `downloads.rs`
+  (`unsafe_name`, `safe_dir` con drive checks, tests); memcpy C++
+  acotado (`>=4095` guard); **0 secretos** (patrones de entropía), **0
+  flags inseguros en código** (solo en docs como prohibición), sin
+  cripto propia (DPAPI). Higiene de evidencia: rutas de usuario
+  re-redactadas (`%USERPROFILE%`). CI: job **`security-audit`** nuevo
+  en `corex.yml` (todos los lockfiles con `--deny warnings` en cada
+  push) + rutas `spikes/cef-shell/policy/**` y `Cargo.lock` en los
+  triggers. Límites: cargo-audit no ve C++ de CEF ni DLLs del
+  sistema; se tomó la línea mínima parcheada 0.41.x (0.43 existe).

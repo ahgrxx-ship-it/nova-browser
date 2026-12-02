@@ -8,12 +8,16 @@ on:
     paths:
       - "tools/**"
       - "experiments/corex/**"
+      - "spikes/cef-shell/policy/**"
+      - "Cargo.lock"
       - ".github/workflows/corex.yml"
       - "rust-toolchain.toml"
   pull_request:
     paths:
       - "tools/**"
       - "experiments/corex/**"
+      - "spikes/cef-shell/policy/**"
+      - "Cargo.lock"
       - ".github/workflows/corex.yml"
       - "rust-toolchain.toml"
 
@@ -60,3 +64,27 @@ jobs:
       # path; they are cfg(windows) and therefore meaningful only here.
       - name: Clippy
         run: cargo clippy --locked --manifest-path ${{ matrix.path }}/Cargo.toml --all-targets -- -D warnings
+
+  # Security gate (M020 Block J): RustSec advisories over EVERY Cargo.lock
+  # in the tree. `--deny warnings` also fails on unmaintained/unsound/yanked
+  # crates, so a new advisory blocks the next push without touching the repo.
+  security-audit:
+    name: cargo audit (RUSTSEC, all lockfiles)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked
+      - name: Audit every Cargo.lock
+        run: |
+          set -euo pipefail
+          count=0
+          while IFS= read -r lock; do
+            echo "::group::cargo audit --file $lock"
+            cargo audit --file "$lock" --deny warnings
+            echo "::endgroup::"
+            count=$((count + 1))
+          done < <(find . -name Cargo.lock -not -path '*/target/*' | sort)
+          echo "audited $count lockfiles"
