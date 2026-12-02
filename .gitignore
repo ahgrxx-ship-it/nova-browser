@@ -61,3 +61,5 @@ nort-trace-*/
 # Local agent/tool config
 opencode.json
 build-ascension/
+
+qa-run/
