@@ -64,13 +64,15 @@ compilación de traducción, no de enlace ni de ejecución.
 - `cargo test --locked` (raíz): **29/29**.
 - `tab_manager`, `menu_layout`, `page_commands`: OK con `-Werror`.
 - `home_settings`, `no_sidebar`, `home_csp`: OK.
-- `ffi_operations_test.py`: 30 operaciones C++/Rust idénticas.
+- `ffi_operations_test.py`: 31 operaciones C++/Rust idénticas.
 - `privacy_panel_contract_test.py`: ids, recurso y operaciones coherentes.
-- **Sin compilación ni ejecución Windows/CEF.** Sin MSVC/SDK/CEF y sin `sudo`
-  en este host. Los workflows `cef-prototype.yml`, `windows.yml` y
-  `leviathan.yml` están disparados por el push a `mission-050`, pero **no se
-  observaron** sus resultados: no hay token de GitHub en este entorno. No hay
-  evidencia de compilación hasta que el fundador abra Actions.
+- **Compilación Windows de traducción**: las 21 unidades de `src/*.cpp`
+  compilan para `x86_64-windows-gnu` contra CEF 156 real (Zig 0.17.1).
+- **Sin MSVC, sin enlace, sin ejecución.** No hay `sudo` para instalar MinGW
+  nativo ni SDK/MSVC; `build.ps1`, `ctest` y Sentinel no se ejecutaron. Los
+  workflows `cef-prototype.yml`, `windows.yml` y `leviathan.yml` se disparan con
+  el push a `mission-050`, pero **no se observaron**: no hay token de GitHub en
+  este entorno. La compilación de traducción no sustituye a MSVC/CTest/smoke.
 
 ## UNITY Quality Gate
 
