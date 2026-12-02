@@ -432,10 +432,11 @@ impl Transfers {
         match cmd {
             Command::List { before } => {
                 let cursor = before.parse::<i64>().map_err(|_| io_error())?;
-                let mut stmt=db.prepare("SELECT id,name,state,path,size FROM download_records WHERE id<?1 ORDER BY id DESC LIMIT 13")?;
+                let mut stmt=db.prepare("SELECT id,name,state,path,size,source FROM download_records WHERE id<?1 ORDER BY id DESC LIMIT 13")?;
                 let entries=stmt.query_map([cursor],|r|Ok(json!({
                     "id":r.get::<_,i64>(0)?.to_string(),"name":r.get::<_,String>(1)?,"state":r.get::<_,String>(2)?,
-                    "path":r.get::<_,Option<String>>(3)?,"size":r.get::<_,i64>(4)?.to_string()
+                    "path":r.get::<_,Option<String>>(3)?,"size":r.get::<_,i64>(4)?.to_string(),
+                    "source":r.get::<_,String>(5)?
                 })))?.collect::<rusqlite::Result<Vec<_>>>()?;
                 let folder: Option<String> = db
                     .query_row("SELECT folder FROM download_options WHERE id=1", [], |r| {
@@ -533,6 +534,34 @@ mod tests {
         ] {
             assert!(source_host(origin).is_err(), "{origin}");
         }
+    }
+
+    #[test]
+    fn listing_reports_the_attributed_host() {
+        let directory =
+            std::env::temp_dir().join(format!("nort-download-list-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&directory);
+        let store = crate::storage::Store::open(&directory).unwrap();
+        store
+            .0
+            .execute(
+                "INSERT INTO download_records(name,state,source)
+                 VALUES('a.bin','complete','a.example')",
+                [],
+            )
+            .unwrap();
+        let mut transfers = Transfers::default();
+        let reply = transfers
+            .request(
+                &store.0,
+                &directory,
+                1,
+                r#"{"action":"list","before":"9223372036854775807"}"#,
+            )
+            .unwrap();
+        assert_eq!(reply["rows"][0]["source"], "a.example");
+        drop(store);
+        fs::remove_dir_all(&directory).unwrap();
     }
 
     #[test]

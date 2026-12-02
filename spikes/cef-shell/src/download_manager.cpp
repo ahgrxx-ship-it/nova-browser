@@ -278,6 +278,9 @@ void DownloadManager::Refresh() {
     auto status=row->GetString("state");
     auto detail=std::wstring(status=="complete"?T(L"Completed",L"Completada"):status=="canceled"?T(L"Canceled",L"Cancelada"):status=="failed"?T(L"Failed",L"Fallida"):T(L"Interrupted",L"Interrumpida"));
     if(status=="complete")detail+=L"  ·  "+Bytes(_wtoi64(row->GetString("size").ToWString().c_str()));
+    // The origin is the host the storage worker attributed this download to.
+    const auto source=row->GetString("source").ToWString();
+    if(!source.empty())detail+=L"  ·  "+source;
     fresh.push_back({-_wtoi64(row->GetString("id").ToWString().c_str()),row->GetString("name").ToWString(),detail,row->GetString("path").ToWString()});
   }
   const bool rebuild=fresh.size()!=rows_.size() ||
