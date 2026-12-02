@@ -3,9 +3,24 @@
 Rama: `mission-026/phantom-performance`
 Base: `mission-021-024/project-ascension` (HEAD `84e2650`)
 Build: `Desktop\NORT-Builds\M0026-Phantom`
-Commit: `13114c4122f351ad30c322d487b30cec440d36b0`
+Commit: `a736fd0` (HEAD)
 NORT.exe SHA256: `B9440A488D36C507864225B0937710D887A8CEF767A897A2735690EFF07B2F1B`
-NORT.dll SHA256: `E25804BF37C9164421A7FD7E9EA870011E86C95ADA7C09767249778F1D07ADAC`
+NORT.dll SHA256: `C8EB15718CB4759038FB3B5F751162AD5AD205E54ABB370961793E4A2DA0F6A1`
+
+## Optimización observador Feather (antes/después)
+
+Cambio: cachear PIDs propios ya confirmados (`known_own`) para evitar
+`QueryFullProcessImageNameW` por proceso en cada tick. Solo se consulta el
+nombre de imagen para PIDs nuevos; los confirmados pasan directo a
+`GetProcessMemoryInfo`+`GetProcessTimes`. Sin cambio de comportamiento.
+
+| Métrica | Antes | Después |
+|---------|-------|---------|
+| CPU minimizado (3 rep) | 0,41–0,43% | 0,0–0,33% |
+| CPU reposo (3 rep) | 0,28–0,46% | 0,38–0,57% (ruido) |
+
+- Evidencia: `docs/phantom/evidence/{min,idle}-after-*.json`.
+- Commit `a736fd0`. ctest 4/4. Build OK.
 
 ## Auditoría de rutas calientes (en progreso)
 
