@@ -29,7 +29,7 @@ importación.
 | `98a8031` | CI Linux dispara en `mission-**`; retirado un acceso público de Feather sin consumidor | YAML válido |
 | `bbe81b1` | Home: el editor ya lista y borra accesos guardados (confirmación en dos pasos, lista vacía persistida) | Node `home_settings` |
 | Command Center | Historial y favoritos asíncronos en el palette, con recarga al llegar cada serial | compila Windows |
-| Permisos | `CefPermissionHandler` aplica los permisos guardados de cámara, micrófono, ubicación y notificaciones; ASK pregunta y persiste; origen ilegible se deniega | compila Windows; 56/56 Rust |
+| Permisos | `CefPermissionHandler` aplica los permisos guardados de cámara, micrófono, ubicación y notificaciones; ASK pregunta y persiste; origen ilegible se deniega; un BLOCK guardado deniega el prompt completo aunque mezcle permisos no gestionados | compila Windows; 56/56 Rust; `permission_policy` 25 casos |
 | Extensiones | **Bloqueado por la plataforma**: CEF 156 ya no expone `LoadExtension`/`CefExtensionHandler`. Solo `--load-extension` al arrancar (Chrome runtime) | cabeceras verificadas |
 | docs | este informe, matriz y backlog | — |
 
@@ -42,6 +42,57 @@ Correcciones de backend encontradas al conectar la UI:
   datos. Ahora compara la autoridad parseada y borra por `id`.
 - `GameSense()` era un acceso público sin llamadas; su comportamiento (EcoQoS y
   veto de restauración) ya se consume dentro del motor.
+
+## P0 corregido: permisos combinados no pueden saltarse un bloqueo
+
+`CefPermissionPromptCallback::Continue` responde a **todo** el prompt a la vez.
+La versión anterior devolvía `false` (manejo por defecto de Chromium) cuando el
+prompt mezclaba ubicación/notificaciones con cualquier otro tipo, de modo que un
+sitio con ubicación en **Block** podía recibirla si Chrome mostraba su propio
+diálogo y el usuario aceptaba. Lo mismo ocurría con cámara/micrófono cuando el
+prompt incluía tipos no gestionados.
+
+Ahora la decisión vive en `src/permission_policy.h` (`Decide`), una función pura
+sin CEF:
+
+1. Sin tipos gestionados → `Delegate` (CEF decide).
+2. **Cualquier tipo gestionado en BLOCK → `Deny`**, aunque el prompt mezcle
+   tipos que NORT no almacena.
+3. Tipos no gestionados mezclados y nada bloqueado → `Delegate`, porque aceptar
+   aquí concedería también lo que NORT nunca preguntó.
+4. Todos los gestionados en Allow → `Allow`.
+5. En cualquier otro caso → `Ask` (un solo diálogo, se guarda para cada tipo).
+
+Valores de almacenamiento fuera de 0..2 se leen como Ask: un valor que este
+build no entiende nunca se convierte en una concesión implícita. El handler de
+medios usa la misma función y sigue cancelando si cámara o micrófono están en
+Block; `Continue` debe llevar la máscara completa que exige CEF.
+
+Regresión cubierta en `tests/permission_policy_test.cpp` (`permission_policy`
+en CTest): bloqueo + tipo no gestionado, bloqueo + otro permiso gestionado,
+cámara/micrófono bloqueados en el prompt, todo permitido, ASK mixto, valores
+desconocidos y petición solo de pantalla.
+
+## Correcciones recuperadas de `mission-051/unity-final` (Codex)
+
+La rama remota diverge de este HEAD en `bbe81b1`. Se aplicaron solo los cambios
+compatibles y verificables, no la rama completa:
+
+- `9a4d409` — `native_shell.cpp` devoraba `WM_WINDOWPOSCHANGED`, así que
+  `DefWindowProc` no sintetizaba `WM_SIZE`/`WM_MOVE` y los controles hijos y CEF
+  conservaban el tamaño anterior al maximizar. Ahora se actualiza el velo y se
+  deja seguir el mensaje.
+- `9a4d409` — `tests/benchmark_tree.py` prioriza la ventana `NortCefPrototype`
+  sobre la sombra Liquid; `tests/sentinel/test_p1_window.py` comprueba que el
+  menú sigue el borde derecho al maximizar.
+- `74bf754` — `tests/sentinel/sentinel_lib.py`: `argtypes`/`restype` de
+  `OpenProcess`, `CreateToolhelp32Snapshot` y `Process32First/NextW`, y
+  comparación por imagen en vez de por ruta absoluta; `tests/profile-probe.py`
+  usa `ThreadingHTTPServer`; `distribution/package.ps1` resuelve licencias con
+  `--filter-platform x86_64-pc-windows-msvc` en lugar de `--offline`.
+
+No se recuperaron los cambios de versión (`0.51.0-...`) ni
+`experiments/corex/stability-lab`, que no son correcciones de este candidato.
 
 ## Compilación Windows sin MSVC (Zig 0.17.1 + cabeceras CEF 156)
 
@@ -65,6 +116,7 @@ compilación de traducción, no de enlace ni de ejecución.
 - `tab_manager`, `menu_layout`, `page_commands`: OK con `-Werror`.
 - `home_settings`, `no_sidebar`, `home_csp`: OK.
 - `ffi_operations_test.py`: 31 operaciones C++/Rust idénticas.
+- `permission_policy_test.cpp`: **25 casos**, incluida la regresión del prompt mixto con un permiso bloqueado.
 - `privacy_panel_contract_test.py`: ids, recurso y operaciones coherentes.
 - **Compilación Windows de traducción**: las 21 unidades de `src/*.cpp`
   compilan para `x86_64-windows-gnu` contra CEF 156 real (Zig 0.17.1).
