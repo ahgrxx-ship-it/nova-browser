@@ -1312,7 +1312,7 @@ class CefHost final : public BrowserCommands,
     }
     if (successful) {
       const auto* tab = tabs_.Find(browser->GetIdentifier());
-      RequestZoom(browser, tab && !tab->address.empty() ? tab->address : frame->GetURL().ToString());
+      RequestZoom(browser, tab && !tab->address.empty() ? tab->address : frame->GetURL().ToWString());
     }
   }
 

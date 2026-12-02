@@ -42,9 +42,27 @@ pub static COUNTERS: Counters = Counters {
     peak_live_bytes: AtomicU64::new(0),
 };
 
+thread_local! {
+    // Constant TLS initialization cannot allocate or recurse into the allocator.
+    static THREAD_COUNTERS: Counters = const { Counters {
+        allocs: AtomicU64::new(0), deallocs: AtomicU64::new(0),
+        bytes_alloc: AtomicU64::new(0), bytes_dealloc: AtomicU64::new(0),
+        live_bytes: AtomicU64::new(0), peak_live_bytes: AtomicU64::new(0),
+    } };
+}
+
 pub struct CountingAllocator;
 
 fn record_alloc(size: u64) {
+    let _ = THREAD_COUNTERS.try_with(|c| {
+        c.allocs.fetch_add(1, Ordering::Relaxed);
+        c.bytes_alloc.fetch_add(size, Ordering::Relaxed);
+        let live = c
+            .live_bytes
+            .fetch_add(size, Ordering::Relaxed)
+            .wrapping_add(size);
+        c.peak_live_bytes.fetch_max(live, Ordering::Relaxed);
+    });
     COUNTERS.allocs.fetch_add(1, Ordering::Relaxed);
     COUNTERS.bytes_alloc.fetch_add(size, Ordering::Relaxed);
     let live = COUNTERS.live_bytes.fetch_add(size, Ordering::Relaxed) + size;
@@ -52,6 +70,11 @@ fn record_alloc(size: u64) {
 }
 
 fn record_dealloc(size: u64) {
+    let _ = THREAD_COUNTERS.try_with(|c| {
+        c.deallocs.fetch_add(1, Ordering::Relaxed);
+        c.bytes_dealloc.fetch_add(size, Ordering::Relaxed);
+        c.live_bytes.fetch_sub(size, Ordering::Relaxed);
+    });
     COUNTERS.deallocs.fetch_add(1, Ordering::Relaxed);
     COUNTERS.bytes_dealloc.fetch_add(size, Ordering::Relaxed);
     COUNTERS.live_bytes.fetch_sub(size, Ordering::Relaxed);
@@ -97,6 +120,19 @@ pub struct Snapshot {
     pub bytes_alloc: u64,
     pub live_bytes: u64,
     pub peak_live_bytes: u64,
+}
+
+/// Allocation balance on this thread. Use only for single-threaded workloads
+/// whose allocations are also released on the same thread. Unlike the process
+/// snapshot, this excludes concurrent libtest/harness allocations.
+pub fn thread_snapshot() -> Snapshot {
+    THREAD_COUNTERS.with(|c| Snapshot {
+        allocs: c.allocs.load(Ordering::Relaxed),
+        deallocs: c.deallocs.load(Ordering::Relaxed),
+        bytes_alloc: c.bytes_alloc.load(Ordering::Relaxed),
+        live_bytes: c.live_bytes.load(Ordering::Relaxed),
+        peak_live_bytes: c.peak_live_bytes.load(Ordering::Relaxed),
+    })
 }
 
 pub fn snapshot() -> Snapshot {
