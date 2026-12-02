@@ -15,9 +15,9 @@
 | U-101 | Sentinel QA no se ejecutó contra este candidato. | Correr `tests/sentinel/run_all.py` en Windows; adjuntar resultados. |
 | U-102 | *(resuelto)* El Command Center consulta historial y favoritos por serial, recarga la lista al llegar la respuesta y limita a 12 por fuente. | Falta probarlo con datos reales en Windows. |
 | U-103 | Grupos plegables bloqueados por índices de `TabCtrl`. | Migrar la tira a identificadores antes de ocultar filas. |
-| U-104 | Espacios/fijadas/grupos no persisten. | Esquema SQLite y migración con pruebas de reapertura. |
+| U-104 | *(resuelto)* La instantánea de sesión persiste fijadas, grupos (id/nombre/color/plegado), asignaciones y espacios con sus pestañas; la restauración reconstruye el registro antes de publicar el gestor. | Falta verlo en Windows: cerrar con grupos/espacios y reabrir. |
 | U-105 | *(resuelto)* Zoom persistente por host (`bdda850`) y atajos globales `Ctrl +/-/0` resueltos en `NativeShell::PostShortcut` antes del contenido. | Ver el zoom con foco dentro de la página en Windows. |
-| U-106 | *(mitad hecha)* Maintenance tiene FFI 26-28 y panel manual (`dd11f09`); falta programación automática. | Ejecutar poda/compactación al cerrar o cada N días con umbral, y probar reapertura. |
+| U-106 | *(resuelto)* FFI 32 `MaintenanceAuto`: poda a 50.000 visitas y compacta >64 MiB como máximo semanalmente en el trabajador de almacenamiento, tras restaurar la sesión (esquema v9). | Medir en Windows el primer arranque tras una semana con historial grande. |
 | U-107 | *(resuelto)* Home renderiza `#rows` con borrado en dos pasos; el test Node cubre la lista vacía persistida, URLs, límites y no mutación. | Ver la pantalla en Windows sigue pendiente. |
 | U-108 | *(disparador resuelto)* El workflow Linux cubre `mission-**` (`98a8031`), pero su ejecución no se puede observar sin token. | Abrir Actions en GitHub y corregir el primer fallo real. |
 

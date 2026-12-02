@@ -120,6 +120,8 @@ U-207 en vez de cambiar el dibujo sin poder verlo.
 | Descargas atribuidas (U-206) | Esquema **v8**: `download_records.source` guarda solo el host normalizado del origen que inició la descarga (nunca ruta ni query). El panel de descargas envía `origin` y el trabajador lo valida con la misma función que el historial. El inventario de privacidad cuenta descargas por sitio y el borrado selectivo elimina únicamente los registros atribuidos al host; los archivos descargados y las filas antiguas sin origen se conservan | policy 57/57; compila Windows |
 | Zoom global (U-105) | `NativeShell::PostShortcut` resuelve `Ctrl +`, `Ctrl -` y `Ctrl 0` con `PageShortcut` antes que el contenido, y los reenvía a `BrowserHost::ZoomIn/Out/Reset` (zoom persistido por host ya existente). Find, Print y Save siguen siendo del documento | `page_commands` con `-Werror`; compila Windows |
 | Altura mínima del panel (U-202) | `menu::Measure` no permite que el límite recorte cabecera y pie: la altura mínima es su suma, así la banda de contenido nunca se invierte y las filas siguen alcanzables por scroll | `menu_layout` con `-Werror` (caso degenerado actualizado) |
+| Sesión completa (U-104) | El instantánea de sesión guarda ahora fijadas por pestaña, grupos (id, nombre, color, plegado), asignación pestaña→grupo y los espacios guardados con sus pestañas. Al restaurar se reconstruye el registro de grupos conservando ids y numeración, y se reaplican fijadas, asignaciones y espacios antes de publicar el gestor. Valores fuera del esquema se rechazan y nunca sustituyen la instantánea anterior | policy 62/62; `tab_manager` con `-Werror` (restauración y rechazos); compila Windows |
+| Mantenimiento automático (U-106) | Nueva operación FFI 32: el trabajador de almacenamiento poda a las 50.000 visitas más recientes y compacta si hay más de 64 MiB, como máximo una vez por semana (tabla `maintenance_state`, esquema v9). Se dispara una vez tras restaurar la sesión, fuera del hilo de UI, así que no alarga el arranque visible. Un reloj que retrocede vuelve a ejecutar en vez de saltarse la semana | policy 62/62; `ffi_operations` 32/32; compila Windows |
 | Limpieza de avisos (U-207, parcial) | Retirados avisos reales fuera de `liquid/`: import sin usar y `map(|n| n)`/`== false` en `maintenance.rs`, comparación de longitud en `recovery.rs`, y accesores `as_str()` para `ProfileId`/`CanonicalOrigin` (el valor validado ya es legible). Los avisos de `policy/src/liquid/` siguen pendientes de revisión visual | `cargo clippy` sin avisos en esos archivos |
 
 ## Compilación Windows sin MSVC (Zig 0.17.1 + cabeceras CEF 156)
@@ -139,11 +141,11 @@ compilación de traducción, no de enlace ni de ejecución.
 ## Verificación ejecutada en este host (Linux)
 
 - `cargo fmt --check` y `cargo check --locked --examples` (policy): OK.
-- `cargo test --locked` (policy): **57/57** (incluye origen de descarga solo-host).
+- `cargo test --locked` (policy): **62/62** (origen de descarga solo-host, metadatos de sesión y mantenimiento automático).
 - `cargo test --locked` (raíz): **29/29**.
 - `tab_manager`, `menu_layout`, `page_commands`: OK con `-Werror`.
 - `home_settings`, `no_sidebar`, `home_csp`: OK.
-- `ffi_operations_test.py`: 31 operaciones C++/Rust idénticas.
+- `ffi_operations_test.py`: 32 operaciones C++/Rust idénticas.
 - `permission_policy_test.cpp`: **25 casos**, incluida la regresión del prompt mixto con un permiso bloqueado.
 - `privacy_panel_contract_test.py`: ids, recurso y operaciones coherentes.
 - **Compilación Windows de traducción**: las 21 unidades de `src/*.cpp`
