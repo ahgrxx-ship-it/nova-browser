@@ -18,7 +18,6 @@ class FeatherEngine {
   struct TabRow { int id; std::wstring label; };
   void Show(std::function<std::wstring()> tab_stats,
             std::function<std::vector<TabRow>()> rows, std::function<std::wstring(int)> optimize);
-  bool GameSense() const { return game_sense_.load(); }
   bool Excluded(const std::wstring& host) const;
   bool WarmNeighbor() const;
   bool BackgroundRestoreReady() const;

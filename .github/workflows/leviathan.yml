@@ -2,7 +2,7 @@ name: leviathan-contracts
 
 on:
   push:
-    branches: ["mission-044/**"]
+    branches: ["mission-**"]
     paths:
       - "spikes/cef-shell/**"
       - ".github/workflows/leviathan.yml"
