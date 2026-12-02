@@ -45,7 +45,22 @@ impl Store {
         )?;
         db.busy_timeout(Duration::from_millis(250))?;
         db.set_prepared_statement_cache_capacity(STATEMENT_CACHE_CAPACITY);
-        db.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA secure_delete=ON;")?;
+        // M0027/FORTRESS: crash-safe journaling and strict integrity. WAL keeps a
+        // committed transaction durable across an unexpected close (the worker owns
+        // the only connection, so NO_MUTEX stays sound); FULL synchronous forces a
+        // real fsync per commit; foreign keys are enforced; a quick_check gate
+        // rejects a damaged profile instead of silently serving corrupt rows.
+        db.execute_batch(
+            "PRAGMA journal_mode=WAL;
+             PRAGMA synchronous=FULL;
+             PRAGMA foreign_keys=ON;
+             PRAGMA trusted_schema=OFF;
+             PRAGMA secure_delete=ON;",
+        )?;
+        let integrity: String = db.pragma_query_value(None, "quick_check", |row| row.get(0))?;
+        if integrity != "ok" {
+            return Err(rusqlite::Error::InvalidQuery);
+        }
         let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let version: i32 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
         match version {
@@ -489,6 +504,55 @@ mod tests {
         second.bookmark("https://example.org/", "Second").unwrap();
         assert!(!personal.bookmarked("https://example.org/").unwrap());
     }
+    #[test]
+    fn open_enables_crash_safe_journaling_and_strict_integrity() {
+        let fixture = Fixture::new();
+        let store = Store::open(&fixture.0).unwrap();
+        let mode: String = store
+            .0
+            .pragma_query_value(None, "journal_mode", |r| r.get(0))
+            .unwrap();
+        assert_eq!(mode.to_lowercase(), "wal");
+        let synchronous: i64 = store
+            .0
+            .pragma_query_value(None, "synchronous", |r| r.get(0))
+            .unwrap();
+        assert_eq!(synchronous, 2);
+        let foreign_keys: i64 = store
+            .0
+            .pragma_query_value(None, "foreign_keys", |r| r.get(0))
+            .unwrap();
+        assert_eq!(foreign_keys, 1);
+    }
+
+    #[test]
+    fn committed_visits_survive_repeated_reopen_cycles() {
+        let fixture = Fixture::new();
+        for i in 0..50 {
+            let store = Store::open(&fixture.0).unwrap();
+            store
+                .visit(&format!("https://example.com/cycle/{i}"), "cycle")
+                .unwrap();
+        }
+        let reopened = Store::open(&fixture.0).unwrap();
+        let total: i64 = reopened
+            .0
+            .query_row("SELECT count(*) FROM visits", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(total, 50);
+        assert_eq!(
+            reopened.list(true, i64::MAX, "").unwrap().len(),
+            PAGE_SIZE + 1
+        );
+    }
+
+    #[test]
+    fn corrupt_profile_is_rejected_not_served() {
+        let fixture = Fixture::new();
+        fs::write(fixture.0.join("browser.sqlite3"), b"not a sqlite database").unwrap();
+        assert!(Store::open(&fixture.0).is_err());
+    }
+
     #[test]
     fn rejects_internal_and_credential_links_without_losing_routes() {
         assert!(web_address(EXAMPLE));
