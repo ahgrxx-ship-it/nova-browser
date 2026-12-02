@@ -206,7 +206,7 @@ enum ControlId { kBack = 100, kForward, kReload, kAddress, kGo, kTabs, kNewTab,
                  kSidebarExtensions, kSidebarPerformance, kSidebarSync, kSidebarProfile, kSidebarSettings };
 constexpr UINT_PTR kSuggestionTimer=1;
 enum Shortcut { kOpen, kClose, kNext, kPrevious, kLocation, kShowDownloads,
-                kZoomIn, kZoomOut, kZoomReset, kReopen };
+                kZoomIn, kZoomOut, kZoomReset, kReopen, kTabSearch, kFind };
 constexpr UINT kShortcutMessage = WM_APP + 1;
 constexpr UINT kFinishTabCloseMessage = WM_APP + 2;
 constexpr UINT kContinueWindowCloseMessage = WM_APP + 3;
@@ -1086,6 +1086,7 @@ bool NativeShell::PostShortcut(int key, bool control, bool shift, bool alt, bool
   if (page_command == nort::atlas::PageCommand::ZoomIn) shortcut = kZoomIn;
   else if (page_command == nort::atlas::PageCommand::ZoomOut) shortcut = kZoomOut;
   else if (page_command == nort::atlas::PageCommand::ZoomReset) shortcut = kZoomReset;
+  else if (page_command == nort::atlas::PageCommand::Find) shortcut = kFind;
   else if (key == 'L' && !shift) shortcut = kLocation;
   else if (key == 'J' && !shift) shortcut = kShowDownloads;
   else {
@@ -1097,6 +1098,7 @@ bool NativeShell::PostShortcut(int key, bool control, bool shift, bool alt, bool
       case nort::atlas::TabCommand::NextTab: shortcut = kNext; break;
       case nort::atlas::TabCommand::PreviousTab: shortcut = kPrevious; break;
       case nort::atlas::TabCommand::ReopenClosed: shortcut = kReopen; break;
+      case nort::atlas::TabCommand::SearchTabs: shortcut = kTabSearch; break;
       default: return false;
     }
   }
@@ -1400,6 +1402,8 @@ LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
         case kZoomOut: browser_.ExecutePageCommand(nort::atlas::PageCommand::ZoomOut); return 0;
         case kZoomReset: browser_.ExecutePageCommand(nort::atlas::PageCommand::ZoomReset); return 0;
         case kReopen: browser_.ReopenClosedTab(); return 0;
+        case kFind: browser_.ExecutePageCommand(nort::atlas::PageCommand::Find); return 0;
+        case kTabSearch: browser_.SearchTabs(); return 0;
       }
       return 0;
     case kFinishTabCloseMessage:

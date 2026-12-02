@@ -8,6 +8,7 @@ param(
     [switch] $Redirects,
     [switch] $CrossOriginRedirects,
     [switch] $VerifyZoom,
+    [switch] $VerifyHorizon,
     [ValidateRange(1,2)][int] $Cycles = 2,
     [switch] $LegacyStartup
 )
@@ -23,13 +24,14 @@ public static class NortTabSmoke {
     [DllImport("user32.dll")] static extern bool EnumWindows(Visitor visitor, IntPtr data);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out int process);
     [DllImport("user32.dll", CharSet=CharSet.Unicode, ExactSpelling=true)] static extern int GetWindowTextW(IntPtr hwnd, StringBuilder value, int size);
-    public static IntPtr FindShell(int process) {
+    public static IntPtr FindShell(int process) { return FindOwnedClass(process,"NortCefPrototype"); }
+    public static IntPtr FindOwnedClass(int process, string className) {
         IntPtr found=IntPtr.Zero;
         EnumWindows(delegate(IntPtr hwnd, IntPtr data) {
             int owner; GetWindowThreadProcessId(hwnd,out owner);
             var name=new StringBuilder(100);
             GetClassNameW(hwnd,name,100);
-            if (owner==process && name.ToString()=="NortCefPrototype") { found=hwnd; return false; }
+            if (owner==process && name.ToString()==className) { found=hwnd; return false; }
             return true;
         },IntPtr.Zero);
         return found;
@@ -234,6 +236,31 @@ try {
                 throw 'Could not submit a public HTTPS URL through the native address bar'
             }
             Wait-WindowTitle $process 'Example Domain'
+            if ($VerifyHorizon) {
+                $null=[NortTabSmoke]::PostMessageW($window,0x8001,[IntPtr]11,[IntPtr]::Zero)
+                $deadline=[DateTime]::UtcNow.AddSeconds(5)
+                do {
+                    $find=[NortTabSmoke]::FindOwnedClass($process.Id,'NortFindBar')
+                    if ($find -ne [IntPtr]::Zero) { break }
+                    Start-Sleep -Milliseconds 50
+                } while ([DateTime]::UtcNow -lt $deadline)
+                if ($find -eq [IntPtr]::Zero) { throw 'Native find bar did not open.' }
+                $edit=[NortTabSmoke]::GetDlgItem($find,0)
+                $result=[UIntPtr]::Zero
+                $sent=[NortTabSmoke]::SendMessageTimeoutW($edit,0x000C,[IntPtr]::Zero,'Example',2,1000,[ref]$result)
+                if ($sent -eq [IntPtr]::Zero) { throw 'Could not enter the synthetic find query.' }
+                $next=[NortTabSmoke]::GetDlgItem($find,2)
+                $null=[NortTabSmoke]::PostMessageW($find,0x0111,[IntPtr]2,$next)
+                $deadline=[DateTime]::UtcNow.AddSeconds(5)
+                do {
+                    $matches=[NortTabSmoke]::GetPropW($window,'NORT.TestFindCount').ToInt64()
+                    if ($matches -gt 1) { break }
+                    Start-Sleep -Milliseconds 50
+                } while ([DateTime]::UtcNow -lt $deadline)
+                if ($matches -le 1) { throw 'CEF did not report a match for the synthetic query.' }
+                $null=[NortTabSmoke]::PostMessageW($find,0x0010,[IntPtr]::Zero,[IntPtr]::Zero)
+                Write-Host 'Native find bar and real CEF match callback passed.'
+            }
             if ($VerifyZoom) {
                 foreach ($command in 6,7,6,8) {
                     if (-not [NortTabSmoke]::PostMessageW($window,0x8001,[IntPtr]$command,[IntPtr]::Zero)) {
@@ -276,6 +303,13 @@ try {
                 throw 'Could not invoke the close-tab command'
             }
             Wait-TabCount $strip ($initialTabs + 1)
+            if ($VerifyHorizon) {
+                $null=[NortTabSmoke]::PostMessageW($window,0x8001,[IntPtr]9,[IntPtr]::Zero)
+                Wait-TabCount $strip ($initialTabs + 2)
+                $null=[NortTabSmoke]::PostMessageW($window,0x8001,[IntPtr]1,[IntPtr]::Zero)
+                Wait-TabCount $strip ($initialTabs + 1)
+                Write-Host 'Closed tab reopened and closed through the shared native route.'
+            }
             if (-not [NortTabSmoke]::PostMessageW($window, 0x0111, [IntPtr]106, $plus)) {
                 throw 'Could not reopen a third tab'
             }

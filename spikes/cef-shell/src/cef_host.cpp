@@ -13,6 +13,7 @@
 #include "temporary_profile.h"
 #include "trace_probe.h"
 #include "cef_page_commands.h"
+#include "find_bar.h"
 #include "internal_navigation.h"
 
 #include <shellapi.h>
@@ -155,6 +156,7 @@ class CefHost final : public BrowserCommands,
                       public CefDisplayHandler,
                       public CefLoadHandler,
                       public CefKeyboardHandler,
+                      public CefFindHandler,
                       public CefJSDialogHandler,
                       public CefRequestHandler,
                       public CefDownloadHandler {
@@ -214,8 +216,22 @@ class CefHost final : public BrowserCommands,
   void OpenDownloads() override { downloads_.Show(); }
 
   bool ExecutePageCommand(nort::atlas::PageCommand command) override {
-    const bool executed = !shutting_down_ &&
-        nort::atlas::ExecutePageCommand(ActiveBrowser(), command);
+    if (shutting_down_) return false;
+    bool executed = nort::atlas::ExecutePageCommand(ActiveBrowser(), command);
+    if (!executed && !UseChromeRuntime()) {
+      switch (command) {
+        case nort::atlas::PageCommand::Find:
+          executed = ShowFindBar();
+          break;
+        case nort::atlas::PageCommand::FindNext:
+          executed = find_bar_.FindNext(true);
+          break;
+        case nort::atlas::PageCommand::FindPrevious:
+          executed = find_bar_.FindNext(false);
+          break;
+        default: break;
+      }
+    }
     if (executed && GetEnvironmentVariableW(L"NORT_TEST_STORAGE_ROOT", nullptr, 0) > 1) {
       if (const auto percent = PageZoomPercent())
         SetPropW(shell_.Window(), L"NORT.TestZoomPercent",
@@ -424,6 +440,25 @@ class CefHost final : public BrowserCommands,
     RefreshTabs();  // Materializes the restored tab as the active pending tab.
   }
 
+  void SearchTabs() override {
+    if (shutting_down_) return;
+    tab_search_.Show(shell_.Window(),
+        [this](const std::wstring& query) {
+          std::vector<TabSearchRow> rows;
+          for (const int id : tabs_.Search(query)) {
+            const auto* tab = tabs_.Find(id);
+            if (!tab) continue;
+            rows.push_back(TabSearchRow{id, tabs_.IndexOf(id), tab->title, tab->address});
+          }
+          return rows;
+        },
+        [this](int id) {
+          if (!tabs_.Find(id)) return;
+          tabs_.Select(id);
+          RefreshActive(true);
+        });
+  }
+
   void FinishTabClose(int browser_id) override {
     auto entry = browsers_.find(browser_id);
     if (entry == browsers_.end() || !entry->second.container) return;
@@ -543,6 +578,16 @@ class CefHost final : public BrowserCommands,
     downloads_.CancelAndThen(id, std::move(close));
   }
 
+  bool ShowFindBar() {
+    if (!ActiveBrowser()) return false;
+    find_bar_.Show(shell_.Window(), [this](const std::wstring& text, bool forward,
+                                           bool match_case, bool next) {
+      if (text.empty()) StopPageSearch();
+      else SearchPage(text, forward, match_case, next);
+    });
+    return find_bar_.Visible();
+  }
+
   void DuplicateTab() {
     const int source = tabs_.ActiveId();
     if (shutting_down_ || !tabs_.Find(source)) return;
@@ -627,6 +672,16 @@ class CefHost final : public BrowserCommands,
   CefRefPtr<CefDownloadHandler> GetDownloadHandler() override { return this; }
   CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override { return this; }
   CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return this; }
+  CefRefPtr<CefFindHandler> GetFindHandler() override { return this; }
+
+  void OnFindResult(CefRefPtr<CefBrowser> browser, int, int count,
+                    const CefRect&, int, bool final_update) override {
+    if (final_update && count >= 0 && browser->GetIdentifier() == tabs_.ActiveId() &&
+        GetEnvironmentVariableW(L"NORT_TEST_STORAGE_ROOT", nullptr, 0) > 1) {
+      SetPropW(shell_.Window(), L"NORT.TestFindCount",
+               reinterpret_cast<HANDLE>(static_cast<INT_PTR>(count) + 1));
+    }
+  }
 
   void OnAfterCreated(CefRefPtr<CefBrowser> browser) override {
     const HWND parent = GetParent(browser->GetHost()->GetWindowHandle());
@@ -1279,6 +1334,8 @@ class CefHost final : public BrowserCommands,
   LibraryPanel library_{data_};
   DownloadManager downloads_{shell_, data_};
   TabManager tabs_;
+  FindBar find_bar_;
+  TabSearch tab_search_;
   std::map<int, BrowserEntry> browsers_;
   std::map<std::pair<int, int>, HWND> pending_popups_;
   HWND creating_parent_ = nullptr;

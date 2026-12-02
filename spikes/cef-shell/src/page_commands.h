@@ -7,16 +7,18 @@ enum class PageCommand { Find, FindNext, FindPrevious, Print, Save, ZoomIn, Zoom
 
 // Shell-owned tab commands. The CEF keyboard adapter forwards these so page
 // content can never claim Ctrl+T/W/Tab/Shift+T before the shell resolves them.
-enum class TabCommand { NewTab, CloseTab, NextTab, PreviousTab, ReopenClosed };
+enum class TabCommand { NewTab, CloseTab, NextTab, PreviousTab, ReopenClosed, SearchTabs };
 
 constexpr std::optional<TabCommand> TabShortcut(int key, bool control,
                                                 bool shift, bool alt) {
   if (!control || alt) return std::nullopt;
   if (key == 0x09)  // VK_TAB
     return shift ? TabCommand::PreviousTab : TabCommand::NextTab;
-  if (shift)
-    return key == 'T' ? std::optional<TabCommand>(TabCommand::ReopenClosed)
-                      : std::nullopt;
+  if (shift) {
+    if (key == 'T') return TabCommand::ReopenClosed;
+    if (key == 'A') return TabCommand::SearchTabs;
+    return std::nullopt;
+  }
   switch (key) {
     case 'T': return TabCommand::NewTab;
     case 'W': return TabCommand::CloseTab;

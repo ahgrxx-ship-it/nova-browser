@@ -75,3 +75,30 @@ Siguiente paso exacto: comprobar la nueva CI tras el formato, resolver el cierre
 Connected y aislar la redirecciÃ³n entre orÃ­genes con Fortress. DespuÃ©s validar
 Google/MV3 con intervenciÃ³n manual autorizada y revisar los comandos visuales.
 La misiÃ³n completa permanece abierta.
+
+
+## Continuación PRODUCT INTEGRATION / OMEGA
+
+- Base común e interfaces publicadas en AGENTS.md y ATLAS-BUILD.md, con rutas
+  reales de Rust MSVC, CMake, CEF cacheado e Inno y separación de builds.
+- CORE-X CI 46832997911: todos los jobs verdes, incluida auditoría RustSec.
+  Las aserciones de memoria ahora excluyen asignaciones de libtest de otros
+  hilos; control positivo prueba que se detectan 4096 bytes retenidos.
+- Rust CI 46834757380: aprobado. Windows CEF sigue pendiente de su gate
+  Connected. Se corrigen selección de ventanas auxiliares y metadatos de
+  licencias offline; no se deshabilita ninguna prueba.
+- Restauración de 20 pendientes aprobada tras seleccionar la clase de ventana
+  real en todas las rutas del ensayo. No se atribuye mejora de rendimiento.
+- Horizon dc92504/cd962bb integrado y compilado en MSVC, CTest 5/5. Dos ciclos
+  aprueban búsqueda nativa con coincidencias CEF reales, zoom, reapertura,
+  HTTPS, favoritos, sesiones y salida limpia. Candidato 0.28.0-atlas.2.
+- Un experimento de cierre diferido Connected se retiró al no pasar de forma
+  consistente. Un ensayo produjo c0000005 en libcef.dll, offset 0257b0a9;
+  no se confunde con el antiguo sondeo SQLite GNU. Connected sigue pendiente.
+- El acceso definitivo sigue apuntando a la entrega anterior d3d34ad hasta
+  verificar y empaquetar este bloque. No se han tocado perfiles personales.
+
+Bloque actual terminado en código y pruebas nativas. Siguiente paso exacto:
+empaquetar 0.28.0-atlas.2 en carpeta nueva, verificar instalación/portable con
+fixtures, revisar commits nuevos y continuar OMEGA con Connected y redirecciones.
+No se declara Beta ni completa la misión.
