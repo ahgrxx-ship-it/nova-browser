@@ -45,7 +45,7 @@ Propietario: OpenCode. No se modifican las carpetas de Kilo (`NORT-OpenCode`) ni
 | C | Benchmark Lab (escenarios, réplicas, mediana/dispersión) | hecho |
 | D | Auditoría de arquitectura (mapa proceso/hilos/FFI/módulos) | hecho |
 | E | Rust Memory Lab y Concurrency Lab (prototipos aislados) | hecho |
-| F | Auditoría FFI Rust↔C++ con pruebas de tamaño/alineación | pendiente |
+| F | Auditoría FFI Rust↔C++ con pruebas de tamaño/alineación | hecho |
 | G | Compiler Optimization Lab (LTO/CGU/PGO medido) | pendiente |
 | H | Windows Systems Research (EcoQoS, throttling, waitable timers) | pendiente |
 | I | Stress Engine + Stability Lab (Miri, fugas, carreras) | pendiente |
@@ -154,3 +154,30 @@ Propietario: OpenCode. No se modifican las carpetas de Kilo (`NORT-OpenCode`) ni
   (un hilo reportaba éxito, otro timeout) → **barrera de liberación**
   añadida: ninguno suelta su primer candado hasta que ambos terminaron
   de competir. Verificado ×5 corridas seguidas.
+- **2026-12-02 · Bloque F — Auditoría FFI Rust↔C++** —
+  `experiments/corex/ffi-audit/`: sonda `probe.cc` (38 `static_assert` +
+  44 comprobaciones) enlazada con `cl.exe` contra el mismo `.lib` que usa
+  el `CMakeLists.txt` de `spikes/cef-shell` para `NORT.exe`. Informe en
+  `docs/corex/ffi-audit.md`, evidencia
+  `docs/corex/evidence/ffi-audit-report.json` (`corex-ffi-audit/1` →
+  `checks: 44, failures: 0, verdict: OK`). Resultados: **(1)** las **13
+  firmas coinciden** entre `extern "C"` (C++) y `#[no_mangle]` (Rust),
+  recuento cruzado 13 = 13 sin exports huérfanos; `Operation` = 20
+  variantes en ambos lados; las 13 son `noexcept` (Rust `extern "C"` =
+  `nounwind`, así que un pánico no puede escapar hacia MSVC). **(2)**
+  Hallazgo de build: el spike compila el policy con
+  `RUSTFLAGS=-C target-feature=+crt-static` (`CMakeLists.txt:27`); un
+  `cargo build` normal produce CRT dinámica y no es el `.lib` correcto →
+  el comando de reproducción del informe es el canónico. **(3)** La
+  primera corrida dio **9 fallos, todos errores de expectativa del
+  auditor** (no bugs del Rust), documentados como tabla de lecciones:
+  `example.com` es host explícito (no búsqueda), un espacio en el omnibox
+  no rechaza sino que codifica `%20`, `pressure` tiene umbral de 256 MiB
+  además del de porcentaje, `observation_seconds` delega en
+  `sample_seconds` (no conserva un valor base), `manual_block` devuelve
+  `9` si idle < 30 s, y `storage_request` exige `serial != 0 && key > 0`.
+  Lección: las firmas se comparan a ojo, el comportamiento no.
+  **Límites declarados** (no cubiertos): UB en vivo (sería miri/sanitizer,
+  Bloque K), concurrencia real de CEF, lifetime de punteros entre llamadas,
+  y un solo compilador (MSVC x64). Gates raíz verdes: fmt, check --locked,
+  test --locked (24), clippy -D warnings.
