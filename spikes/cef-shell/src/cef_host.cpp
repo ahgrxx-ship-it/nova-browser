@@ -16,6 +16,7 @@
 #include "cef_page_commands.h"
 #include "find_bar.h"
 #include "internal_navigation.h"
+#include "permission_policy.h"
 
 #include <shellapi.h>
 #include <algorithm>
@@ -28,8 +29,8 @@
 #include <map>
 #include <string>
 #include <utility>
+#include <vector>
 
-#include <utility>
 #include "include/cef_app.h"
 #include "include/cef_client.h"
 #include "include/cef_task_manager.h"
@@ -166,7 +167,8 @@ class CefHost final : public BrowserCommands,
                       public CefFindHandler,
                       public CefJSDialogHandler,
                       public CefRequestHandler,
-                      public CefDownloadHandler {
+                      public CefDownloadHandler,
+                      public CefPermissionHandler {
  public:
   CefHost() : shell_(*this) {}
 
@@ -174,6 +176,7 @@ class CefHost final : public BrowserCommands,
     if (!shell_.Create(instance)) return false;
     data_.Start(shell_.Window());
     feather_.Start(shell_.Window());
+    LoadPermissions();
     if (!CreateTab(kStartPage)) {
       shell_.Destroy();
       return false;
@@ -240,7 +243,66 @@ class CefHost final : public BrowserCommands,
     return CefString(&parts.host).ToWString();
   }
 
-  void OpenPrivacy() { privacy_.Show(shell_.Window(), ActiveHost()); }
+  void OpenPrivacy() {
+    privacy_.Show(shell_.Window(), ActiveHost(), [this] { LoadPermissions(); });
+  }
+
+  struct CachedPermission {
+    int camera = 0, microphone = 0, location = 0, notifications = 0;
+  };
+
+  static int PermissionValue(const CachedPermission& permission, int kind) {
+    switch (kind) {
+      case 0: return permission.camera;
+      case 1: return permission.microphone;
+      case 2: return permission.location;
+      default: return permission.notifications;
+    }
+  }
+
+  std::wstring OriginHost(const CefString& origin) const {
+    CefURLParts parts;
+    if (!CefParseURL(origin, parts)) return {};
+    auto host = CefString(&parts.host).ToWString();
+    std::transform(host.begin(), host.end(), host.begin(),
+                   [](wchar_t value) { return static_cast<wchar_t>(std::towlower(value)); });
+    return host;
+  }
+
+  int StoredPermission(const std::wstring& host, int kind) const {
+    const auto entry = permissions_.find(host);
+    return entry == permissions_.end() ? 0 : PermissionValue(entry->second, kind);
+  }
+
+  void RememberPermission(CefRefPtr<CefDictionaryValue> permission) {
+    const auto host = permission->GetString("host").ToWString();
+    if (host.empty()) return;
+    permissions_[host] = CachedPermission{
+        static_cast<int>(permission->GetInt("camera")),
+        static_cast<int>(permission->GetInt("microphone")),
+        static_cast<int>(permission->GetInt("location")),
+        static_cast<int>(permission->GetInt("notifications"))};
+  }
+
+  void LoadPermissions() {
+    if (permission_list_request_) return;
+    permission_list_request_ = data_.Send(BrowserData::Op::PrivacyList);
+  }
+
+  void SavePermission(const std::wstring& host, int kind, int value) {
+    const auto serial = data_.Send(BrowserData::Op::PrivacySet,
+        CefString(host).ToString(), std::to_string(value), kind);
+    if (serial) pending_permissions_[serial] = host;
+  }
+
+  bool AskPermission(const std::wstring& host, const std::wstring& what) {
+    const std::wstring text = host + NortText(L" wants to use ", L" quiere usar ") + what +
+        NortText(L".\n\nAllow it? NORT remembers this answer in Privacy and storage.",
+                 L".\n\n\u00bfPermitirlo? NORT recordar\u00e1 esta respuesta en Privacidad y almacenamiento.");
+    return MessageBoxW(shell_.Window(), text.c_str(),
+        NortText(L"NORT \u00b7 Site permission", L"NORT \u00b7 Permiso del sitio"),
+        MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES;
+  }
 
   void ShowFeather() {
     feather_.Show([this] {
@@ -349,6 +411,26 @@ class CefHost final : public BrowserCommands,
         }
         continue;
       }
+      if (serial == permission_list_request_) {
+        permission_list_request_ = 0;
+        permissions_.clear();
+        if (const auto rows = reply->GetBool("ok") ? reply->GetList("permissions_list") : nullptr) {
+          for (std::size_t i = 0; i < rows->GetSize(); ++i) {
+            if (const auto row = rows->GetDictionary(i)) RememberPermission(row);
+          }
+        }
+        continue;
+      }
+      if (const auto pending = pending_permissions_.find(serial);
+          pending != pending_permissions_.end()) {
+        if (reply->GetBool("ok")) {
+          if (const auto permissions = reply->GetDictionary("permissions")) {
+            RememberPermission(permissions);
+          }
+        }
+        pending_permissions_.erase(pending);
+        continue;
+      }
       if (serial == palette_history_request_ || serial == palette_bookmarks_request_) {
         const bool history = serial == palette_history_request_;
         if (history) palette_history_request_ = 0;
@@ -402,6 +484,9 @@ class CefHost final : public BrowserCommands,
         session_ready_ = true;
         if (startup) shell_.EnableSettings();
         SaveSession();
+        // Bounded growth: the storage worker prunes/compacts at most weekly, so
+        // the UI thread never waits for maintenance work.
+        data_.Send(BrowserData::Op::MaintenanceAuto);
       } else if (serial == favorite_request_) {
         shell_.SetFavorite(true, reply->GetBool("saved"));
       } else if (serial == library_request_) {
@@ -494,6 +579,7 @@ class CefHost final : public BrowserCommands,
         const int group = tabs_.CreateGroup(tab->title.substr(0, 32), id % 9);
         if (group > 0 && tabs_.AssignGroup(id, group)) {
           RefreshTabs();
+          SaveSession();
           shell_.SetStatus(NortText(L"Group created", L"Grupo creado"));
         } else {
           shell_.SetStatus(NortText(L"Group limit reached", L"L\u00edmite de grupos alcanzado"));
@@ -501,8 +587,10 @@ class CefHost final : public BrowserCommands,
         break;
       }
       case 7:
-        tabs_.AssignGroup(id, 0);
-        RefreshTabs();
+        if (tabs_.AssignGroup(id, 0)) {
+          RefreshTabs();
+          SaveSession();
+        }
         break;
       case 8:
         if (tabs_.Undo()) RefreshTabs();
@@ -1008,6 +1096,7 @@ class CefHost final : public BrowserCommands,
           [&name](const Workspace& workspace) { return workspace.name == name; });
       if (taken) continue;
       if (!tabs_.SaveWorkspace(name)) break;
+      SaveSession();
       shell_.SetStatus(NortText(L"Workspace saved", L"Espacio guardado"));
       return;
     }
@@ -1054,6 +1143,119 @@ class CefHost final : public BrowserCommands,
   CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override { return this; }
   CefRefPtr<CefFindHandler> GetFindHandler() override { return this; }
   CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return this; }
+  CefRefPtr<CefPermissionHandler> GetPermissionHandler() override { return this; }
+
+  // The Privacy Center stores permissions per site; these handlers are what
+  // makes them effective. Both callbacks build the same request and ask the
+  // pure policy in permission_policy.h, so a stored BLOCK refuses a mixed
+  // prompt instead of being delegated to Chromium. Unknown or unreadable
+  // origins are denied rather than delegated, and every answer is remembered
+  // in the same profile row the panel edits.
+  nort::permissions::Request StoredPermissions(const std::wstring& host) const {
+    nort::permissions::Request request;
+    request.stored[static_cast<int>(nort::permissions::Kind::Camera)] = StoredPermission(host, 0);
+    request.stored[static_cast<int>(nort::permissions::Kind::Microphone)] = StoredPermission(host, 1);
+    request.stored[static_cast<int>(nort::permissions::Kind::Geolocation)] = StoredPermission(host, 2);
+    request.stored[static_cast<int>(nort::permissions::Kind::Notifications)] = StoredPermission(host, 3);
+    return request;
+  }
+
+  static std::wstring PermissionWording(unsigned managed) {
+    std::vector<std::wstring> parts;
+    using nort::permissions::HasKind;
+    using nort::permissions::Kind;
+    if (HasKind(managed, Kind::Camera)) parts.emplace_back(NortText(L"your camera", L"tu c\u00e1mara"));
+    if (HasKind(managed, Kind::Microphone)) parts.emplace_back(NortText(L"your microphone", L"tu micr\u00f3fono"));
+    if (HasKind(managed, Kind::Geolocation)) parts.emplace_back(NortText(L"your location", L"tu ubicaci\u00f3n"));
+    if (HasKind(managed, Kind::Notifications))
+      parts.emplace_back(NortText(L"to show notifications", L"mostrar notificaciones"));
+    std::wstring text;
+    for (std::size_t index = 0; index < parts.size(); ++index) {
+      if (index) text += index + 1 == parts.size() ? NortText(L" and ", L" y ") : L", ";
+      text += parts[index];
+    }
+    return text;
+  }
+
+  // Asks once for the whole request and remembers the answer for every kind in
+  // it, so a later prompt does not ask again for the same site.
+  bool ResolvePermissions(const std::wstring& host, unsigned managed) {
+    const bool granted = AskPermission(host, PermissionWording(managed));
+    for (int kind = 0; kind < nort::permissions::kKindCount; ++kind) {
+      if ((managed & (1u << kind)) != 0) SavePermission(host, kind, granted ? 1 : 2);
+    }
+    return granted;
+  }
+
+  bool OnRequestMediaAccessPermission(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
+      const CefString& requesting_origin, uint32_t requested_permissions,
+      CefRefPtr<CefMediaAccessCallback> callback) override {
+    if (!callback) return false;
+    constexpr uint32_t kCapture = CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE |
+                                  CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE;
+    // Screen capture is not a stored NORT permission; keep the CEF default.
+    if ((requested_permissions & kCapture) == 0) return false;
+    const auto host = OriginHost(requesting_origin);
+    if (host.empty()) { callback->Cancel(); return true; }
+    auto request = StoredPermissions(host);
+    request.camera = (requested_permissions & CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE) != 0;
+    request.microphone = (requested_permissions & CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE) != 0;
+    // CefMediaAccessCallback requires the answer to carry the full requested
+    // mask, so this request is decided as a whole; a blocked row still cancels.
+    const auto decision = nort::permissions::Decide(request);
+    switch (decision.action) {
+      case nort::permissions::Action::Deny:
+        callback->Cancel();
+        return true;
+      case nort::permissions::Action::Allow:
+        callback->Continue(requested_permissions);
+        return true;
+      case nort::permissions::Action::Ask:
+        if (ResolvePermissions(host, decision.managed)) callback->Continue(requested_permissions);
+        else callback->Cancel();
+        return true;
+      case nort::permissions::Action::Delegate:
+        break;
+    }
+    return false;
+  }
+
+  bool OnShowPermissionPrompt(CefRefPtr<CefBrowser>, uint64_t,
+      const CefString& requesting_origin, uint32_t requested_permissions,
+      CefRefPtr<CefPermissionPromptCallback> callback) override {
+    if (!callback) return false;
+    constexpr uint32_t kManaged = CEF_PERMISSION_TYPE_CAMERA_STREAM |
+                                  CEF_PERMISSION_TYPE_MIC_STREAM |
+                                  CEF_PERMISSION_TYPE_GEOLOCATION |
+                                  CEF_PERMISSION_TYPE_NOTIFICATIONS;
+    if ((requested_permissions & kManaged) == 0) return false;
+    const auto host = OriginHost(requesting_origin);
+    if (host.empty()) { callback->Continue(CEF_PERMISSION_RESULT_DENY); return true; }
+    auto request = StoredPermissions(host);
+    request.camera = (requested_permissions & CEF_PERMISSION_TYPE_CAMERA_STREAM) != 0;
+    request.microphone = (requested_permissions & CEF_PERMISSION_TYPE_MIC_STREAM) != 0;
+    request.geolocation = (requested_permissions & CEF_PERMISSION_TYPE_GEOLOCATION) != 0;
+    request.notifications = (requested_permissions & CEF_PERMISSION_TYPE_NOTIFICATIONS) != 0;
+    // One callback answers the whole prompt, so an unmanaged type cannot be
+    // granted here on the strength of a NORT answer.
+    request.other_types = (requested_permissions & ~kManaged) != 0;
+    const auto decision = nort::permissions::Decide(request);
+    switch (decision.action) {
+      case nort::permissions::Action::Deny:
+        callback->Continue(CEF_PERMISSION_RESULT_DENY);
+        return true;
+      case nort::permissions::Action::Allow:
+        callback->Continue(CEF_PERMISSION_RESULT_ACCEPT);
+        return true;
+      case nort::permissions::Action::Ask:
+        callback->Continue(ResolvePermissions(host, decision.managed) ? CEF_PERMISSION_RESULT_ACCEPT
+                                                                     : CEF_PERMISSION_RESULT_DENY);
+        return true;
+      case nort::permissions::Action::Delegate:
+        break;
+    }
+    return false;
+  }
 
   void OnFindResult(CefRefPtr<CefBrowser> browser, int, int count,
                     const CefRect&, int activeMatchOrdinal, bool) override {
@@ -1399,17 +1601,68 @@ class CefHost final : public BrowserCommands,
     }
     const auto urls = CefListValue::Create();
     const auto titles = CefListValue::Create();
+    const auto pinned = CefListValue::Create();
+    const auto assignments = CefListValue::Create();
     for (std::size_t index = 0; index < tabs_.Tabs().size(); ++index) {
       urls->SetString(index, SavedUrl(CefString(tabs_.Tabs()[index].address)));
       auto title = tabs_.Tabs()[index].title.substr(0, 120);
       if (!title.empty() && title.back() >= 0xd800 && title.back() <= 0xdbff) title.pop_back();
       for (auto& ch : title) if (ch < 32 || (ch >= 127 && ch <= 159)) ch = L' ';
       titles->SetString(index, title);
+      pinned->SetBool(index, tabs_.Tabs()[index].pinned);
+      assignments->SetInt(index, tabs_.Tabs()[index].group);
     }
     const auto snapshot = CefDictionaryValue::Create();
     snapshot->SetList("urls", urls);
     snapshot->SetList("titles", titles);
+    snapshot->SetList("pinned", pinned);
+    snapshot->SetList("tab_groups", assignments);
     snapshot->SetInt("active", std::max(0, tabs_.IndexOf(tabs_.ActiveId())));
+    if (!tabs_.Groups().empty()) {
+      const auto groups = CefListValue::Create();
+      for (std::size_t index = 0; index < tabs_.Groups().size(); ++index) {
+        const auto& group = tabs_.Groups()[index];
+        auto name = group.name.substr(0, 32);
+        for (auto& ch : name) if (ch < 32 || (ch >= 127 && ch <= 159)) ch = L' ';
+        if (name.empty()) name = L"Group " + std::to_wstring(group.id);
+        const auto entry = CefDictionaryValue::Create();
+        entry->SetInt("id", group.id);
+        entry->SetString("name", CefString(name));
+        entry->SetInt("color", group.color);
+        entry->SetBool("collapsed", group.collapsed);
+        groups->SetDictionary(index, entry);
+      }
+      snapshot->SetList("groups", groups);
+    }
+    if (!tabs_.Workspaces().empty()) {
+      const auto workspaces = CefListValue::Create();
+      for (std::size_t index = 0; index < tabs_.Workspaces().size(); ++index) {
+        const auto& workspace = tabs_.Workspaces()[index];
+        auto name = workspace.name.substr(0, 80);
+        for (auto& ch : name) if (ch < 32 || (ch >= 127 && ch <= 159)) ch = L' ';
+        if (name.empty()) name = L"Workspace " + std::to_wstring(index + 1);
+        const auto entry = CefDictionaryValue::Create();
+        entry->SetString("name", CefString(name));
+        const auto seeds = CefListValue::Create();
+        for (std::size_t seed_index = 0; seed_index < workspace.tabs.size(); ++seed_index) {
+          const auto& seed = workspace.tabs[seed_index];
+          auto title = seed.title.substr(0, 120);
+          if (!title.empty() && title.back() >= 0xd800 && title.back() <= 0xdbff) title.pop_back();
+          for (auto& ch : title) if (ch < 32 || (ch >= 127 && ch <= 159)) ch = L' ';
+          const auto tab = CefDictionaryValue::Create();
+          tab->SetString("url", SavedUrl(CefString(seed.address)));
+          tab->SetString("title", CefString(title));
+          tab->SetBool("pinned", seed.pinned);
+          // The storage validator rejects a reference to a group that is not in
+          // the snapshot, so a stale workspace seed is written as ungrouped.
+          tab->SetInt("group", tabs_.FindGroup(seed.group) ? seed.group : 0);
+          seeds->SetDictionary(seed_index, tab);
+        }
+        entry->SetList("tabs", seeds);
+        workspaces->SetDictionary(index, entry);
+      }
+      snapshot->SetList("workspaces", workspaces);
+    }
     const auto value = CefValue::Create();
     value->SetDictionary(snapshot);
     const auto payload = CefWriteJSON(value, JSON_WRITER_DEFAULT).ToString();
@@ -1440,6 +1693,7 @@ class CefHost final : public BrowserCommands,
         ? static_cast<std::size_t>(raw_active) : 0;
     TabManager restored;
     CefString active_target(kStartPage);
+    std::vector<int> restored_ids;
     for (std::size_t index = 0; index < urls->GetSize(); ++index) {
       auto safe = SavedUrl(urls->GetString(index));
       if (!safe.empty() && !nort_navigation_input_valid(
@@ -1447,6 +1701,7 @@ class CefHost final : public BrowserCommands,
       const bool deferred = nort_feather_restore_deferred(index, active, urls->GetSize());
       const int id = deferred ? next_pending_id_++ : browser->GetIdentifier();
       if (!restored.Add(id)) return;
+      restored_ids.push_back(id);
       auto* tab = restored.Find(id);
       tab->pending = deferred;
       tab->restoring = !deferred;
@@ -1454,6 +1709,61 @@ class CefHost final : public BrowserCommands,
       tab->title = titles && index < titles->GetSize() ? titles->GetString(index).ToWString() : L"";
       if (tab->title.empty()) tab->title = safe.empty() ? L"NORT Home" : tab->address;
       if (!deferred) active_target = safe.empty() ? kStartPage : safe.c_str();
+    }
+    // Pinned flags, group registry/assignments and saved workspaces belong to
+    // the same snapshot; apply them before the manager becomes live.
+    if (const auto groups = snapshot->GetList("groups")) {
+      std::vector<TabGroup> saved_groups;
+      for (std::size_t index = 0; index < groups->GetSize(); ++index) {
+        const auto entry = groups->GetDictionary(index);
+        if (!entry) continue;
+        TabGroup group;
+        group.id = entry->GetInt("id");
+        group.name = entry->GetString("name").ToWString();
+        group.color = entry->GetInt("color");
+        group.collapsed = entry->GetBool("collapsed");
+        saved_groups.push_back(std::move(group));
+      }
+      restored.RestoreGroups(saved_groups);
+    }
+    if (const auto pinned = snapshot->GetList("pinned")) {
+      for (std::size_t index = 0; index < restored_ids.size() && index < pinned->GetSize(); ++index) {
+        if (pinned->GetType(index) == VTYPE_BOOL && pinned->GetBool(index)) {
+          restored.SetPinned(restored_ids[index], true);
+        }
+      }
+    }
+    if (const auto assignments = snapshot->GetList("tab_groups")) {
+      for (std::size_t index = 0; index < restored_ids.size() && index < assignments->GetSize(); ++index) {
+        if (assignments->GetType(index) != VTYPE_INT) continue;
+        const int group = assignments->GetInt(index);
+        if (group > 0 && restored.FindGroup(group)) restored.AssignGroup(restored_ids[index], group);
+      }
+    }
+    if (const auto workspaces = snapshot->GetList("workspaces")) {
+      std::vector<Workspace> saved_workspaces;
+      for (std::size_t index = 0; index < workspaces->GetSize(); ++index) {
+        const auto entry = workspaces->GetDictionary(index);
+        if (!entry) continue;
+        Workspace workspace;
+        workspace.name = entry->GetString("name").ToWString();
+        if (const auto seeds = entry->GetList("tabs")) {
+          for (std::size_t seed_index = 0; seed_index < seeds->GetSize(); ++seed_index) {
+            const auto saved = seeds->GetDictionary(seed_index);
+            if (!saved) continue;
+            TabSeed seed;
+            seed.address = CefString(SavedUrl(saved->GetString("url"))).ToWString();
+            auto title = saved->GetString("title").ToWString().substr(0, 120);
+            for (auto& ch : title) if (ch < 32 || (ch >= 127 && ch <= 159)) ch = L' ';
+            seed.title = std::move(title);
+            seed.pinned = saved->GetBool("pinned");
+            seed.group = saved->GetInt("group");
+            workspace.tabs.push_back(std::move(seed));
+          }
+        }
+        saved_workspaces.push_back(std::move(workspace));
+      }
+      restored.RestoreWorkspaces(std::move(saved_workspaces));
     }
     restored.Select(browser->GetIdentifier());
     tabs_ = std::move(restored);
@@ -1746,6 +2056,9 @@ class CefHost final : public BrowserCommands,
   std::string favorite_url_;
   bool favorite_lookup_current_ = false;
   std::uint32_t library_request_ = 0;
+  std::map<std::wstring, CachedPermission> permissions_;
+  std::map<std::uint32_t, std::wstring> pending_permissions_;
+  std::uint32_t permission_list_request_ = 0;
   std::uint32_t palette_history_request_ = 0;
   std::uint32_t palette_bookmarks_request_ = 0;
   std::vector<PaletteLink> palette_history_;

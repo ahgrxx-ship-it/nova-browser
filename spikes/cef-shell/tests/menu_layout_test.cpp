@@ -52,11 +52,14 @@ int main() {
                "empty panel has a valid footer band")) return 1;
   }
 
-  // A limit smaller than header + footer must not produce negative scroll.
+  // A limit smaller than header + footer keeps both bands intact instead of
+  // inverting the content area; the rows stay reachable by scrolling.
   {
     const auto m = Measure(74, 38, 6, 100, 60, 0);
-    if (!Check(m.height == 60 && m.scroll_max >= 0 && m.scroll >= 0,
-               "degenerate limits stay non-negative")) return 1;
+    if (!Check(m.height == 112 && m.content_top == 74 && m.content_bottom == 74,
+               "degenerate limit preserves header and footer")) return 1;
+    if (!Check(m.scroll_max == 105 && m.scroll == 0,
+               "degenerate limit keeps scrolling non-negative and useful")) return 1;
   }
 
   std::cout << "menu_layout: ok\n";

@@ -26,9 +26,10 @@ std::wstring BytesLabel(int page_count, int freelist, int page_size, int file_by
 }
 }  // namespace
 
-void PrivacyPanel::Show(HWND owner, std::wstring host) {
+void PrivacyPanel::Show(HWND owner, std::wstring host, std::function<void()> changed) {
   if (window_) DestroyWindow(window_);
   host_ = std::move(host);
+  changed_ = std::move(changed);
   sites_.clear();
   have_site_ = false;
   request_ = mutation_ = stats_ = 0;
@@ -117,7 +118,7 @@ void PrivacyPanel::Act(int id) {
   } else if (id == PRV_CLEAR) {
     if (!have_site_) return;
     if (MessageBoxW(window_,
-            (NortText(L"Delete visits, favorites and permissions stored for ", L"Eliminar visitas, favoritos y permisos guardados de ") + host_ + L"?").c_str(),
+            (NortText(L"Delete visits, favorites, downloads and permissions stored for ", L"Eliminar visitas, favoritos, descargas y permisos guardados de ") + host_ + L"?").c_str(),
             NortText(L"Clear site data", L"Borrar datos del sitio"), MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES) {
       return;
     }
@@ -172,8 +173,11 @@ void PrivacyPanel::Populate(CefRefPtr<CefListValue> rows) {
     sites_.push_back(site);
     std::wstring label = site.host + L"   \u00b7   " + std::to_wstring(site.visits) +
         NortText(L" visits \u00b7 ", L" visitas \u00b7 ") + std::to_wstring(site.bookmarks) +
-        NortText(L" favorites \u00b7 ", L" favoritos \u00b7 ") + std::to_wstring(site.downloads) +
-        NortText(L" downloads", L" descargas");
+        NortText(L" favorites", L" favoritos");
+    if (site.downloads > 0) {
+      label += L" \u00b7 " + std::to_wstring(site.downloads) +
+          NortText(L" downloads", L" descargas");
+    }
     SendMessageW(list, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(label.c_str()));
   }
   int selected = -1;
@@ -237,6 +241,8 @@ bool PrivacyPanel::Reply(std::uint32_t serial, CefRefPtr<CefDictionaryValue> rep
     if (reply->GetBool("ok")) {
       if (const auto permissions = reply->GetDictionary("permissions")) {
         ShowPermissions(permissions);
+        // The browser keeps its own permission cache for enforcement.
+        if (changed_) changed_();
         return true;
       }
       std::wstring status;
@@ -244,6 +250,7 @@ bool PrivacyPanel::Reply(std::uint32_t serial, CefRefPtr<CefDictionaryValue> rep
         status = std::to_wstring(reply->GetInt("removed")) +
                  NortText(L" rows removed for this site.", L" filas eliminadas de este sitio.");
         host_.clear();
+        if (changed_) changed_();
         Refresh();
         SetDlgItemTextW(window_, PRV_STATUS, status.c_str());
         return true;

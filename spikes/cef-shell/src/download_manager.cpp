@@ -101,6 +101,9 @@ bool DownloadManager::Offer(int browser_id,CefRefPtr<CefDownloadItem> item,const
     live_.erase(it);return false;
   }
   t.origin=CefString(&parts.host).ToWString();
+  // The storage worker keeps only the host of this origin for the privacy
+  // inventory; paths and query strings never reach the profile.
+  t.source=CefString(&parts.scheme).ToString()+"://"+CefString(&parts.host).ToString();
   t.accept=accept;t.total=item->GetTotalBytes();
   Show();
   if(!panel_) {live_.erase(it);return false;}
@@ -275,6 +278,9 @@ void DownloadManager::Refresh() {
     auto status=row->GetString("state");
     auto detail=std::wstring(status=="complete"?T(L"Completed",L"Completada"):status=="canceled"?T(L"Canceled",L"Cancelada"):status=="failed"?T(L"Failed",L"Fallida"):T(L"Interrupted",L"Interrumpida"));
     if(status=="complete")detail+=L"  ·  "+Bytes(_wtoi64(row->GetString("size").ToWString().c_str()));
+    // The origin is the host the storage worker attributed this download to.
+    const auto source=row->GetString("source").ToWString();
+    if(!source.empty())detail+=L"  ·  "+source;
     fresh.push_back({-_wtoi64(row->GetString("id").ToWString().c_str()),row->GetString("name").ToWString(),detail,row->GetString("path").ToWString()});
   }
   const bool rebuild=fresh.size()!=rows_.size() ||
@@ -319,7 +325,7 @@ void DownloadManager::Action(int command) {
   auto it=live_.find(row.key);if(it==live_.end())return;
   auto& t=it->second;
   if(command==kSave && t.phase==Phase::Offered && options_ready_ && !folder_.empty()){
-    auto d=CefDictionaryValue::Create();d->SetString("action","prepare");d->SetString("folder",folder_);d->SetString("name",t.name);
+    auto d=CefDictionaryValue::Create();d->SetString("action","prepare");d->SetString("folder",folder_);d->SetString("name",t.name);d->SetString("origin",t.source);
     auto value=CefValue::Create();value->SetDictionary(d);
     if(data_.Send(BrowserData::Op::Download,CefWriteJSON(value,JSON_WRITER_DEFAULT).ToString(),{},row.key)){
       t.phase=Phase::Preparing;error_.clear();

@@ -27,6 +27,10 @@ impl ProfileId {
         }
         Ok(Self(value.to_owned()))
     }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
 }
 
 /// A conservative ASCII HTTPS origin accepted from trusted browser state.
@@ -92,6 +96,10 @@ impl CanonicalOrigin {
         } else {
             format!("https://{host}:{port}")
         }))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
     }
 }
 

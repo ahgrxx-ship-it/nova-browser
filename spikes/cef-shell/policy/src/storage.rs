@@ -77,7 +77,7 @@ impl Store {
                  ) STRICT;
                  PRAGMA user_version=1;",
             )?,
-            1..=7 => (),
+            1..=9 => (),
             _ => return Err(rusqlite::Error::InvalidQuery),
         }
         if version < 2 {
@@ -110,6 +110,12 @@ impl Store {
         }
         if version < 7 {
             crate::zoom::migrate(&tx)?;
+        }
+        if version < 8 {
+            crate::downloads::migrate_origin(&tx)?;
+        }
+        if version < 9 {
+            crate::maintenance::migrate(&tx)?;
         }
         tx.commit()?;
         Ok(Self(db))

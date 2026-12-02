@@ -50,6 +50,8 @@ enum Operation {
     MaintenanceCompact,
     ZoomGet,
     ZoomSet,
+    PrivacyList,
+    MaintenanceAuto,
 }
 
 impl Operation {
@@ -85,6 +87,8 @@ impl Operation {
             28 => Self::MaintenanceCompact,
             29 => Self::ZoomGet,
             30 => Self::ZoomSet,
+            31 => Self::PrivacyList,
+            32 => Self::MaintenanceAuto,
             _ => return None,
         })
     }
@@ -268,6 +272,8 @@ impl Worker {
                                 .map(|rows| reply["sites"] = serde_json::json!(rows)),
                             PrivacyClear => crate::privacy::clear_site(&store.0, &request.url)
                                 .map(|removed| reply["removed"] = removed.into()),
+                            PrivacyList => crate::privacy::all(&store.0)
+                                .map(|rows| reply["permissions_list"] = serde_json::json!(rows)),
                             Backup => crate::recovery::create(store, &directory).map(|path| {
                                 reply["backup"] = path.to_string_lossy().to_string().into()
                             }),
@@ -291,6 +297,19 @@ impl Worker {
                                 request.title.parse::<f64>().unwrap_or(f64::NAN),
                             )
                             .map(|level| reply["zoom"] = serde_json::json!(level)),
+                            MaintenanceAuto => {
+                                let now = std::time::SystemTime::now()
+                                    .duration_since(std::time::UNIX_EPOCH)
+                                    .map(|d| d.as_secs() as i64)
+                                    .unwrap_or(0);
+                                crate::maintenance::auto(&store.0, &directory, now).map(|report| {
+                                    reply["maintenance_auto"] = serde_json::json!({
+                                        "ran": report.ran,
+                                        "pruned": report.pruned,
+                                        "compacted": report.compacted,
+                                    });
+                                })
+                            }
                         };
                         if outcome.is_ok() {
                             if matches!(request.operation, Visit | SaveSession) {

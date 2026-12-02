@@ -132,7 +132,9 @@ void TabManager::InsertSeed(const TabSeed& seed, int id, bool pending) {
   tab.title = seed.title.empty() ? L"New tab" : seed.title;
   tab.address = seed.address;
   tab.pinned = seed.pinned;
-  tab.group = seed.group;
+  // A seed may outlive its group (a closed tab, a saved workspace): never let a
+  // tab point at a group that is not in the registry.
+  tab.group = seed.group != 0 && FindGroup(seed.group) ? seed.group : 0;
   tab.pending = pending;
   std::size_t position = tabs_.size();
   if (seed.pinned) {
@@ -250,7 +252,63 @@ bool TabManager::RemoveGroup(int id) {
   for (auto& tab : tabs_) {
     if (tab.group == id) tab.group = 0;
   }
+  for (auto& seed : closed_) {
+    if (seed.group == id) seed.group = 0;
+  }
+  // Saved and closed workspaces must not resurrect a deleted group id.
+  for (auto* spaces : {&workspaces_, &closed_workspaces_}) {
+    for (auto& workspace : *spaces) {
+      for (auto& seed : workspace.tabs) {
+        if (seed.group == id) seed.group = 0;
+      }
+    }
+  }
   groups_.erase(found);
+  return true;
+}
+
+bool TabManager::RestoreGroups(const std::vector<TabGroup>& groups) {
+  if (groups.size() > kGroupLimit) return false;
+  std::vector<TabGroup> restored;
+  restored.reserve(groups.size());
+  for (const auto& group : groups) {
+    if (group.id <= 0 || group.name.empty() || group.name.size() > 80) return false;
+    if (std::any_of(restored.begin(), restored.end(),
+                    [&group](const TabGroup& saved) { return saved.id == group.id; })) {
+      return false;
+    }
+    TabGroup copy = group;
+    copy.color = std::clamp(copy.color, 0, kMaxGroupColor);
+    restored.push_back(std::move(copy));
+  }
+  groups_ = std::move(restored);
+  next_group_id_ = 1;
+  for (const auto& group : groups_) {
+    next_group_id_ = std::max(next_group_id_, group.id + 1);
+  }
+  for (auto& tab : tabs_) {
+    if (tab.group != 0 && !FindGroup(tab.group)) tab.group = 0;
+  }
+  return true;
+}
+
+bool TabManager::RestoreWorkspaces(std::vector<Workspace> workspaces) {
+  if (workspaces.size() > kWorkspaceLimit) return false;
+  for (std::size_t index = 0; index < workspaces.size(); ++index) {
+    auto& workspace = workspaces[index];
+    if (workspace.name.empty() || workspace.name.size() > 80 || workspace.tabs.empty() ||
+        workspace.tabs.size() > kWorkspaceTabLimit) {
+      return false;
+    }
+    for (std::size_t other = 0; other < index; ++other) {
+      if (workspaces[other].name == workspace.name) return false;
+    }
+    for (auto& tab : workspace.tabs) {
+      if (tab.group != 0 && !FindGroup(tab.group)) tab.group = 0;
+    }
+  }
+  workspaces_ = std::move(workspaces);
+  closed_workspaces_.clear();
   return true;
 }
 

@@ -19,6 +19,26 @@ pub fn migrate(tx: &Transaction<'_>) -> rusqlite::Result<()> {
         PRAGMA user_version=4;")
 }
 
+/// v8: attribute a download to the site that started it, so the privacy
+/// inventory can report it and a selective clear can drop only its records.
+/// Only the lowercase host is stored; paths and query strings may carry
+/// tokens and are never persisted. Existing rows keep an empty source.
+pub fn migrate_origin(tx: &Transaction<'_>) -> rusqlite::Result<()> {
+    tx.execute_batch(
+        "ALTER TABLE download_records ADD COLUMN source TEXT NOT NULL DEFAULT '';
+         PRAGMA user_version=8;",
+    )
+}
+
+/// Normalizes the origin reported with a download into a stored host. An absent
+/// origin stays empty; an unparsable one is rejected instead of guessed.
+fn source_host(origin: &str) -> rusqlite::Result<String> {
+    if origin.is_empty() {
+        return Ok(String::new());
+    }
+    crate::privacy::host_of(origin).ok_or_else(io_error)
+}
+
 pub(crate) fn unsafe_name(name: &str) -> bool {
     let stem = name
         .split('.')
@@ -382,9 +402,18 @@ fn publish_new(source: &Path, dest: &Path) -> io::Result<()> {
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "lowercase")]
 enum Command {
-    List { before: String },
-    Folder { folder: String },
-    Prepare { folder: String, name: String },
+    List {
+        before: String,
+    },
+    Folder {
+        folder: String,
+    },
+    Prepare {
+        folder: String,
+        name: String,
+        #[serde(default)]
+        origin: String,
+    },
     Complete,
     Canceled,
     Failed,
@@ -403,10 +432,11 @@ impl Transfers {
         match cmd {
             Command::List { before } => {
                 let cursor = before.parse::<i64>().map_err(|_| io_error())?;
-                let mut stmt=db.prepare("SELECT id,name,state,path,size FROM download_records WHERE id<?1 ORDER BY id DESC LIMIT 13")?;
+                let mut stmt=db.prepare("SELECT id,name,state,path,size,source FROM download_records WHERE id<?1 ORDER BY id DESC LIMIT 13")?;
                 let entries=stmt.query_map([cursor],|r|Ok(json!({
                     "id":r.get::<_,i64>(0)?.to_string(),"name":r.get::<_,String>(1)?,"state":r.get::<_,String>(2)?,
-                    "path":r.get::<_,Option<String>>(3)?,"size":r.get::<_,i64>(4)?.to_string()
+                    "path":r.get::<_,Option<String>>(3)?,"size":r.get::<_,i64>(4)?.to_string(),
+                    "source":r.get::<_,String>(5)?
                 })))?.collect::<rusqlite::Result<Vec<_>>>()?;
                 let folder: Option<String> = db
                     .query_row("SELECT folder FROM download_options WHERE id=1", [], |r| {
@@ -423,10 +453,15 @@ impl Transfers {
                 db.execute("INSERT INTO download_options VALUES(1,?1) ON CONFLICT(id) DO UPDATE SET folder=excluded.folder",[&folder])?;
                 Ok(json!({"action":"folder","folder":folder}))
             }
-            Command::Prepare { folder, name } => {
+            Command::Prepare {
+                folder,
+                name,
+                origin,
+            } => {
                 if self.0.contains_key(&id) || self.0.len() >= 8 {
                     return Err(io_error());
                 }
+                let source = source_host(&origin)?;
                 let configured = db
                     .query_row("SELECT folder FROM download_options WHERE id=1", [], |r| {
                         r.get::<_, String>(0)
@@ -439,8 +474,8 @@ impl Transfers {
                 )
                 .map_err(|_| io_error())?;
                 db.execute(
-                    "INSERT INTO download_records(name,state) VALUES(?1,'interrupted')",
-                    [&name],
+                    "INSERT INTO download_records(name,state,source) VALUES(?1,'interrupted',?2)",
+                    params![name, source],
                 )?;
                 stage.row = db.last_insert_rowid();
                 let reply =
@@ -485,6 +520,50 @@ impl Transfers {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn download_origin_keeps_only_the_host() {
+        assert_eq!(
+            source_host("https://Example.COM:8443/a?q=1#part").unwrap(),
+            "example.com"
+        );
+        assert_eq!(source_host("").unwrap(), "");
+        for origin in [
+            "https://user:pass@example.com/file",
+            "file:///etc/passwd",
+            "not a url",
+        ] {
+            assert!(source_host(origin).is_err(), "{origin}");
+        }
+    }
+
+    #[test]
+    fn listing_reports_the_attributed_host() {
+        let directory =
+            std::env::temp_dir().join(format!("nort-download-list-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&directory);
+        let store = crate::storage::Store::open(&directory).unwrap();
+        store
+            .0
+            .execute(
+                "INSERT INTO download_records(name,state,source)
+                 VALUES('a.bin','complete','a.example')",
+                [],
+            )
+            .unwrap();
+        let mut transfers = Transfers::default();
+        let reply = transfers
+            .request(
+                &store.0,
+                &directory,
+                1,
+                r#"{"action":"list","before":"9223372036854775807"}"#,
+            )
+            .unwrap();
+        assert_eq!(reply["rows"][0]["source"], "a.example");
+        drop(store);
+        fs::remove_dir_all(&directory).unwrap();
+    }
+
     #[test]
     fn restricts_untrusted_names() {
         for n in [

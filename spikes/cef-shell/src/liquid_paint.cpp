@@ -54,11 +54,6 @@ bool Bind(HDC dc, const RECT& bounds, PaintDevice& device) {
   return SUCCEEDED(device.target->BindDC(dc, &bounds));
 }
 
-D2D1_RECT_F ToRect(const RECT& r) {
-  return D2D1::RectF(static_cast<float>(r.left), static_cast<float>(r.top),
-                     static_cast<float>(r.right), static_cast<float>(r.bottom));
-}
-
 D2D1_ROUNDED_RECT RoundedF(const RECT& r, float radius, float inset) {
   return D2D1::RoundedRect(
       D2D1::RectF(static_cast<float>(r.left) + inset, static_cast<float>(r.top) + inset,

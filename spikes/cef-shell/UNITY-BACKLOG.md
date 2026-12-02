@@ -15,9 +15,9 @@
 | U-101 | Sentinel QA no se ejecutó contra este candidato. | Correr `tests/sentinel/run_all.py` en Windows; adjuntar resultados. |
 | U-102 | *(resuelto)* El Command Center consulta historial y favoritos por serial, recarga la lista al llegar la respuesta y limita a 12 por fuente. | Falta probarlo con datos reales en Windows. |
 | U-103 | Grupos plegables bloqueados por índices de `TabCtrl`. | Migrar la tira a identificadores antes de ocultar filas. |
-| U-104 | Espacios/fijadas/grupos no persisten. | Esquema SQLite y migración con pruebas de reapertura. |
-| U-105 | *(mitad hecha)* Zoom persistente por host con reaplicación al cargar (`bdda850`); falta el atajo global con foco en Chrome runtime. | Manejar `PageShortcut` también en `NativeShell::PostShortcut`. |
-| U-106 | *(mitad hecha)* Maintenance tiene FFI 26-28 y panel manual (`dd11f09`); falta programación automática. | Ejecutar poda/compactación al cerrar o cada N días con umbral, y probar reapertura. |
+| U-104 | *(resuelto)* La instantánea de sesión persiste fijadas, grupos (id/nombre/color/plegado), asignaciones y espacios con sus pestañas; la restauración reconstruye el registro antes de publicar el gestor. | Falta verlo en Windows: cerrar con grupos/espacios y reabrir. |
+| U-105 | *(resuelto)* Zoom persistente por host (`bdda850`) y atajos globales `Ctrl +/-/0` resueltos en `NativeShell::PostShortcut` antes del contenido. | Ver el zoom con foco dentro de la página en Windows. |
+| U-106 | *(resuelto)* FFI 32 `MaintenanceAuto`: poda a 50.000 visitas y compacta >64 MiB como máximo semanalmente en el trabajador de almacenamiento, tras restaurar la sesión (esquema v9). | Medir en Windows el primer arranque tras una semana con historial grande. |
 | U-107 | *(resuelto)* Home renderiza `#rows` con borrado en dos pasos; el test Node cubre la lista vacía persistida, URLs, límites y no mutación. | Ver la pantalla en Windows sigue pendiente. |
 | U-108 | *(disparador resuelto)* El workflow Linux cubre `mission-**` (`98a8031`), pero su ejecución no se puede observar sin token. | Abrir Actions en GitHub y corregir el primer fallo real. |
 
@@ -26,10 +26,12 @@
 | ID | Problema |
 |---|---|
 | U-201 | Fold de búsqueda solo usa locale de Windows; documentar y probar en CI Windows. |
-| U-202 | `menu_layout::Measure` no fija mínimo cuando max_height < cabecera+pie. |
+| U-202 | *(resuelto)* `menu_layout::Measure` fija el mínimo en cabecera+pie, así la banda de contenido nunca se invierte. |
 | U-203 | FFI de storage: `ApplyImport` conserva preview, pero no hay prueba específica. |
-| U-204 | Extensiones: solo apertura de chrome://extensions; sin instalación/persistencia MV3. |
+| U-204 | Extensiones: CEF 156 **eliminó** `CefExtensionHandler`/`LoadExtension` (verificado en las cabeceras fijadas). Solo queda `--load-extension` al arrancar con Chrome runtime, ya usado por las pruebas. Lista persistente de carpetas = única vía viable; requiere reinicio. |
 | U-205 | CORE-X (`tools/*`) sin consumidor en el navegador; no eliminar, marcar experimental. |
+| U-206 | *(resuelto)* Esquema v8: `download_records.source` guarda el host normalizado; el inventario cuenta descargas y el borrado selectivo elimina solo las filas del host, nunca los archivos. |
+| U-207 | *(parcial)* Avisos reales fuera de `liquid/` corregidos (`maintenance`, `recovery`, `credentials`). Quedan ~95 avisos en `policy/src/liquid/` (imports sin usar, variantes nunca construidas) y tres stubs reales: `get_key_state` siempre 0, `star(_, filled)` ignora el relleno y `menu()` define un grosor que no usa. Limpiar por módulo y revisar visualmente los iconos antes de tocar el dibujo. |
 
 ## Resuelto en UNITY-2
 

@@ -148,7 +148,7 @@ mod tests {
         // Damage the live database, then recover from the newest backup.
         fs::write(fixture.0.join(DB_NAME), b"corrupt").unwrap();
         let recovered = open_or_recover(&fixture.0).unwrap();
-        assert!(recovered.list(true, i64::MAX, "").unwrap().len() > 0);
+        assert!(!recovered.list(true, i64::MAX, "").unwrap().is_empty());
         assert!(fixture.0.join(format!("{DB_NAME}.corrupt")).exists());
     }
 

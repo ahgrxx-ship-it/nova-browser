@@ -20,6 +20,7 @@ OPS = {
     "MaintenanceCompact": 28,
     "ZoomGet": 29,
     "ZoomSet": 30,
+    "PrivacyList": 31,
 }
 
 
