@@ -96,6 +96,18 @@ dialog .actions {
 
 svg.icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
 
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .shortcuts-island { animation: none; }
+  .shortcuts-island .tile:hover, .shortcuts-island .tile:active,
+  .shortcuts-island .tile:hover .glyph, .action:active { transform: none; }
+}
+
 @media (forced-colors: active) {
   .search, .glyph, .shortcuts-island { border: 1px solid CanvasText; }
   .shortcuts-island { background: Canvas; }
@@ -148,7 +160,7 @@ svg.icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-w
 <label>Brightness<input type="range" id="wp-brightness" min="50" max="150" value="100" step="1"><output id="wp-brightness-val">100%</output></label>
 <label>Contrast<input type="range" id="wp-contrast" min="50" max="150" value="100" step="1"><output id="wp-contrast-val">100%</output></label>
 <div class="wallpaper-preview" id="wp-preview">
-<img id="wp-preview-img" src="" alt="Preview">
+<img id="wp-preview-img" alt="Preview">
 <div class="wp-overlay"></div>
 </div>
 <div class="actions">

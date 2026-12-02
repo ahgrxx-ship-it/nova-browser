@@ -40,8 +40,14 @@
   fila activa visible. Antes las últimas filas quedaban fuera de pantalla.
 - Home premium: paleta obsidiana/grafito/humo/plata, brújula geométrica,
   buscador compacto, isla flotante de accesos, wallpaper configurable
-  (degradado, sólido, abstracto, imagen local) y diálogos con `max-height`
-  y scroll para resoluciones bajas.
+  (degradado, sólido, abstracto, imagen local) y diálogos con `max-height`,
+  scroll y acciones fijas para resoluciones bajas.
+- Home accesible: orden de tabulación buscador → enviar → accesos, Esc cierra
+  los diálogos nativos y `prefers-reduced-motion` desactiva animaciones y
+  transformaciones. El preview del wallpaper ya no lleva `src` vacío (evita
+  una petición espuria al documento).
+- `Layout` del menú mide dos veces sin asignar un vector temporal en cada
+  desplazamiento.
 
 ### Integrado
 
@@ -71,8 +77,10 @@
   (`scrollWidth == innerWidth`), hero centrado, isla de 535 px dentro del
   contenedor de 560 px, buscador de 520 px, fondo obsidiana `#09090B`.
 - Diálogo de wallpaper medido a 1024×600: contenido 788 px con ventana de
-  562 px; se añadió `max-height` + `overflow:auto` para que los botones sean
-  alcanzables.
+  562 px; con `max-height` + `overflow:auto` y acciones sticky, «Apply» queda
+  visible sin desplazar.
+- Movimiento reducido emulado en el navegador: `animation-name: none` en la
+  isla y transiciones de 0,00001 s; tabulación y Escape comprobados.
 - Capturas: `artifacts/home-1366.png`, `artifacts/home-1920.png`,
   `artifacts/home-1024.png`.
 

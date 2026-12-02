@@ -108,17 +108,13 @@ void Layout(Panel& panel) {
   // The panel can grow taller than the work area on short screens, so rows are
   // measured once, then windowed: only max_height is shown and the rest is
   // reachable by wheel, keyboard and the scrollbar.
-  std::vector<RECT> raw;
-  raw.reserve(panel.rows.size());
   int top = panel.Px(74);
   panel.header = {0, 0, panel.width, top};
   panel.selectable.clear();
   for (std::size_t i = 0; i < panel.rows.size(); ++i) {
     const auto& row = panel.rows[i];
-    const int height = row.kind == Row::Kind::Section ? section_height : row_height;
-    raw.push_back({margin, top, panel.width - margin, top + height});
     if (row.kind == Row::Kind::Action) panel.selectable.push_back(static_cast<int>(i));
-    top += height;
+    top += row.kind == Row::Kind::Section ? section_height : row_height;
   }
   const int natural = top + panel.Px(6) + footer_height;
   panel.height = panel.max_height > 0 ? std::min(natural, panel.max_height) : natural;
@@ -130,10 +126,12 @@ void Layout(Panel& panel) {
   panel.scroll_max = std::max(0, content - visible);
   panel.scroll = std::clamp(panel.scroll, 0, panel.scroll_max);
   panel.row_bounds.clear();
-  panel.row_bounds.reserve(raw.size());
-  for (auto bounds : raw) {
-    OffsetRect(&bounds, 0, -panel.scroll);
-    panel.row_bounds.push_back(bounds);
+  panel.row_bounds.reserve(panel.rows.size());
+  int y = panel.content_top - panel.scroll;
+  for (const auto& row : panel.rows) {
+    const int height = row.kind == Row::Kind::Section ? section_height : row_height;
+    panel.row_bounds.push_back({margin, y, panel.width - margin, y + height});
+    y += height;
   }
 }
 
