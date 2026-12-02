@@ -6,58 +6,57 @@
 
 ### More speed. Less waste.
 
-A Windows-first browser. Built for a lighter everyday experience.
+**Built for a smoother Windows experience.**
 
-**[↓ Download for Windows](#download)** · [Releases](https://github.com/ahgrxx-ship-it/nova-browser/releases)
+[**↓ Download Windows preview**](https://github.com/ahgrxx-ship-it/nova-browser/actions/runs/46546444581/artifacts/15438924224) · [Releases](https://github.com/ahgrxx-ship-it/nova-browser/releases) · [Performance](#performance)
 
-Windows x64 · Chromium · Rust · Private preview
+Windows x64 · Chromium + Rust · Experimental preview
 
 </div>
 
 ---
 
-<a id="english"></a>
-
 ## English
 
-NORT brings a native Windows interface together with Chromium and Rust-based resource management. Designed for everyday browsing, especially on modest hardware.
+### A browser that leaves room for everything else.
 
-**Less clutter. More room for what matters.**
+NORT is a Windows-first browser built around a simple idea: keep browsing responsive without wasting resources. Chromium powers the web; Rust coordinates native browser policies and resource management.
 
-| | |
+<a id="performance"></a>
+
+### Performance, measured.
+
+[![NORT and prepared Chrome: private committed memory for five loaded synthetic pages](docs/img/performance-en.svg)](https://github.com/ahgrxx-ship-it/nova-browser/blob/bc09c6d6ea65d82a21b8727706ca7ffecb4bf5cb/BENCHMARKS-013.md)
+
+| **166.9 MiB** | **492 ms** | **76 ms** |
+| :---: | :---: | :---: |
+| Private committed memory | First synthetic page request | On-demand tab activation |
+
+Preview 1, median of three synthetic trials: one loaded page and 49 deferred tabs, with warm system caches. These figures are not a fully loaded 50-tab benchmark. [Full results and methodology](https://github.com/ahgrxx-ship-it/nova-browser/blob/bc09c6d6ea65d82a21b8727706ca7ffecb4bf5cb/BENCHMARKS-BETA.md).
+
+### Designed around you
+
+| Feature | Experience |
 | :--- | :--- |
-| **Feather Engine** | Adaptive resource policies and progressive session restoration. |
-| **Native experience** | Windows controls, local profiles, tabs and an address bar with local suggestions. |
-| **Everyday essentials** | Bookmarks, history and downloads. |
+| **Feather Engine** | Restore the active tab first. Keep other tabs ready to load when needed. |
+| **Native Windows experience** | Responsive controls, independent profiles and local search suggestions. |
+| **Liquid** · in development | Floating controls, monochrome themes and customizable home. |
+| **Connected** · experimental | Chrome Runtime compatibility research. Google sign-in and extensions remain under validation. |
 
-<a id="download"></a>
+### Get NORT
 
-### Download
+[**↓ Download experimental Windows package**](https://github.com/ahgrxx-ship-it/nova-browser/actions/runs/46546444581/artifacts/15438924224)
 
-**[↓ Download Windows x64 preview](https://github.com/ahgrxx-ship-it/nova-browser/actions/runs/46546444581/artifacts/15438924224)**
+| Installer | Portable |
+| :---: | :---: |
+| `NORT-Setup-x64.exe` | `NORT-Portable-x64.zip` |
+| Included in package | Included in package |
 
-| Edition | Inside the download |
-| :--- | :--- |
-| Installer | `NORT-Setup-x64.exe` |
-| Portable | `NORT-Portable-x64.zip` |
+Extract the download. For portable use, extract its entire ZIP and run `NORT.exe` alongside the bundled Chromium files.
 
-Extract the downloaded archive, then choose the installer or extract the entire portable package and launch `NORT.exe`. The executable requires its accompanying Chromium files.
+[Releases](https://github.com/ahgrxx-ship-it/nova-browser/releases) · [Builds](https://github.com/ahgrxx-ship-it/nova-browser/actions/workflows/cef-prototype.yml) · [Verification guide](docs/DESCARGAS.md)
 
-Private, unsigned experimental Preview 5 (commit `68e317c`); persistent-profile restart has a known test failure. Use a separate test profile, not sensitive browsing. GitHub sign-in with repository access is required. The artifact expires December 4, 2026 at 00:51 UTC.
-
-[All builds](https://github.com/ahgrxx-ship-it/nova-browser/actions/workflows/cef-prototype.yml) · [Release channel](https://github.com/ahgrxx-ship-it/nova-browser/releases) · [Download verification](docs/DESCARGAS.md)
-
-Individual release assets are not published yet.
-
-### What's next
-
-- **Liquid Titan:** floating interface, monochrome themes and customization; visual fixes in progress.
-- **CORE-X:** Rust performance research, diagnostics and security improvements; integration pending.
-- **Connected:** experimental Chrome Runtime compatibility; Google sign-in and extension persistence still under validation.
-
-![NORT Browser — Feather Engine, historical 0.12 preview](docs/img/feather-nort-012.jpg)
-
-*Historical preview. Liquid Titan is still in development.*
+Private unsigned Preview 5, with a known persistent-profile restart failure. Use a test profile, not sensitive browsing. GitHub access required; artifact expires December 4, 2026 at 00:51 UTC. Individual release assets are not published yet.
 
 ---
 
@@ -65,46 +64,49 @@ Individual release assets are not published yet.
 
 ## Español
 
-NORT combina una interfaz nativa de Windows con Chromium y gestión de recursos en Rust. Diseñado para una navegación cotidiana más ligera, especialmente en equipos modestos.
+### Un navegador que deja espacio para todo lo demás.
 
-**Menos distracciones. Más espacio para lo importante.**
+NORT nace con una idea sencilla: navegar con fluidez sin desperdiciar recursos. Chromium impulsa la web y Rust coordina la gestión de recursos y las políticas propias del navegador.
 
-| | |
+### Rendimiento con datos reales
+
+[![Comparación de memoria privada de NORT y Chrome preparado](docs/img/performance-es.svg)](https://github.com/ahgrxx-ship-it/nova-browser/blob/bc09c6d6ea65d82a21b8727706ca7ffecb4bf5cb/BENCHMARKS-013.md)
+
+| **166,9 MiB** | **492 ms** | **76 ms** |
+| :---: | :---: | :---: |
+| Compromiso privado | Primera petición sintética | Activación de pestaña bajo demanda |
+
+Preview 1, mediana de tres pruebas sintéticas con una página cargada y 49 pendientes, y cachés del sistema disponibles. No equivale a 50 pestañas cargadas. [Resultados completos y metodología](https://github.com/ahgrxx-ship-it/nova-browser/blob/bc09c6d6ea65d82a21b8727706ca7ffecb4bf5cb/BENCHMARKS-BETA.md).
+
+### Diseñado para ti
+
+| Función | Experiencia |
 | :--- | :--- |
-| **Feather Engine** | Gestión adaptativa de recursos y restauración progresiva de sesiones. |
-| **Experiencia nativa** | Controles de Windows, perfiles locales, pestañas y sugerencias de búsqueda. |
-| **Lo esencial** | Favoritos, historial y descargas. |
+| **Feather Engine** | Restaura primero la pestaña activa y carga las demás bajo demanda. |
+| **Windows nativo** | Controles propios, perfiles independientes y sugerencias locales. |
+| **Liquid** · en desarrollo | Controles flotantes, temas monocromáticos e inicio personalizable. |
+| **Connected** · experimental | Investigación de compatibilidad con Chrome Runtime; Google y extensiones en validación. |
 
-### Descargas
+### Descargar NORT
 
-**[↓ Descargar vista previa para Windows x64](https://github.com/ahgrxx-ship-it/nova-browser/actions/runs/46546444581/artifacts/15438924224)**
+[**↓ Descargar paquete experimental para Windows**](https://github.com/ahgrxx-ship-it/nova-browser/actions/runs/46546444581/artifacts/15438924224)
 
-| Edición | Incluida en la descarga |
-| :--- | :--- |
-| Instalador | `NORT-Setup-x64.exe` |
-| Portable | `NORT-Portable-x64.zip` |
+| Instalador | Portable |
+| :---: | :---: |
+| `NORT-Setup-x64.exe` | `NORT-Portable-x64.zip` |
+| Incluido en el paquete | Incluido en el paquete |
 
-Extrae el archivo descargado y elige el instalador o descomprime el paquete portable completo y abre `NORT.exe`. El ejecutable necesita los archivos de Chromium incluidos.
+Extrae la descarga. Para la edición portable, descomprime el ZIP completo y abre `NORT.exe` junto a sus archivos de Chromium.
 
-Preview 5 experimental privada, sin firma (commit `68e317c`), con un fallo conocido de reapertura de perfil persistente. Usa un perfil de prueba y evita la navegación sensible. Requiere acceso al repositorio. El artefacto caduca el 4 de diciembre de 2026 a las 01:51 CET.
+[Versiones](https://github.com/ahgrxx-ship-it/nova-browser/releases) · [Compilaciones](https://github.com/ahgrxx-ship-it/nova-browser/actions/workflows/cef-prototype.yml) · [Verificar descarga](docs/DESCARGAS.md)
 
-[Compilaciones](https://github.com/ahgrxx-ship-it/nova-browser/actions/workflows/cef-prototype.yml) · [Canal de versiones](https://github.com/ahgrxx-ship-it/nova-browser/releases) · [Verificar descarga](docs/DESCARGAS.md)
-
-Las descargas individuales de Releases todavía no están publicadas.
-
-### Próximas novedades
-
-- **Liquid Titan:** interfaz flotante, temas monocromáticos y personalización; errores visuales en corrección.
-- **CORE-X:** investigación de rendimiento en Rust, diagnóstico y seguridad; integración pendiente.
-- **Connected:** compatibilidad experimental con Chrome Runtime; acceso a Google y persistencia de extensiones en validación.
+Preview 5 privada y sin firma, con fallo conocido al reabrir perfiles persistentes. Usa un perfil de prueba y evita la navegación sensible. Requiere acceso a GitHub; caduca el 4 de diciembre de 2026 a las 01:51 CET. Las descargas individuales todavía no están publicadas.
 
 ---
 
 <div align="center">
 
-[Liquid Titan](https://github.com/ahgrxx-ship-it/nova-browser/tree/mission-018/liquid-ui-opencode) · [CORE-X](https://github.com/ahgrxx-ship-it/nova-browser/pull/18) · [Connected](https://github.com/ahgrxx-ship-it/nova-browser/pull/16)
-
-[Architecture](ARCHITECTURE.md) · [Security](SECURITY.md) · [Benchmarks](BENCHMARKS.md) · [Roadmap](ROADMAP.md)
+[CORE-X](https://github.com/ahgrxx-ship-it/nova-browser/pull/18) · [Architecture](ARCHITECTURE.md) · [Security](SECURITY.md) · [Roadmap](ROADMAP.md)
 
 **NORT — More speed. Less waste.**
 
