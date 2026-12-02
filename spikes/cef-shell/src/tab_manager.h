@@ -13,7 +13,7 @@ struct TabState {
   bool optimized = false;
   bool beforeunload_protected = false;
   bool pinned = false;
-  int group = 0;  // 0 = ungrouped; stable identifier assigned by the shell
+  int group = 0;  // 0 = ungrouped; identifier owned by TabManager::groups
   bool muted = false;
   bool audible = false;
   std::uint64_t last_interaction = 0;
@@ -36,8 +36,18 @@ struct TabSeed {
   int group = 0;
 };
 
+struct TabGroup {
+  int id = 0;
+  std::wstring name;
+  int color = 0;  // 0..8 palette slot; rendering belongs to the shell
+  bool collapsed = false;
+};
+
+enum class WorkspaceKind { Study, Work, Gaming, Personal, Custom };
+
 struct Workspace {
   std::wstring name;
+  WorkspaceKind kind = WorkspaceKind::Custom;
   std::vector<TabSeed> tabs;
 };
 
@@ -47,6 +57,10 @@ class TabManager {
   static constexpr std::size_t kClosedLimit = 25;
   static constexpr std::size_t kWorkspaceLimit = 8;
   static constexpr std::size_t kWorkspaceTabLimit = 64;
+  static constexpr std::size_t kClosedWorkspaceLimit = 5;
+  static constexpr std::size_t kGroupLimit = 24;
+  static constexpr std::size_t kUndoLimit = 20;
+  static constexpr int kMaxGroupColor = 8;
 
   bool Add(int id);
   bool Remove(int id);
@@ -73,29 +87,82 @@ class TabManager {
   std::size_t ClosedCount() const { return closed_.size(); }
   // Restores the most recently closed tab as a pending tab and selects it.
   bool ReopenClosed(int id);
-  // 0 removes the tab from its group. Groups never reorder tabs.
+
+  // Groups are metadata only: assigning never reorders tabs. Collapsed groups
+  // are hidden by the shell; TabManager still owns their tabs.
+  int CreateGroup(std::wstring name, int color);
+  bool RenameGroup(int id, std::wstring name);
+  bool SetGroupColor(int id, int color);
+  bool SetGroupCollapsed(int id, bool collapsed);
+  bool RemoveGroup(int id);  // Tabs become ungrouped; they are never closed.
+  const TabGroup* FindGroup(int id) const;
+  const std::vector<TabGroup>& Groups() const { return groups_; }
   bool AssignGroup(int id, int group);
+  bool AssignGroupTo(const std::vector<int>& ids, int group);
   int GroupOf(int id) const;
+
+  // Reorders inside the tab's own block (pinned or unpinned) and is reversible.
+  bool Move(int id, std::size_t index);
+  void SortByTitle();
+  void SortByAddress();
+
+  // Multiple selection for batch actions. Only existing identifiers survive.
+  void SetSelection(std::vector<int> ids);
+  void ToggleSelection(int id);
+  void ClearSelection();
+  const std::vector<int>& Selected() const { return selected_; }
+
+  // Identifiers of tabs that repeat an earlier address (later duplicates only).
+  std::vector<int> Duplicates() const;
+
   // Case-insensitive match over title and address, in tab order.
   std::vector<int> Search(const std::wstring& query) const;
+
   // Replaces an existing workspace with the current tab set, or adds one while
   // there is space. Pending tabs are included; their retained metadata is used.
-  bool SaveWorkspace(const std::wstring& name);
+  bool SaveWorkspace(const std::wstring& name, WorkspaceKind kind = WorkspaceKind::Custom);
+  bool RenameWorkspace(const std::wstring& from, const std::wstring& to);
+  // Moves the workspace to a bounded closed list so it can be recovered.
+  bool DeleteWorkspace(const std::wstring& name);
+  bool RestoreClosedWorkspace();
+  std::size_t ClosedWorkspaceCount() const { return closed_workspaces_.size(); }
   const std::vector<Workspace>& Workspaces() const { return workspaces_; }
   // Recreates a workspace as pending tabs and selects the first one. Returns
   // false for an unknown, empty or oversized workspace, or an identifier clash.
   bool OpenWorkspace(const std::wstring& name, int first_id, std::vector<int>* added);
+
+  // Reverts the last reversible mutation (pin, group or order).
+  bool Undo();
+  std::size_t UndoCount() const { return undo_.size(); }
 
   void SetMuted(int id, bool muted);
   void SetAudible(int id, bool audible);
   std::size_t AudibleCount() const;
 
  private:
+  enum class UndoKind { Pin, Group, Move };
+  struct UndoEntry {
+    UndoKind kind = UndoKind::Pin;
+    int id = 0;
+    int value = 0;
+    std::size_t index = 0;
+  };
+
   void RecordClosed(const TabState& tab);
   void InsertSeed(const TabSeed& seed, int id, bool pending);
+  bool MoveInternal(int id, std::size_t index, bool record);
+  bool SetPinnedInternal(int id, bool pinned, bool record);
+  void RecordUndo(UndoEntry entry);
+  void SortBlock(std::size_t begin, std::size_t end, bool by_title);
+  static std::wstring NormalizedAddress(const std::wstring& address);
 
   std::vector<TabState> tabs_;
   int active_id_ = 0;
   std::vector<TabSeed> closed_;  // oldest first, bounded by kClosedLimit
+  std::vector<TabGroup> groups_;
+  int next_group_id_ = 1;
   std::vector<Workspace> workspaces_;
+  std::vector<Workspace> closed_workspaces_;
+  std::vector<int> selected_;
+  std::vector<UndoEntry> undo_;
 };

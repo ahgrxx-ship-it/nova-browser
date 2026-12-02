@@ -24,6 +24,8 @@ class FindBar {
   bool Visible() const;
   // Repeats the last query; F3/Shift+F3 keep working while the bar is closed.
   bool FindNext(bool forward);
+  // Fed by CefFindHandler::OnFindResult through the CEF adapter.
+  void SetResult(int active, int count);
 
  private:
   static LRESULT CALLBACK Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
@@ -37,6 +39,7 @@ class FindBar {
   HWND window_ = nullptr;
   HWND owner_ = nullptr;
   HWND edit_ = nullptr;
+  HWND status_ = nullptr;
   HWND previous_ = nullptr;
   HWND next_ = nullptr;
   HWND close_ = nullptr;

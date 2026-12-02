@@ -10,7 +10,7 @@
 namespace {
 constexpr wchar_t kFindClass[] = L"NortFindBar";
 constexpr wchar_t kSearchClass[] = L"NortTabSearch";
-constexpr int kFindWidth = 380;
+constexpr int kFindWidth = 440;
 constexpr int kFindHeight = 44;
 constexpr int kSearchWidth = 460;
 constexpr int kSearchHeight = 420;
@@ -62,10 +62,14 @@ bool FindBar::Visible() const {
 
 bool FindBar::CreateControls() {
   const int width = kFindWidth;
-  const int field_width = width - 3 * 32 - 16;
+  const int field_width = width - 3 * 32 - 76;
   edit_ = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"",
       WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL,
       Px(8), Px(8), Px(field_width), Px(26), window_, nullptr,
+      GetModuleHandleW(nullptr), nullptr);
+  status_ = CreateWindowExW(0, L"STATIC", L"",
+      WS_CHILD | WS_VISIBLE | SS_RIGHT | SS_CENTERIMAGE,
+      Px(width - 3 * 32 - 64), Px(8), Px(56), Px(26), window_, nullptr,
       GetModuleHandleW(nullptr), nullptr);
   previous_ = CreateWindowExW(0, L"BUTTON", L"<", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
       Px(width - 3 * 32 - 4), Px(8), Px(28), Px(26), window_,
@@ -79,11 +83,11 @@ bool FindBar::CreateControls() {
       Px(width - 32), Px(8), Px(28), Px(26), window_,
       reinterpret_cast<HMENU>(static_cast<INT_PTR>(kFindClose)),
       GetModuleHandleW(nullptr), nullptr);
-  if (!edit_ || !previous_ || !next_ || !close_) return false;
+  if (!edit_ || !status_ || !previous_ || !next_ || !close_) return false;
   font_ = CreateFontW(-Px(15), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
       OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH,
       L"Segoe UI");
-  for (HWND control : {edit_, previous_, next_, close_})
+  for (HWND control : {edit_, status_, previous_, next_, close_})
     SendMessageW(control, WM_SETFONT, reinterpret_cast<WPARAM>(font_), TRUE);
   SetWindowSubclass(edit_, &FindBar::EditProc, 1, reinterpret_cast<DWORD_PTR>(this));
   return true;
@@ -126,7 +130,18 @@ void FindBar::Submit(bool forward) {
   const int length = GetWindowTextW(edit_, text, static_cast<int>(std::size(text)));
   if (length <= 0) return;
   last_.assign(text, static_cast<std::size_t>(length));
+  SetResult(0, 0);
   search_(last_, forward, false, true);
+}
+
+void FindBar::SetResult(int active, int count) {
+  if (!status_ || !IsWindow(status_)) return;
+  if (count <= 0) {
+    SetWindowTextW(status_, L"");
+    return;
+  }
+  const std::wstring label = std::to_wstring(active) + L"/" + std::to_wstring(count);
+  SetWindowTextW(status_, label.c_str());
 }
 
 bool FindBar::FindNext(bool forward) {
@@ -135,6 +150,7 @@ bool FindBar::FindNext(bool forward) {
     return true;
   }
   if (last_.empty() || !search_) return false;
+  SetResult(0, 0);
   search_(last_, forward, false, true);
   return true;
 }

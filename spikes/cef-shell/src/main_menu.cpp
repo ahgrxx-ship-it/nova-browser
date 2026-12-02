@@ -438,6 +438,10 @@ int ShowNortMenu(HWND owner, bool previous_restored, bool restore_at_start, bool
       tab_muted ? NortText(L"Unmute tab", L"Activar sonido")
                 : NortText(L"Mute tab", L"Silenciar pesta\u00f1a"));
   add(14, nort::Glyph::Import, NortText(L"Save workspace", L"Guardar espacio"));
+  add(15, nort::Glyph::Search, NortText(L"Search tabs", L"Buscar pesta\u00f1as"),
+      L"Ctrl+Shift+A");
+  add(16, nort::Glyph::Menu, NortText(L"Command center", L"Centro de mandos"),
+      L"Ctrl+K");
   if (!workspaces.empty()) {
     section(NortText(L"WORKSPACES", L"ESPACIOS"));
     std::size_t shown = 0;

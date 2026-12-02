@@ -1,80 +1,87 @@
-# HORIZON — estado de integración (Mission 029)
+# HORIZON — estado de integración (M0029 + M0031)
 
 ## Base y rama
 
-- Base real: `mission-028/atlas` (`85a46ad`), navegador CEF/Chromium 156 en
-  `spikes/cef-shell`. `main` conserva el scaffold antiguo y no se modifica.
-- Rama de trabajo: `mission-029/horizon` (integrada desde `c1571bb`).
-- `c1571bb` (scaffold Rust de 3 228 líneas, 88 pruebas) se conserva en el
-  historial. Su modelo `tabs/collection.rs` no se fusiona: duplicaba el
-  `TabManager` real. Solo se reutilizan sus reglas (fijadas contiguas, pila de
-  cierre acotada, búsqueda por título/URL, semillas de espacio), reimplementadas
-  sobre el modelo C++ que sí controla el navegador.
+- Navegador real: `spikes/cef-shell` sobre `mission-028/atlas` (`85a46ad`),
+  CEF/Chromium 156, Win32 y SQLite. `main` no se toca.
+- Rama: `mission-029/horizon`. `c1571bb` se conserva como primer padre del
+  merge; su modelo Rust de pestañas se retiró por duplicar `TabManager`.
+- Modelo único: `spikes/cef-shell/src/tab_manager.{h,cpp}`.
 
-## Auditoría de ATLAS
+## Estado por fase M0031
 
-- `TabManager` C++ (`tab_manager.h/.cpp`) es el único modelo de pestañas; el
-  `src/tabs/manager.rs` de Atlas es política sin shell y no se toca.
-- Ctrl+F/P/S y F3 ya existían en `page_commands.h` + `cef_page_commands.cpp`:
-  Chrome Runtime usa comandos nativos; Alloy dispone de `FindInPage`.
-- Importación de favoritos (HTML/JSON) y exportación ya existen en
-  `browser_data`/`storage` (`PreviewImport`, `ApplyImport`, `ExportBookmarks`).
-- Buscadores: Google/DuckDuckGo mediante `UseGoogleSearch()` y `omnibox.rs`.
-- Audio: CEF 156 expone silencio (`SetAudioMuted`), no "reproduciendo audio".
-- PiP y vista dividida no tienen API Alloy ni contenedor doble en el shell.
+| Fase | Estado | Detalle |
+| --- | --- | --- |
+| A | parcial | modelo único, Ctrl+F, recuento, menú contextual, Ctrl+Shift+T; PR/CI CEF dependen de GitHub |
+| B | implementado en modelo y menú | grupos, color, plegado, fijadas, duplicado, búsqueda, orden, selección múltiple, movimiento, duplicados, undo, protección de cierre |
+| C | parcial | espacios con tipo, renombrar, borrar, recuperar; sin persistencia SQLite |
+| D | no | PiP y vista dividida sin API Alloy/contenedor doble; audio solo silencio |
+| E | MVP | Ctrl+K: comandos, pestañas y espacios, recientes, todo local |
+| F | no | depende de Fortress/Recovery Engine para no duplicar |
+| G | no | Focus Mode requiere preferencias persistentes y UI |
+| H | no | reglas locales pendientes de diseño de Gravity |
+| I | auditoría | Atlas ya importa/exporta favoritos, historial, sesiones e impresión |
+| J | parcial | pruebas de latencia con 500 pestañas |
 
 ## Integrado en el modelo real
 
-- Ctrl+Shift+T: pila de cierre (25 entradas) con título, URL, fijada y grupo;
-  reapertura como pestaña pendiente que el shell materializa.
-- Pestañas fijadas contiguas al principio; desfijar devuelve al primer hueco.
-- Duplicar: copia metadatos tras el origen, sin crear vista hasta el bind.
-- Grupos: identificador estable por pestaña, sin reordenar; marcador `▣`.
-- Búsqueda de pestañas: `TabManager::Search`, insensible a mayúsculas.
-- Espacios de trabajo: instantánea con nombre (8 espacios, 64 pestañas),
-  reapertura como pestañas pendientes; 3 accesos visibles en el menú.
-- Silencio por pestaña mediante `CefBrowserHost::SetAudioMuted`.
-- Menú NORT: reabrir, duplicar, fijar/desfijar, silenciar, guardar espacio y
-  abrir espacios; indicadores `•` fijada, `▣` grupo, `×` silenciada.
+- Pila de cierre (25) con título, URL, fijada y grupo; Ctrl+Shift+T reabre.
+- Fijadas contiguas al frente; desfijar devuelve al primer hueco.
+- Duplicar conserva metadatos y espera al bind del navegador CEF.
+- Grupos con nombre, color 0..8, plegado y borrado sin cerrar pestañas.
+- Selección múltiple acotada a identificadores existentes; se conserva al
+  materializar una pestaña pendiente y se poda al cerrar.
+- Movimiento dentro del bloque (fijadas/no fijadas); orden por título o URL.
+- Detección de duplicados normalizando mayúsculas, `/` final y fragmento.
+- Undo acotado (20) para fijar, agrupar y mover; las pestañas cerradas se
+  recuperan con la pila de cierre.
+- Espacios: tipo (estudio, trabajo, gaming, personal, custom), renombrar,
+  borrar con recuperación acotada (5), apertura como pestañas pendientes.
+- Silencio por pestaña (`SetAudioMuted`), audible/mute en el modelo.
 
 ## Integrado en el shell
 
-- Ctrl+F en Alloy: barra nativa (`find_bar.cpp`) que envía el texto a
-  `FindInPage`; F3/Shift+F3 repiten con la última consulta. Chrome Runtime
-  conserva su burbuja nativa.
-- Ctrl+Shift+A: selector de pestañas con filtro en vivo sobre
-  `TabManager::Search`; Enter o doble clic selecciona la pestaña.
-- Nuevos archivos Win32 sin CEF: `find_bar.h/.cpp`; añadidos a `CMakeLists.txt`.
+- Ctrl+F en Alloy abre barra nativa y usa `FindInPage`; F3/Shift+F3 repiten.
+  `CefFindHandler::OnFindResult` alimenta el recuento `activa/total`.
+- Ctrl+Shift+A: selector de pestañas con filtro.
+- Ctrl+K: centro de mandos local (comandos, pestañas, espacios, recientes).
+- Menú NORT: reabrir, duplicar, fijar, silenciar, guardar/abrir espacio,
+  buscar pestañas, centro de mandos.
+- Menú contextual de pestaña: reabrir, duplicar, fijar, silenciar, nuevo grupo
+  o quitar del grupo, deshacer, cerrar.
+- Marcadores de tira: `•` fijada, `▣` grupo, `×` silenciada.
 
-## Pruebas ejecutadas en Cloud (Linux x64)
+## Pruebas ejecutadas en Cloud
 
-- `cargo test --locked`: 24 pruebas, 0 fallos (núcleo Rust de Atlas).
-- `tab_manager_test` (g++ 13, C++20): modelo completo, incluidos cierre,
-  fijadas, duplicado, grupos, búsqueda, espacios, audio y regresiones previas.
-- `page_commands_test` (g++ 13): atajos de contenido y de pestañas.
-- No se ha compilado ni ejecutado Windows/CEF en Cloud: sin MSVC, SDK ni
-  cabeceras CEF. La compilación real corresponde al CI Windows y a Codex.
+- `cargo test --locked`: 24/24.
+- `tab_manager_test` (g++ C++20): modelo completo, grupos, selección, orden,
+  duplicados, undo, espacios y regresiones previas.
+- `page_commands_test`: atajos de contenido, pestañas, búsqueda y Ctrl+K.
+- `tab_manager_perf_test`, 500 pestañas: 200 búsquedas 15 ms, 100 reórdenes
+  0 ms, orden por título 0 ms, 20 escaneos de duplicados 1 ms.
+- No se compiló ni ejecutó Windows/CEF en Cloud. Sin MSVC, SDK ni cabeceras.
 
 ## Límites declarados
 
-- CI Windows: ejecución solicitada al publicar; este host no puede leer sus
-  resultados (sin token/API). No se afirma compilación ni ejecución local de
-  NORT.
-- La barra de búsqueda no muestra recuento de coincidencias: requeriría
-  `CefFindHandler`; pendiente de validar en CI antes de afirmarlo.
-- Persistencia de fijadas, grupos y espacios en SQLite: pendiente (Fortress);
-  hoy viven en memoria de sesión y el guardado de sesión mantiene solo URL,
-  título y activa.
+- CI Windows/CEF: el push dispara `windows.yml`; `cef-prototype.yml` solo en PR.
+  Este host no puede leer resultados ni abrir PR (sin token). Codex compila.
+- Persistencia de fijadas, grupos, selección y espacios: Fortress. Hoy la
+  sesión guarda URL, título y activa.
+- Plegado de grupos: metadato listo; ocultar pestañas exige que la tira y la
+  selección usen identificadores en lugar de índices (Gravity/Codex).
+- Selección múltiple y movimiento entre grupos: modelo y undo listos; faltan
+  controles (Ctrl+clic, arrastrar) en la tira.
 - Indicador de audio en reproducción: CEF Alloy no lo expone; solo silencio.
-- PiP: sin API Alloy compatible; no se simula. Vista dividida: el shell usa un
-  contenedor por pestaña; requiere trabajo de composición (Gravity/Codex).
-- Impresión/guardado: ruta existente de Atlas (CEF nativo); sin cambios.
+- PiP y vista dividida: sin API compatible; no se simulan.
+- Recuento de búsqueda sin probar en runtime: requiere `CefFindHandler`.
+- Focus Mode, Time Machine y Smart Actions: pendientes; no se duplica el
+  Recovery Engine de Fortress.
 
 ## Coordinación
 
-- Gravity: controles Eclipse para barra de búsqueda, selector, fijadas y
-  grupos; el backend y los atajos ya están expuestos.
-- Codex: compilación integrada, acceso directo definitivo y verificación de
-  `CefBrowserHost::SetAudioMuted`/`FindInPage` en el runtime fijado.
-- Phantom: consumo de la pila de cierre y de espacios (8 × 64 metadatos).
-- Fortress: esquema de persistencia de fijadas/grupos/espacios.
+- Codex: compilar, verificar `CefFindHandler`, `SetAudioMuted` y los menús;
+  actualizar el acceso directo definitivo.
+- Gravity: controles de tira (fijadas, grupos plegables, selección múltiple),
+  barra de búsqueda y centro de mandos.
+- Fortress: esquema para fijadas/grupos/espacios y recuperación.
+- Phantom: latencia de tira con muchas pestañas.

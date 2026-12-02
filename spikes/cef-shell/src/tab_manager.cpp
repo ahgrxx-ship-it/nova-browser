@@ -2,12 +2,18 @@
 
 #include <algorithm>
 #include <cwctype>
+#include <unordered_map>
 
 namespace {
 std::wstring Fold(std::wstring value) {
   std::transform(value.begin(), value.end(), value.begin(),
                  [](wchar_t ch) { return static_cast<wchar_t>(std::towlower(ch)); });
   return value;
+}
+
+std::size_t PinnedCount(const std::vector<TabState>& tabs) {
+  return static_cast<std::size_t>(std::count_if(
+      tabs.begin(), tabs.end(), [](const TabState& tab) { return tab.pinned; }));
 }
 }  // namespace
 
@@ -23,6 +29,7 @@ bool TabManager::Remove(int id) {
   if (index < 0) return false;
   RecordClosed(tabs_[static_cast<std::size_t>(index)]);
   tabs_.erase(tabs_.begin() + index);
+  selected_.erase(std::remove(selected_.begin(), selected_.end(), id), selected_.end());
   if (active_id_ == id) {
     active_id_ = IdAt(index);
     if (!active_id_ && !tabs_.empty()) active_id_ = tabs_.back().id;
@@ -72,6 +79,9 @@ bool TabManager::BindPending(int placeholder, int browser_id) {
   tab->pending = false;
   tab->restoring = true;
   if (active_id_ == placeholder) active_id_ = browser_id;
+  for (auto& selected : selected_) {
+    if (selected == placeholder) selected = browser_id;
+  }
   return true;
 }
 
@@ -115,20 +125,27 @@ void TabManager::RecordClosed(const TabState& tab) {
   if (closed_.size() > kClosedLimit) closed_.erase(closed_.begin());
 }
 
-bool TabManager::SetPinned(int id, bool pinned) {
+void TabManager::RecordUndo(UndoEntry entry) {
+  undo_.push_back(entry);
+  if (undo_.size() > kUndoLimit) undo_.erase(undo_.begin());
+}
+
+bool TabManager::SetPinnedInternal(int id, bool pinned, bool record) {
   const int index = IndexOf(id);
   if (index < 0) return false;
-  TabState tab = std::move(tabs_[static_cast<std::size_t>(index)]);
-  if (tab.pinned == pinned) {
-    tabs_[static_cast<std::size_t>(index)] = std::move(tab);
-    return true;
-  }
+  auto& current = tabs_[static_cast<std::size_t>(index)];
+  if (current.pinned == pinned) return true;
+  if (record) RecordUndo(UndoEntry{UndoKind::Pin, id, current.pinned ? 1 : 0, 0});
+  TabState tab = std::move(current);
   tab.pinned = pinned;
   tabs_.erase(tabs_.begin() + index);
-  const auto pinned_end = std::count_if(tabs_.begin(), tabs_.end(),
-      [](const TabState& candidate) { return candidate.pinned; });
-  tabs_.insert(tabs_.begin() + pinned_end, std::move(tab));
+  const auto pinned_end = PinnedCount(tabs_);
+  tabs_.insert(tabs_.begin() + static_cast<std::ptrdiff_t>(pinned_end), std::move(tab));
   return true;
+}
+
+bool TabManager::SetPinned(int id, bool pinned) {
+  return SetPinnedInternal(id, pinned, true);
 }
 
 bool TabManager::Duplicate(int source, int new_id) {
@@ -166,17 +183,167 @@ bool TabManager::ReopenClosed(int id) {
   return true;
 }
 
+int TabManager::CreateGroup(std::wstring name, int color) {
+  if (groups_.size() >= kGroupLimit) return 0;
+  TabGroup group;
+  group.id = next_group_id_++;
+  group.name = name.empty() ? L"Group " + std::to_wstring(group.id) : std::move(name);
+  group.color = std::clamp(color, 0, kMaxGroupColor);
+  groups_.push_back(std::move(group));
+  return groups_.back().id;
+}
+
+bool TabManager::RenameGroup(int id, std::wstring name) {
+  if (name.empty()) return false;
+  for (auto& group : groups_) {
+    if (group.id != id) continue;
+    group.name = std::move(name);
+    return true;
+  }
+  return false;
+}
+
+bool TabManager::SetGroupColor(int id, int color) {
+  for (auto& group : groups_) {
+    if (group.id != id) continue;
+    group.color = std::clamp(color, 0, kMaxGroupColor);
+    return true;
+  }
+  return false;
+}
+
+bool TabManager::SetGroupCollapsed(int id, bool collapsed) {
+  for (auto& group : groups_) {
+    if (group.id != id) continue;
+    group.collapsed = collapsed;
+    return true;
+  }
+  return false;
+}
+
+bool TabManager::RemoveGroup(int id) {
+  const auto found = std::find_if(groups_.begin(), groups_.end(),
+      [id](const TabGroup& group) { return group.id == id; });
+  if (found == groups_.end()) return false;
+  for (auto& tab : tabs_) {
+    if (tab.group == id) tab.group = 0;
+  }
+  groups_.erase(found);
+  return true;
+}
+
+const TabGroup* TabManager::FindGroup(int id) const {
+  for (const auto& group : groups_) {
+    if (group.id == id) return &group;
+  }
+  return nullptr;
+}
+
 bool TabManager::AssignGroup(int id, int group) {
   auto* tab = Find(id);
   if (!tab || group < 0) return false;
   if (tab->group == group) return true;
+  RecordUndo(UndoEntry{UndoKind::Group, id, tab->group, 0});
   tab->group = group;
   return true;
+}
+
+bool TabManager::AssignGroupTo(const std::vector<int>& ids, int group) {
+  if (group < 0) return false;
+  bool changed = false;
+  for (const int id : ids) {
+    if (AssignGroup(id, group)) changed = true;
+  }
+  return changed;
 }
 
 int TabManager::GroupOf(int id) const {
   const auto* tab = Find(id);
   return tab ? tab->group : 0;
+}
+
+bool TabManager::MoveInternal(int id, std::size_t index, bool record) {
+  const int from = IndexOf(id);
+  if (from < 0) return false;
+  const auto pinned = PinnedCount(tabs_);
+  const bool in_pinned = tabs_[static_cast<std::size_t>(from)].pinned;
+  const std::size_t begin = in_pinned ? 0 : pinned;
+  const std::size_t end = in_pinned ? pinned : tabs_.size();
+  if (end <= begin) return false;
+  const std::size_t target = std::min(std::max(index, begin), end - 1);
+  if (target == static_cast<std::size_t>(from)) return true;
+  if (record) RecordUndo(UndoEntry{UndoKind::Move, id, 0, static_cast<std::size_t>(from)});
+  TabState tab = std::move(tabs_[static_cast<std::size_t>(from)]);
+  tabs_.erase(tabs_.begin() + from);
+  tabs_.insert(tabs_.begin() + static_cast<std::ptrdiff_t>(target), std::move(tab));
+  return true;
+}
+
+bool TabManager::Move(int id, std::size_t index) {
+  return MoveInternal(id, index, true);
+}
+
+void TabManager::SortBlock(std::size_t begin, std::size_t end, bool by_title) {
+  if (end <= begin || end > tabs_.size()) return;
+  std::stable_sort(tabs_.begin() + static_cast<std::ptrdiff_t>(begin),
+                   tabs_.begin() + static_cast<std::ptrdiff_t>(end),
+                   [by_title](const TabState& left, const TabState& right) {
+                     const auto a = Fold(by_title ? left.title : left.address);
+                     const auto b = Fold(by_title ? right.title : right.address);
+                     return a == b ? left.id < right.id : a < b;
+                   });
+}
+
+void TabManager::SortByTitle() {
+  const auto pinned = PinnedCount(tabs_);
+  SortBlock(0, pinned, true);
+  SortBlock(pinned, tabs_.size(), true);
+}
+
+void TabManager::SortByAddress() {
+  const auto pinned = PinnedCount(tabs_);
+  SortBlock(0, pinned, false);
+  SortBlock(pinned, tabs_.size(), false);
+}
+
+void TabManager::SetSelection(std::vector<int> ids) {
+  selected_.clear();
+  for (const int id : ids) {
+    if (!Find(id)) continue;
+    if (std::find(selected_.begin(), selected_.end(), id) == selected_.end())
+      selected_.push_back(id);
+  }
+}
+
+void TabManager::ToggleSelection(int id) {
+  if (!Find(id)) return;
+  const auto found = std::find(selected_.begin(), selected_.end(), id);
+  if (found == selected_.end()) selected_.push_back(id);
+  else selected_.erase(found);
+}
+
+void TabManager::ClearSelection() {
+  selected_.clear();
+}
+
+std::vector<int> TabManager::Duplicates() const {
+  std::unordered_map<std::wstring, int> seen;
+  std::vector<int> duplicates;
+  for (const auto& tab : tabs_) {
+    const auto address = NormalizedAddress(tab.address);
+    if (address.empty()) continue;
+    const auto inserted = seen.emplace(address, tab.id).second;
+    if (!inserted) duplicates.push_back(tab.id);
+  }
+  return duplicates;
+}
+
+std::wstring TabManager::NormalizedAddress(const std::wstring& address) {
+  auto value = Fold(address);
+  const auto fragment = value.find(L'#');
+  if (fragment != std::wstring::npos) value.erase(fragment);
+  while (!value.empty() && value.back() == L'/') value.pop_back();
+  return value;
 }
 
 std::vector<int> TabManager::Search(const std::wstring& query) const {
@@ -191,23 +358,58 @@ std::vector<int> TabManager::Search(const std::wstring& query) const {
   return matches;
 }
 
-bool TabManager::SaveWorkspace(const std::wstring& name) {
+bool TabManager::SaveWorkspace(const std::wstring& name, WorkspaceKind kind) {
   if (name.empty() || tabs_.empty() || tabs_.size() > kWorkspaceTabLimit) return false;
   auto found = std::find_if(workspaces_.begin(), workspaces_.end(),
       [&name](const Workspace& workspace) { return workspace.name == name; });
   if (found == workspaces_.end()) {
     if (workspaces_.size() >= kWorkspaceLimit) return false;
-    workspaces_.push_back(Workspace{name, {}});
+    workspaces_.push_back(Workspace{name, kind, {}});
     found = workspaces_.end() - 1;
+  } else {
+    found->kind = kind;
   }
   std::vector<TabSeed> seeds;
   seeds.reserve(tabs_.size());
   for (const auto& tab : tabs_) {
-    if (tab.address.empty()) continue;  // NORT Home reopens from its address.
     seeds.push_back(TabSeed{tab.title, tab.address, tab.pinned, tab.group});
   }
   if (seeds.empty()) return false;
   found->tabs = std::move(seeds);
+  return true;
+}
+
+bool TabManager::RenameWorkspace(const std::wstring& from, const std::wstring& to) {
+  if (to.empty() || from == to) return false;
+  const auto source = std::find_if(workspaces_.begin(), workspaces_.end(),
+      [&from](const Workspace& workspace) { return workspace.name == from; });
+  if (source == workspaces_.end()) return false;
+  const bool taken = std::any_of(workspaces_.begin(), workspaces_.end(),
+      [&to](const Workspace& workspace) { return workspace.name == to; });
+  if (taken) return false;
+  source->name = to;
+  return true;
+}
+
+bool TabManager::DeleteWorkspace(const std::wstring& name) {
+  const auto found = std::find_if(workspaces_.begin(), workspaces_.end(),
+      [&name](const Workspace& workspace) { return workspace.name == name; });
+  if (found == workspaces_.end()) return false;
+  closed_workspaces_.push_back(*found);
+  if (closed_workspaces_.size() > kClosedWorkspaceLimit) closed_workspaces_.erase(
+      closed_workspaces_.begin());
+  workspaces_.erase(found);
+  return true;
+}
+
+bool TabManager::RestoreClosedWorkspace() {
+  if (closed_workspaces_.empty()) return false;
+  Workspace workspace = std::move(closed_workspaces_.back());
+  closed_workspaces_.pop_back();
+  const bool taken = std::any_of(workspaces_.begin(), workspaces_.end(),
+      [&workspace](const Workspace& existing) { return existing.name == workspace.name; });
+  if (taken || workspaces_.size() >= kWorkspaceLimit) return false;
+  workspaces_.push_back(std::move(workspace));
   return true;
 }
 
@@ -231,6 +433,24 @@ bool TabManager::OpenWorkspace(const std::wstring& name, int first_id,
   }
   active_id_ = first_id;
   return true;
+}
+
+bool TabManager::Undo() {
+  while (!undo_.empty()) {
+    const auto entry = undo_.back();
+    undo_.pop_back();
+    if (!Find(entry.id)) continue;  // Closed tabs are handled by ReopenClosed.
+    switch (entry.kind) {
+      case UndoKind::Pin:
+        return SetPinnedInternal(entry.id, entry.value != 0, false);
+      case UndoKind::Group:
+        Find(entry.id)->group = entry.value;
+        return true;
+      case UndoKind::Move:
+        return MoveInternal(entry.id, entry.index, false);
+    }
+  }
+  return false;
 }
 
 void TabManager::SetMuted(int id, bool muted) {
@@ -261,5 +481,8 @@ bool TabManager::Park(int id, int placeholder) {
   tab->visit_written = false;
   tab->completed_url.clear();
   if (active_id_ == id) active_id_ = placeholder;
+  for (auto& selected : selected_) {
+    if (selected == id) selected = placeholder;
+  }
   return true;
 }

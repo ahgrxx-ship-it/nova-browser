@@ -228,4 +228,132 @@ int main() {
     audio.SetAudible(9, true);
     if (!Check(!audio.Find(9), "audio updates ignore unknown tabs")) return 1;
   }
+
+  // Group registry: names, colors, collapse, removal without closing tabs.
+  {
+    TabManager groups;
+    groups.Add(1); groups.Add(2); groups.Add(3);
+    const int research = groups.CreateGroup(L"Research", 3);
+    const int media = groups.CreateGroup(L"", 99);
+    if (!Check(research > 0 && media > 0 && research != media &&
+               groups.FindGroup(media)->name == L"Group " + std::to_wstring(media) &&
+               groups.FindGroup(media)->color == TabManager::kMaxGroupColor,
+               "group creation defaults and color clamping")) return 1;
+    if (!Check(groups.AssignGroupTo({1, 2}, research) && groups.GroupOf(1) == research &&
+               groups.GroupOf(2) == research && groups.GroupOf(3) == 0,
+               "batch group assignment")) return 1;
+    if (!Check(groups.RenameGroup(research, L"Papers") &&
+               groups.FindGroup(research)->name == L"Papers" &&
+               groups.SetGroupColor(research, 5) && groups.FindGroup(research)->color == 5 &&
+               groups.SetGroupCollapsed(research, true) &&
+               groups.FindGroup(research)->collapsed && !groups.RenameGroup(999, L"x") &&
+               !groups.RenameGroup(research, L""), "group metadata updates")) return 1;
+    if (!Check(groups.RemoveGroup(research) && groups.GroupOf(1) == 0 &&
+               groups.GroupOf(2) == 0 && groups.Tabs().size() == 3 &&
+               !groups.RemoveGroup(research), "removing a group keeps its tabs")) return 1;
+    for (int index = 0; index < 24; ++index) groups.CreateGroup(L"G", 1);
+    if (!Check(groups.CreateGroup(L"overflow", 1) == 0,
+               "group count is bounded")) return 1;
+  }
+
+  // Ordering respects the pinned block and is reversible.
+  {
+    TabManager order;
+    order.Add(1); order.Add(2); order.Add(3);
+    if (!Check(order.Move(3, 0) && order.IdAt(0) == 3 && order.IdAt(1) == 1 &&
+               order.Undo() && order.IdAt(0) == 1 && order.IdAt(2) == 3,
+               "move and undo inside the unpinned block")) return 1;
+    order.SetPinned(2, true);
+    if (!Check(order.IdAt(0) == 2 && order.Move(2, 2) && order.IdAt(0) == 2 &&
+               order.Move(1, 0) && order.IdAt(1) == 1,
+               "pinned tabs cannot leave or accept unpinned positions")) return 1;
+    TabManager sorted;
+    sorted.Add(1); sorted.Add(2); sorted.Add(3); sorted.Add(4);
+    sorted.Find(1)->title = L"Zulu"; sorted.Find(1)->address = L"https://z.example/";
+    sorted.Find(2)->title = L"alpha"; sorted.Find(2)->address = L"https://a.example/";
+    sorted.Find(3)->title = L"Beta"; sorted.Find(3)->address = L"https://b.example/";
+    sorted.Find(4)->title = L"Pinned"; sorted.Find(4)->address = L"https://p.example/";
+    sorted.SetPinned(4, true);
+    sorted.SortByTitle();
+    std::vector<int> titles;
+    for (const auto& tab : sorted.Tabs()) titles.push_back(tab.id);
+    if (!Check(titles == std::vector<int>({4, 2, 3, 1}), "title sort keeps pinned first")) return 1;
+    sorted.SortByAddress();
+    titles.clear();
+    for (const auto& tab : sorted.Tabs()) titles.push_back(tab.id);
+    if (!Check(titles == std::vector<int>({4, 2, 3, 1}), "address sort is stable")) return 1;
+  }
+
+  // Selection survives rebinding and drops closed or unknown identifiers.
+  {
+    TabManager selection;
+    selection.Add(1); selection.Add(2); selection.Add(3);
+    selection.SetSelection({2, 9, 2, 1});
+    if (!Check(selection.Selected().size() == 2 && selection.Selected()[0] == 2 &&
+               selection.Selected()[1] == 1, "selection filters duplicates and unknown ids")) return 1;
+    selection.ToggleSelection(2);
+    selection.ToggleSelection(3);
+    if (!Check(selection.Selected() == std::vector<int>({1, 3}), "selection toggles")) return 1;
+    selection.Remove(3);
+    if (!Check(selection.Selected() == std::vector<int>({1}), "close prunes selection")) return 1;
+    selection.Find(1)->pending = true;
+    if (!Check(selection.BindPending(1, 7) && selection.Selected() == std::vector<int>({7}),
+               "bind keeps selection on the real browser id")) return 1;
+    selection.ClearSelection();
+    if (!Check(selection.Selected().empty(), "selection can be cleared")) return 1;
+  }
+
+  // Duplicate detection normalizes case, trailing slashes and fragments.
+  {
+    TabManager duplicates;
+    duplicates.Add(1); duplicates.Add(2); duplicates.Add(3); duplicates.Add(4);
+    duplicates.Add(5);
+    duplicates.Find(1)->address = L"https://example.com/Page";
+    duplicates.Find(2)->address = L"https://example.com/page/";
+    duplicates.Find(3)->address = L"https://example.com/page#section";
+    duplicates.Find(4)->address = L"https://other.example/";
+    if (!Check(duplicates.Duplicates() == std::vector<int>({2, 3}),
+               "duplicates are later repeats of the same address")) return 1;
+    duplicates.Find(5)->address.clear();
+    if (!Check(duplicates.Duplicates() == std::vector<int>({2, 3}),
+               "home tabs are not duplicates")) return 1;
+  }
+
+  // Undo covers pin, group and order; stale entries are skipped.
+  {
+    TabManager undo;
+    undo.Add(1); undo.Add(2); undo.Add(3);
+    if (!Check(!undo.Undo(), "empty undo")) return 1;
+    undo.SetPinned(2, true);
+    undo.AssignGroup(2, 4);
+    undo.Move(3, 1);
+    if (!Check(undo.Undo() && undo.Undo() && undo.Undo() &&
+               !undo.Find(2)->pinned && undo.GroupOf(2) == 0 && undo.IdAt(2) == 3,
+               "undo reverts order, group and pin")) return 1;
+    undo.SetPinned(1, true);
+    undo.Remove(1);
+    if (!Check(!undo.Undo(), "undo skips closed tabs")) return 1;
+  }
+
+  // Workspace lifecycle: kinds, rename, delete and bounded recovery.
+  {
+    TabManager spaces;
+    spaces.Add(1); spaces.Add(2);
+    spaces.Find(1)->address = L"https://study.example/";
+    spaces.Find(2)->address = L"https://work.example/";
+    if (!Check(spaces.SaveWorkspace(L"Study", WorkspaceKind::Study) &&
+               spaces.Workspaces().front().kind == WorkspaceKind::Study &&
+               spaces.SaveWorkspace(L"Study", WorkspaceKind::Work) &&
+               spaces.Workspaces().front().kind == WorkspaceKind::Work,
+               "workspace kind is stored and updated")) return 1;
+    if (!Check(spaces.RenameWorkspace(L"Study", L"Focus") &&
+               spaces.Workspaces().front().name == L"Focus" &&
+               !spaces.RenameWorkspace(L"Focus", L"Focus") &&
+               !spaces.RenameWorkspace(L"Missing", L"Other"), "workspace rename")) return 1;
+    if (!Check(spaces.DeleteWorkspace(L"Focus") && spaces.Workspaces().empty() &&
+               spaces.ClosedWorkspaceCount() == 1 && spaces.RestoreClosedWorkspace() &&
+               spaces.Workspaces().size() == 1 && spaces.ClosedWorkspaceCount() == 0 &&
+               !spaces.RestoreClosedWorkspace(), "workspace delete and recovery")) return 1;
+    if (!Check(!spaces.SaveWorkspace(L""), "empty workspace name is rejected")) return 1;
+  }
 }

@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <cwctype>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -155,6 +156,7 @@ class CefHost final : public BrowserCommands,
                       public CefDisplayHandler,
                       public CefLoadHandler,
                       public CefKeyboardHandler,
+                      public CefFindHandler,
                       public CefJSDialogHandler,
                       public CefRequestHandler,
                       public CefDownloadHandler {
@@ -253,6 +255,8 @@ class CefHost final : public BrowserCommands,
     if (selected == 12) { TogglePinnedTab(); return; }
     if (selected == 13) { ToggleMuteTab(); return; }
     if (selected == 14) { SaveWorkspace(); return; }
+    if (selected == 15) { SearchTabs(); return; }
+    if (selected == 16) { CommandCenter(); return; }
     if (selected >= 20 && selected < 20 + static_cast<int>(std::min<std::size_t>(3, workspace_names.size()))) {
       OpenWorkspace(workspace_names[static_cast<std::size_t>(selected - 20)]);
       return;
@@ -380,6 +384,65 @@ class CefHost final : public BrowserCommands,
     if (tabs_.Select(id) || (tab && tab->pending)) RefreshActive(true);
   }
 
+  // Right-click on the native tab strip. The manager owns every decision so
+  // the menu stays a thin projection of the single tab model.
+  void ShowTabMenu(std::size_t index, POINT screen) override {
+    if (shutting_down_) return;
+    const int id = tabs_.IdAt(index);
+    const auto* tab = tabs_.Find(id);
+    if (!tab) return;
+    if (tabs_.ActiveId() != id) { tabs_.Select(id); RefreshActive(false); }
+    HMENU menu = CreatePopupMenu();
+    if (!menu) return;
+    const bool grouped = tab->group > 0;
+    AppendMenuW(menu, MF_STRING | (tabs_.ClosedCount() ? 0u : MF_GRAYED), 1,
+                NortText(L"Reopen closed tab", L"Reabrir pesta\u00f1a cerrada"));
+    AppendMenuW(menu, MF_STRING, 2, NortText(L"Duplicate tab", L"Duplicar pesta\u00f1a"));
+    AppendMenuW(menu, MF_STRING, 3,
+                tab->pinned ? NortText(L"Unpin tab", L"Desfijar pesta\u00f1a")
+                            : NortText(L"Pin tab", L"Fijar pesta\u00f1a"));
+    AppendMenuW(menu, MF_STRING, 4,
+                tab->muted ? NortText(L"Unmute tab", L"Activar sonido")
+                           : NortText(L"Mute tab", L"Silenciar pesta\u00f1a"));
+    if (grouped)
+      AppendMenuW(menu, MF_STRING, 7, NortText(L"Remove from group", L"Quitar del grupo"));
+    else
+      AppendMenuW(menu, MF_STRING, 6, NortText(L"New group from tab", L"Nuevo grupo con esta pesta\u00f1a"));
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, MF_STRING | (tabs_.UndoCount() ? 0u : MF_GRAYED), 8,
+                NortText(L"Undo", L"Deshacer"));
+    AppendMenuW(menu, MF_STRING, 5, NortText(L"Close tab", L"Cerrar pesta\u00f1a"));
+    const UINT chosen = TrackPopupMenu(menu,
+        TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY, screen.x, screen.y, 0,
+        shell_.Window(), nullptr);
+    DestroyMenu(menu);
+    switch (chosen) {
+      case 1: ReopenClosedTab(); break;
+      case 2: DuplicateTab(); break;
+      case 3: TogglePinnedTab(); break;
+      case 4: ToggleMuteTab(); break;
+      case 5: CloseBrowserTab(id); break;
+      case 6: {
+        const int group = tabs_.CreateGroup(tab->title.substr(0, 32), id % 9);
+        if (group > 0 && tabs_.AssignGroup(id, group)) {
+          RefreshTabs();
+          shell_.SetStatus(NortText(L"Group created", L"Grupo creado"));
+        } else {
+          shell_.SetStatus(NortText(L"Group limit reached", L"L\u00edmite de grupos alcanzado"));
+        }
+        break;
+      }
+      case 7:
+        tabs_.AssignGroup(id, 0);
+        RefreshTabs();
+        break;
+      case 8:
+        if (tabs_.Undo()) RefreshTabs();
+        break;
+      default: break;
+    }
+  }
+
   void CycleTab(bool backwards) override {
     if (!shutting_down_ && tabs_.Cycle(backwards)) RefreshActive(true);
   }
@@ -392,6 +455,13 @@ class CefHost final : public BrowserCommands,
     }
     ++next_pending_id_;
     RefreshTabs();  // Materializes the restored tab as the active pending tab.
+  }
+
+  void CommandCenter() override {
+    if (shutting_down_) return;
+    tab_search_.Show(shell_.Window(),
+        [this](const std::wstring& query) { return PaletteRows(query); },
+        [this](int id) { RunPaletteItem(id); });
   }
 
   void SearchTabs() override {
@@ -532,6 +602,149 @@ class CefHost final : public BrowserCommands,
     downloads_.CancelAndThen(id, std::move(close));
   }
 
+  enum PaletteCommand {
+    kPaletteNewTab = -1,
+    kPaletteReopen = -2,
+    kPaletteDuplicate = -3,
+    kPalettePin = -4,
+    kPaletteMute = -5,
+    kPaletteSearchTabs = -6,
+    kPaletteSaveWorkspace = -7,
+    kPaletteUndo = -8,
+    kPaletteSettings = -9,
+    kPaletteDownloads = -10,
+    kPaletteHistory = -11,
+    kPaletteFavorites = -12,
+    kPaletteCloseTab = -13
+  };
+
+  static const std::vector<int>& PaletteCommands() {
+    static const std::vector<int> commands{
+        kPaletteNewTab, kPaletteReopen, kPaletteDuplicate, kPalettePin,
+        kPaletteMute, kPaletteSearchTabs, kPaletteSaveWorkspace, kPaletteUndo,
+        kPaletteSettings, kPaletteDownloads, kPaletteHistory, kPaletteFavorites,
+        kPaletteCloseTab};
+    return commands;
+  }
+
+  static std::wstring Lower(std::wstring value) {
+    std::transform(value.begin(), value.end(), value.begin(),
+                   [](wchar_t ch) { return static_cast<wchar_t>(std::towlower(ch)); });
+    return value;
+  }
+
+  std::wstring CommandLabel(int code) const {
+    switch (code) {
+      case kPaletteNewTab: return NortText(L"New tab", L"Nueva pesta\u00f1a");
+      case kPaletteReopen: return NortText(L"Reopen closed tab", L"Reabrir pesta\u00f1a cerrada");
+      case kPaletteDuplicate: return NortText(L"Duplicate tab", L"Duplicar pesta\u00f1a");
+      case kPalettePin: return NortText(L"Pin or unpin tab", L"Fijar o desfijar pesta\u00f1a");
+      case kPaletteMute: return NortText(L"Mute or unmute tab", L"Silenciar pesta\u00f1a");
+      case kPaletteSearchTabs: return NortText(L"Search tabs", L"Buscar pesta\u00f1as");
+      case kPaletteSaveWorkspace: return NortText(L"Save workspace", L"Guardar espacio");
+      case kPaletteUndo: return NortText(L"Undo tab action", L"Deshacer acci\u00f3n de pesta\u00f1a");
+      case kPaletteSettings: return NortText(L"Open settings", L"Abrir ajustes");
+      case kPaletteDownloads: return NortText(L"Open downloads", L"Abrir descargas");
+      case kPaletteHistory: return NortText(L"Open history", L"Abrir historial");
+      case kPaletteFavorites: return NortText(L"Open favorites", L"Abrir favoritos");
+      case kPaletteCloseTab: return NortText(L"Close tab", L"Cerrar pesta\u00f1a");
+      default: return L"";
+    }
+  }
+
+  std::wstring CommandHint(int code) const {
+    switch (code) {
+      case kPaletteNewTab: return L"Ctrl+T";
+      case kPaletteReopen: return L"Ctrl+Shift+T";
+      case kPaletteSearchTabs: return L"Ctrl+Shift+A";
+      case kPaletteDownloads: return L"Ctrl+J";
+      case kPaletteCloseTab: return L"Ctrl+W";
+      default: return L"";
+    }
+  }
+
+  std::vector<TabSearchRow> PaletteRows(const std::wstring& query) const {
+    std::vector<TabSearchRow> rows;
+    const auto needle = Lower(query);
+    const auto matches = [&needle](const std::wstring& value) {
+      return needle.empty() || Lower(value).find(needle) != std::wstring::npos;
+    };
+    if (needle.empty()) {
+      for (const int code : recent_commands_)
+        rows.push_back(TabSearchRow{code, -1, CommandLabel(code),
+                                    NortText(L"Recent", L"Reciente")});
+      for (const int code : PaletteCommands()) {
+        if (std::find(recent_commands_.begin(), recent_commands_.end(), code) !=
+            recent_commands_.end()) continue;
+        rows.push_back(TabSearchRow{code, -1, CommandLabel(code), CommandHint(code)});
+      }
+      return rows;
+    }
+    for (const int code : PaletteCommands()) {
+      if (matches(CommandLabel(code)))
+        rows.push_back(TabSearchRow{code, -1, CommandLabel(code), CommandHint(code)});
+    }
+    for (const int id : tabs_.Search(query)) {
+      if (rows.size() >= 40) break;
+      const auto* tab = tabs_.Find(id);
+      if (!tab) continue;
+      rows.push_back(TabSearchRow{id, tabs_.IndexOf(id), tab->title, tab->address});
+    }
+    for (std::size_t index = 0; index < tabs_.Workspaces().size(); ++index) {
+      const auto& workspace = tabs_.Workspaces()[index];
+      if (!matches(workspace.name)) continue;
+      rows.push_back(TabSearchRow{-1000 - static_cast<int>(index), -1, workspace.name,
+                                  NortText(L"Workspace", L"Espacio")});
+    }
+    return rows;
+  }
+
+  void RunPaletteItem(int id) {
+    if (id <= -1000) {
+      const auto index = static_cast<std::size_t>(-1000 - id);
+      if (index < tabs_.Workspaces().size()) OpenWorkspace(tabs_.Workspaces()[index].name);
+      return;
+    }
+    if (id < 0) {
+      RunCommand(id);
+      return;
+    }
+    if (!tabs_.Find(id)) return;
+    tabs_.Select(id);
+    RefreshActive(true);
+  }
+
+  void RunCommand(int code) {
+    const auto& commands = PaletteCommands();
+    if (std::find(commands.begin(), commands.end(), code) != commands.end()) {
+      recent_commands_.erase(
+          std::remove(recent_commands_.begin(), recent_commands_.end(), code),
+          recent_commands_.end());
+      recent_commands_.insert(recent_commands_.begin(), code);
+      if (recent_commands_.size() > 6) recent_commands_.pop_back();
+    }
+    switch (code) {
+      case kPaletteNewTab: NewTab(); break;
+      case kPaletteReopen: ReopenClosedTab(); break;
+      case kPaletteDuplicate: DuplicateTab(); break;
+      case kPalettePin: TogglePinnedTab(); break;
+      case kPaletteMute: ToggleMuteTab(); break;
+      case kPaletteSearchTabs: SearchTabs(); break;
+      case kPaletteSaveWorkspace: SaveWorkspace(); break;
+      case kPaletteUndo: if (tabs_.Undo()) RefreshTabs(); break;
+      case kPaletteSettings: OpenSettings(); break;
+      case kPaletteDownloads: OpenDownloads(); break;
+      case kPaletteHistory:
+      case kPaletteFavorites:
+        library_.Show(shell_.Window(), code == kPaletteHistory,
+            [this](std::wstring url) { Navigate(url); },
+            [this] { CheckFavorite(true); });
+        break;
+      case kPaletteCloseTab: CloseActiveTab(); break;
+      default: break;
+    }
+  }
+
   void ShowFindBar() {
     find_bar_.Show(shell_.Window(), [this](const std::wstring& text, bool forward,
                                            bool match_case, bool next) {
@@ -623,7 +836,14 @@ class CefHost final : public BrowserCommands,
   CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
   CefRefPtr<CefDownloadHandler> GetDownloadHandler() override { return this; }
   CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override { return this; }
+  CefRefPtr<CefFindHandler> GetFindHandler() override { return this; }
   CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return this; }
+
+  void OnFindResult(CefRefPtr<CefBrowser> browser, int, int count,
+                    const CefRect&, int activeMatchOrdinal, bool) override {
+    if (browser && browser->GetIdentifier() != tabs_.ActiveId()) return;
+    find_bar_.SetResult(activeMatchOrdinal, count);
+  }
 
   void OnAfterCreated(CefRefPtr<CefBrowser> browser) override {
     const HWND parent = GetParent(browser->GetHost()->GetWindowHandle());
@@ -1312,6 +1532,7 @@ class CefHost final : public BrowserCommands,
   std::uint32_t startup_session_request_ = 0;
   std::uint32_t previous_session_request_ = 0;
   std::string saved_session_;
+  std::vector<int> recent_commands_;
   IMPLEMENT_REFCOUNTING(CefHost);
 };
 

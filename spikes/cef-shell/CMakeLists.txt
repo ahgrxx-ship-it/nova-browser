@@ -112,6 +112,12 @@ target_include_directories(tab_manager_test PRIVATE src)
 add_test(NAME tab_manager COMMAND tab_manager_test)
 set_tests_properties(tab_manager PROPERTIES TIMEOUT 15)
 
+add_executable(tab_manager_perf_test tests/tab_manager_perf_test.cpp src/tab_manager.cpp)
+target_compile_features(tab_manager_perf_test PRIVATE cxx_std_20)
+target_include_directories(tab_manager_perf_test PRIVATE src)
+add_test(NAME tab_manager_perf COMMAND tab_manager_perf_test)
+set_tests_properties(tab_manager_perf PROPERTIES TIMEOUT 30)
+
 add_executable(nort-connected WIN32 src/connected_main.cpp resources/connected.rc)
 target_compile_features(nort-connected PRIVATE cxx_std_20)
 target_include_directories(nort-connected PRIVATE resources)

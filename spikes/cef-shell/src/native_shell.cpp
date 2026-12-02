@@ -205,7 +205,7 @@ enum ControlId { kBack = 100, kForward, kReload, kAddress, kGo, kTabs, kNewTab,
                  kSidebarHome, kSidebarFavorites, kSidebarHistory, kSidebarDownloads,
                  kSidebarExtensions, kSidebarPerformance, kSidebarSync, kSidebarProfile, kSidebarSettings };
 constexpr UINT_PTR kSuggestionTimer=1;
-enum Shortcut { kOpen, kClose, kNext, kPrevious, kLocation, kShowDownloads, kReopen, kTabSearch };
+enum Shortcut { kOpen, kClose, kNext, kPrevious, kLocation, kShowDownloads, kReopen, kTabSearch, kCommandCenter };
 constexpr UINT kShortcutMessage = WM_APP + 1;
 constexpr UINT kFinishTabCloseMessage = WM_APP + 2;
 constexpr UINT kContinueWindowCloseMessage = WM_APP + 3;
@@ -805,6 +805,16 @@ LRESULT CALLBACK NativeShell::SurfaceProc(HWND window, UINT message, WPARAM wpar
       return 0;
     }
     if (message == WM_ERASEBKGND) return 1;
+    if (message == WM_RBUTTONUP) {
+      TCHITTESTINFO hit{{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)}, 0};
+      const int index = TabCtrl_HitTest(window, &hit);
+      if (index >= 0) {
+        POINT screen{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+        ClientToScreen(window, &screen);
+        shell->browser_.ShowTabMenu(static_cast<std::size_t>(index), screen);
+      }
+      return 0;
+    }
     if (message == WM_LBUTTONDOWN || message == WM_LBUTTONUP || message == WM_MOUSEMOVE) {
       TCHITTESTINFO hit{{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)}, 0};
       const int index = TabCtrl_HitTest(window, &hit);
@@ -1093,6 +1103,7 @@ bool NativeShell::PostShortcut(int key, bool control, bool shift, bool alt, bool
       case nort::atlas::TabCommand::PreviousTab: shortcut = kPrevious; break;
       case nort::atlas::TabCommand::ReopenClosed: shortcut = kReopen; break;
       case nort::atlas::TabCommand::SearchTabs: shortcut = kTabSearch; break;
+      case nort::atlas::TabCommand::CommandCenter: shortcut = kCommandCenter; break;
       default: return false;
     }
   }
@@ -1394,6 +1405,7 @@ LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
         case kPrevious: browser_.CycleTab(true); return 0;
         case kReopen: browser_.ReopenClosedTab(); return 0;
         case kTabSearch: browser_.SearchTabs(); return 0;
+        case kCommandCenter: browser_.CommandCenter(); return 0;
       }
       return 0;
     case kFinishTabCloseMessage:
