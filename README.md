@@ -1,158 +1,111 @@
-# NORT Browser
+<div align="center">
 
-**More speed. Less waste.**
+[English](#english) · [Español](#espanol)
 
-Formerly NOVA Browser. The private repository retains the name `nova-browser`.
+# N O R T
 
-NORT is a Windows-first browser project focused on making modest computers (4 GB, 8 GB, and 16 GB RAM) feel fast while browsing: quick startup, immediate interface response, fluid tab switching, intelligent memory management, progressive session restore, strong web compatibility, a clean premium interface, and credible security and privacy.
+### More speed. Less waste.
 
-> **Honest status:** this repository is an audited development foundation, not a usable browser. It does not embed Chromium, render web pages, provide a desktop GUI, or support extensions. No benchmark results exist yet. The current Rust scaffold contains policy types and tests only.
+A Windows-first browser. Built for a lighter everyday experience.
 
-## What this repository is
+**[↓ Download for Windows](#download)** · [Releases](https://github.com/ahgrxx-ship-it/nova-browser/releases)
 
-- A documented product and engineering foundation for NORT.
-- A pure Rust policy scaffold: tab state, suspension eligibility, resource-pressure policy, navigation/profile validation, configuration types.
-- A record of the engine decision: CEF for a timeboxed feasibility spike, Rust for coordination/policy, native shell for browser chrome, no full Chromium fork authorized.
-- A benchmark and security plan designed to prevent invented performance or safety claims.
+Windows x64 · Chromium · Rust · Private preview
 
-## What this repository is not
+</div>
 
-- A browser.
-- A Chromium fork.
-- A CEF integration.
-- A performance result.
-- A privacy or security guarantee.
-- A promise of Chrome extension compatibility.
+---
 
-## Product principles
+<a id="english"></a>
 
-- Prioritize the active tab and user input over nonessential background work.
-- Restore sessions progressively; make the selected tab usable first.
-- Reduce unnecessary background work without losing user data.
-- Never disable sandboxing or Site Isolation for a benchmark.
-- Preserve web compatibility; do not fake web-platform features.
-- Measure performance on repeatable workloads; never invent benchmark results.
-- Keep the interface modern, accessible, and free of promotional clutter.
-- No undisclosed telemetry; local diagnostics by default.
+## English
 
-## Architecture summary
+NORT brings a native Windows interface together with Chromium and Rust-based resource management. Designed for everyday browsing, especially on modest hardware.
 
-The proposed architecture is staged:
+**Less clutter. More room for what matters.**
 
-1. **CEF feasibility spike (Phase 1).** A minimal windowed browser used to measure navigation, rendering, downloads, permissions, sandboxing, Site Isolation, extension limits, media/DRM, startup, memory, and update viability.
-2. **Rust coordination core.** Tab lifecycle, session journal, progressive-restore scheduler, resource-pressure policy, settings, and diagnostics. Rust does not render pages or replace Chromium internals.
-3. **Native Windows shell.** Tab strip, address bar, menus, settings, and accessibility. The alpha should not use a second web runtime for browser chrome.
-4. **Evidence-gated product decision.** CEF becomes the product engine only if the spike passes the gates. A full Chromium fork is not authorized. A thin fork is a later option only with a funded build/security-update plan.
+| | |
+| :--- | :--- |
+| **Feather Engine** | Adaptive resource policies and progressive session restoration. |
+| **Native experience** | Windows controls, local profiles, tabs and an address bar with local suggestions. |
+| **Everyday essentials** | Bookmarks, history and downloads. |
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for the full decision, alternatives, and consequences.
+<a id="download"></a>
 
-## Documentation
+### Download
 
-| Document | Purpose |
-|---|---|
-| [ARCHITECTURE.md](ARCHITECTURE.md) | ADR-0001: engine and shell strategy, component model, security boundaries, decision gates. |
-| [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md) | Testable requirements for performance, tab lifecycle, Feather Engine, restore, UI, compatibility, privacy, security, reliability, and release gates. |
-| [ROADMAP.md](ROADMAP.md) | Ten phases with dependencies, exit criteria, and current status. |
-| [MARKET_RESEARCH.md](MARKET_RESEARCH.md) | Evidence review, competitor analysis, claim audit, and source register. |
-| [USER_PAIN_POINTS.md](USER_PAIN_POINTS.md) | Pain-point register separating technical mechanisms from preferences. |
-| [SECURITY.md](SECURITY.md) | Threat model, non-negotiable controls, update obligations, and release checklist. |
-| [BENCHMARKS.md](BENCHMARKS.md) | Metric definitions, workloads, protocol, reporting template, and anti-patterns. |
-| [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) | Validation and current work. |
-| [CEF-SPIKE-PLAN.md](CEF-SPIKE-PLAN.md) | Windows prototype scope, dependencies, and acceptance criteria. |
-| [AI_HANDOFF.md](AI_HANDOFF.md) | Mission handoff, current state, guardrails, and recommended next mission. |
-| [MISSION-001-REPORT.md](MISSION-001-REPORT.md) | Audit findings, claim verification, changed files, validation results, risks, and Mission 002 scope. |
+**[↓ Download Windows x64 preview](https://github.com/ahgrxx-ship-it/nova-browser/actions/runs/46546444581/artifacts/15438924224)**
 
-## Repository layout
+| Edition | Inside the download |
+| :--- | :--- |
+| Installer | `NORT-Setup-x64.exe` |
+| Portable | `NORT-Portable-x64.zip` |
 
-```text
-nova-browser/
-├── Cargo.toml
-├── README.md
-├── ARCHITECTURE.md
-├── PRODUCT_REQUIREMENTS.md
-├── MARKET_RESEARCH.md
-├── USER_PAIN_POINTS.md
-├── ROADMAP.md
-├── SECURITY.md
-├── BENCHMARKS.md
-├── AI_HANDOFF.md
-├── .gitignore
-└── src/
-    ├── main.rs
-    ├── lib.rs
-    ├── config.rs
-    ├── browser/
-    │   ├── mod.rs
-    │   ├── engine.rs
-    │   ├── navigation.rs
-    │   └── profile.rs
-    ├── tabs/
-    │   ├── mod.rs
-    │   ├── manager.rs
-    │   └── state.rs
-    ├── resources/
-    │   ├── mod.rs
-    │   ├── policy.rs
-    │   └── metrics.rs
-    ├── security/
-    │   └── mod.rs
-    └── diagnostics/
-        └── mod.rs
-```
+Extract the downloaded archive, then choose the installer or extract the entire portable package and launch `NORT.exe`. The executable requires its accompanying Chromium files.
 
-## Requirements
+Private, unsigned experimental Preview 5 (commit `68e317c`); persistent-profile restart has a known test failure. Use a separate test profile, not sensitive browsing. GitHub sign-in with repository access is required. The artifact expires December 4, 2026 at 00:51 UTC.
 
-- Rust stable toolchain (`rustup`, `cargo`, `rustc`) for the current scaffold.
-- Windows 10/11 x64 is the initial target; other platforms are not validated.
-- The Phase 1 CEF spike will additionally require a supported C++ toolchain, CMake, and a Chromium-capable build environment. See [ARCHITECTURE.md](ARCHITECTURE.md#7-build-ci-and-release).
+[All builds](https://github.com/ahgrxx-ship-it/nova-browser/actions/workflows/cef-prototype.yml) · [Release channel](https://github.com/ahgrxx-ship-it/nova-browser/releases) · [Download verification](docs/DESCARGAS.md)
 
-## Validate locally
+Individual release assets are not published yet.
 
-From the repository root:
+### What's next
 
-```powershell
-cargo fmt --check
-cargo test
-cargo check
-```
+- **Liquid Titan:** floating interface, monochrome themes and customization; visual fixes in progress.
+- **CORE-X:** Rust performance research, diagnostics and security improvements; integration pending.
+- **Connected:** experimental Chrome Runtime compatibility; Google sign-in and extension persistence still under validation.
 
-These commands compile and test the Rust scaffold only. They do not validate a browser engine.
+![NORT Browser — Feather Engine, historical 0.12 preview](docs/img/feather-nort-012.jpg)
 
-### Current validation status
+*Historical preview. Liquid Titan is still in development.*
 
-The Rust scaffold passes formatting, compilation checks, and all 21 unit tests on Windows x64 with Rust 1.100.0. See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) for CI status and [CEF-SPIKE-PLAN.md](CEF-SPIKE-PLAN.md) for the next experiment.
+---
 
-## Roadmap at a glance
+<a id="espanol"></a>
 
-0. **Foundation** — audit, requirements, architecture, security, benchmarks, Rust baseline. *In progress.*
-1. **Engine feasibility spike** — CEF sample, sandbox/Site Isolation, compatibility, media/DRM, extensions, performance, update viability. *Next.*
-2. **Native shell and navigation** — window, tabs, address bar, history, downloads, permissions.
-3. **Tab lifecycle and session model** — state machine, crash-safe journal, restore.
-4. **Feather Engine** — pressure model, freeze/discard, protections, modes.
-5. **Progressive restore and startup** — selected-first restore, placeholders, budgets.
-6. **Compatibility and extension gate** — site suite, media, extensions, protection.
-7. **UI/UX and accessibility** — clean design, IME, screen reader, resource transparency.
-8. **Security, privacy, and release engineering** — updates, signing, audits, rollback.
-9. **Benchmarks and alpha** — reproducible results, signed installer, external testing.
+## Español
 
-See [ROADMAP.md](ROADMAP.md) for exit criteria and risks.
+NORT combina una interfaz nativa de Windows con Chromium y gestión de recursos en Rust. Diseñado para una navegación cotidiana más ligera, especialmente en equipos modestos.
 
-## Contributing
+**Menos distracciones. Más espacio para lo importante.**
 
-- Read [ARCHITECTURE.md](ARCHITECTURE.md), [SECURITY.md](SECURITY.md), and [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md) before proposing engine or UI changes.
-- Do not add a large dependency without justification and review.
-- Do not claim a feature, performance result, or compatibility level that is not verified.
-- Keep browser profiles and test credentials out of the repository.
-- Report security issues privately; do not publish exploit details.
+| | |
+| :--- | :--- |
+| **Feather Engine** | Gestión adaptativa de recursos y restauración progresiva de sesiones. |
+| **Experiencia nativa** | Controles de Windows, perfiles locales, pestañas y sugerencias de búsqueda. |
+| **Lo esencial** | Favoritos, historial y descargas. |
 
-## Security
+### Descargas
 
-NORT is not safe for sensitive browsing. See [SECURITY.md](SECURITY.md) for the threat model, non-negotiable controls, update requirements, and release checklist.
+**[↓ Descargar vista previa para Windows x64](https://github.com/ahgrxx-ship-it/nova-browser/actions/runs/46546444581/artifacts/15438924224)**
 
-## License
+| Edición | Incluida en la descarga |
+| :--- | :--- |
+| Instalador | `NORT-Setup-x64.exe` |
+| Portable | `NORT-Portable-x64.zip` |
 
-MIT. See the package metadata in `Cargo.toml`.
+Extrae el archivo descargado y elige el instalador o descomprime el paquete portable completo y abre `NORT.exe`. El ejecutable necesita los archivos de Chromium incluidos.
 
-## Next step
+Preview 5 experimental privada, sin firma (commit `68e317c`), con un fallo conocido de reapertura de perfil persistente. Usa un perfil de prueba y evita la navegación sensible. Requiere acceso al repositorio. El artefacto caduca el 4 de diciembre de 2026 a las 01:51 CET.
 
-Phase 1: run the CEF feasibility spike on a supported Windows environment, measure what actually works, and record the product engine decision in ADR-0002. Do not start a Chromium fork before that evidence exists.
+[Compilaciones](https://github.com/ahgrxx-ship-it/nova-browser/actions/workflows/cef-prototype.yml) · [Canal de versiones](https://github.com/ahgrxx-ship-it/nova-browser/releases) · [Verificar descarga](docs/DESCARGAS.md)
+
+Las descargas individuales de Releases todavía no están publicadas.
+
+### Próximas novedades
+
+- **Liquid Titan:** interfaz flotante, temas monocromáticos y personalización; errores visuales en corrección.
+- **CORE-X:** investigación de rendimiento en Rust, diagnóstico y seguridad; integración pendiente.
+- **Connected:** compatibilidad experimental con Chrome Runtime; acceso a Google y persistencia de extensiones en validación.
+
+---
+
+<div align="center">
+
+[Liquid Titan](https://github.com/ahgrxx-ship-it/nova-browser/tree/mission-018/liquid-ui-opencode) · [CORE-X](https://github.com/ahgrxx-ship-it/nova-browser/pull/18) · [Connected](https://github.com/ahgrxx-ship-it/nova-browser/pull/16)
+
+[Architecture](ARCHITECTURE.md) · [Security](SECURITY.md) · [Benchmarks](BENCHMARKS.md) · [Roadmap](ROADMAP.md)
+
+**NORT — More speed. Less waste.**
+
+</div>
