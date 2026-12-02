@@ -659,7 +659,9 @@ class CefHost final : public BrowserCommands,
     kPaletteCloseTab = -13,
     kPaletteZoomIn = -14,
     kPaletteZoomOut = -15,
-    kPaletteZoomReset = -16
+    kPaletteZoomReset = -16,
+    kPaletteHome = -17,
+    kPaletteAbout = -18
   };
 
   static const std::vector<int>& PaletteCommands() {
@@ -667,7 +669,8 @@ class CefHost final : public BrowserCommands,
         kPaletteNewTab, kPaletteReopen, kPaletteDuplicate, kPalettePin,
         kPaletteMute, kPaletteSearchTabs, kPaletteSaveWorkspace, kPaletteUndo,
         kPaletteSettings, kPaletteDownloads, kPaletteHistory, kPaletteFavorites,
-        kPaletteCloseTab, kPaletteZoomIn, kPaletteZoomOut, kPaletteZoomReset};
+        kPaletteCloseTab, kPaletteHome, kPaletteAbout, kPaletteZoomIn,
+        kPaletteZoomOut, kPaletteZoomReset};
     return commands;
   }
 
@@ -695,6 +698,8 @@ class CefHost final : public BrowserCommands,
       case kPaletteZoomIn: return NortText(L"Zoom in", L"Acercar");
       case kPaletteZoomOut: return NortText(L"Zoom out", L"Alejar");
       case kPaletteZoomReset: return NortText(L"Reset zoom", L"Restablecer zoom");
+      case kPaletteHome: return NortText(L"Open Home", L"Abrir Inicio");
+      case kPaletteAbout: return NortText(L"About NORT", L"Acerca de NORT");
       default: return L"";
     }
   }
@@ -709,6 +714,7 @@ class CefHost final : public BrowserCommands,
       case kPaletteZoomIn: return L"Ctrl++";
       case kPaletteZoomOut: return L"Ctrl+-";
       case kPaletteZoomReset: return L"Ctrl+0";
+      case kPaletteHome: return L"Alt+Home";
       default: return L"";
     }
   }
@@ -794,6 +800,8 @@ class CefHost final : public BrowserCommands,
       case kPaletteZoomIn: ApplyZoom(nort::atlas::PageCommand::ZoomIn); break;
       case kPaletteZoomOut: ApplyZoom(nort::atlas::PageCommand::ZoomOut); break;
       case kPaletteZoomReset: ApplyZoom(nort::atlas::PageCommand::ZoomReset); break;
+      case kPaletteHome: OpenHome(); break;
+      case kPaletteAbout: AboutNort(); break;
       default: break;
     }
   }

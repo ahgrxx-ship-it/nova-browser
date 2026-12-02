@@ -3,6 +3,7 @@
 #include "liquid_material.h"
 #include "liquid_paint.h"
 #include "liquid_tokens.h"
+#include "menu_layout.h"
 #include "profiles.h"
 #include "vector_icons.h"
 
@@ -108,23 +109,22 @@ void Layout(Panel& panel) {
   // The panel can grow taller than the work area on short screens, so rows are
   // measured once, then windowed: only max_height is shown and the rest is
   // reachable by wheel, keyboard and the scrollbar.
-  int top = panel.Px(74);
-  panel.header = {0, 0, panel.width, top};
+  panel.header = {0, 0, panel.width, panel.Px(74)};
   panel.selectable.clear();
+  int rows_height = 0;
   for (std::size_t i = 0; i < panel.rows.size(); ++i) {
     const auto& row = panel.rows[i];
     if (row.kind == Row::Kind::Action) panel.selectable.push_back(static_cast<int>(i));
-    top += row.kind == Row::Kind::Section ? section_height : row_height;
+    rows_height += row.kind == Row::Kind::Section ? section_height : row_height;
   }
-  const int natural = top + panel.Px(6) + footer_height;
-  panel.height = panel.max_height > 0 ? std::min(natural, panel.max_height) : natural;
-  panel.footer = {0, panel.height - footer_height, panel.width, panel.height};
-  panel.content_top = panel.header.bottom;
-  panel.content_bottom = panel.footer.top;
-  const int visible = std::max(1, panel.content_bottom - panel.content_top);
-  const int content = top + panel.Px(6) - panel.content_top;
-  panel.scroll_max = std::max(0, content - visible);
-  panel.scroll = std::clamp(panel.scroll, 0, panel.scroll_max);
+  const auto metrics = nort::menu::Measure(panel.header.bottom, footer_height, panel.Px(6),
+                                           rows_height, panel.max_height, panel.scroll);
+  panel.height = metrics.height;
+  panel.footer = {0, metrics.content_bottom, panel.width, panel.height};
+  panel.content_top = metrics.content_top;
+  panel.content_bottom = metrics.content_bottom;
+  panel.scroll_max = metrics.scroll_max;
+  panel.scroll = metrics.scroll;
   panel.row_bounds.clear();
   panel.row_bounds.reserve(panel.rows.size());
   int y = panel.content_top - panel.scroll;

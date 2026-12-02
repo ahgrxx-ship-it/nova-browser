@@ -82,6 +82,9 @@
   casos límite nuevos — identificadores desconocidos, duplicar pendientes,
   `Cycle` con menos de dos pestañas, agrupación por lotes idempotente,
   historial de undo acotado y salto de entradas cerradas.
+- `menu_layout_test` (g++ `-Werror`): altura natural, recorte al área de
+  trabajo (720 y 600 px), rango de scroll, clamping de overscroll y negativos,
+  panel vacío y límites degenerados sin geometría negativa.
 - `tab_manager_perf_test` con 100/500/1.000 pestañas (200 búsquedas, 100
   reórdenes, orden por título y 20 escaneos de duplicados): 6/12/23 ms de
   búsqueda, 0 ms de reordenación, 0 ms de orden, 0/1/3 ms de duplicados.

@@ -112,6 +112,12 @@ target_include_directories(tab_manager_test PRIVATE src)
 add_test(NAME tab_manager COMMAND tab_manager_test)
 set_tests_properties(tab_manager PROPERTIES TIMEOUT 15)
 
+add_executable(menu_layout_test tests/menu_layout_test.cpp)
+target_compile_features(menu_layout_test PRIVATE cxx_std_20)
+target_include_directories(menu_layout_test PRIVATE src)
+add_test(NAME menu_layout COMMAND menu_layout_test)
+set_tests_properties(menu_layout PROPERTIES TIMEOUT 15)
+
 add_executable(tab_manager_perf_test tests/tab_manager_perf_test.cpp src/tab_manager.cpp)
 target_compile_features(tab_manager_perf_test PRIVATE cxx_std_20)
 target_include_directories(tab_manager_perf_test PRIVATE src)
