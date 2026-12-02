@@ -196,13 +196,18 @@ pub fn migrate_hosts(tx: &rusqlite::Transaction<'_>) -> rusqlite::Result<()> {
         let mut after = None::<i64>;
         loop {
             let rows: Vec<(i64, String)> = {
-                let sql = format!("SELECT id,url FROM {table} WHERE (?1 IS NULL OR id>?1) ORDER BY id LIMIT 256");
+                let sql = format!(
+                    "SELECT id,url FROM {table} WHERE (?1 IS NULL OR id>?1) ORDER BY id LIMIT 256"
+                );
                 let mut statement = tx.prepare(&sql)?;
-                let collected = statement.query_map([after], |r| Ok((r.get(0)?, r.get(1)?)))?
+                let collected = statement
+                    .query_map([after], |r| Ok((r.get(0)?, r.get(1)?)))?
                     .collect::<rusqlite::Result<Vec<_>>>()?;
                 collected
             };
-            if rows.is_empty() { break; }
+            if rows.is_empty() {
+                break;
+            }
             for (id, url) in rows {
                 after = Some(id);
                 if let Some(host) = host_of(&url) {

@@ -1,5 +1,29 @@
 # NORT Browser agent guide
 
+## REBIRTH shared workspace
+
+- Official development checkout: `<Desktop>/NORT/source` (Windows may display
+  the pre-existing directory as `nort`). Existing unrelated files in its parent
+  are preserved. Browser source is `spikes/cef-shell`; never create a second browser.
+- Integration branch: `mission-058/project-rebirth`, pending validation/review.
+  Main is protected by policy: no pushes, merges or force pushes to main.
+- Each agent uses an independent branch and `git worktree add` under
+  `<Desktop>/NORT/worktrees/<agent>`. Never share mutable build output.
+- Codex owns integration/distribution/cleanup; Verde owns product/UI; Phantom
+  performance/Feather; Fortress backend/CEF/storage; Sentinel QA; Spectre Shield
+  and authorized Rust modules. Coordinate shared FFI, TabManager and shell files.
+- Use `BUILD.md` for installed tools and the pinned dependency. Do not duplicate
+  CEF downloads. Keep profile data outside source/build trees.
+- Before push check `git branch --show-current` and use an explicit remote ref:
+  `git push origin HEAD:refs/heads/<authorized-branch>`. Never push implicitly.
+- Cleanup requires an exact-path inventory, unique-work recovery, no active
+  consumer, no personal data, and a verified replacement. Unknown items stay.
+  Inventory defaults to read-only; never delete from a name match alone.
+- CPU targets are aspirations: measure the whole process tree with equivalent
+  loaded pages; keep sandbox/TLS/isolation and user-work protections intact.
+- Keep Liquid's obsidian/graphite/silver identity, vector icons and DPI scaling.
+  Validate resize, focus, menu command IDs and shutdown before promotion.
+
 - Build on the existing Rust scaffold and Mission 001 evidence. Use DEVELOPMENT_STATUS.md for current results. The private remote retains the name `ahgrxx-ship-it/nova-browser`.
 - Keep changes on a branch and in reviewable commits. Preserve other work and the original Mission 001 report.
 - For Rust changes, run `cargo fmt --check`, `cargo check --locked`, and `cargo test --locked`. Report checks as pending when a suitable environment is unavailable. Use CI when local tooling is missing. Ask before installing global software.
