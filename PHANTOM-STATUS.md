@@ -94,6 +94,14 @@ Repos, 5 pestañas (1 cargada + 4 diferidas), perfil aislado, `--idle-seconds`:
 ## Pendiente (requiere carga real interactiva)
 
 - Captura ETW/WPR del pico de navegación y post-ChatGPT con perfil real.
+  Intento con `NORT_TEST_TRACE=1` sobre página sintética pesada: el probe exige
+  `UseTemporaryEngine()` (perfil temporal), no aplicable a perfil persistente.
+  Requiere sesión interactiva real (ChatGPT) o ajustar el probe.
 - A/B LTO/PGO/Release con carga equivalente (PGO ya medido como regresión +7,3%
   en CORE-X; config actual thin-LTO+cgu1 es la ganadora).
 - CPU minimizado <0,2% (objetivo orientativo; limitado por CEF, no por NORT).
+
+## Publicación
+
+- Rama `mission-026/phantom-performance` publicada en GitHub
+  `ahgrxx-ship-it/nova-browser`.
