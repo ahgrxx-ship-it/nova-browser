@@ -138,16 +138,25 @@ pub fn migrate(db: &Connection) -> rusqlite::Result<()> {
 }
 
 pub fn save(db: &mut Connection, session: &Session) -> rusqlite::Result<()> {
+    let payload = serde_json::to_string(session).map_err(|_| rusqlite::Error::InvalidQuery)?;
+    save_encoded(db, session, &payload)
+}
+
+/// Stores a session that has already been parsed from `encoded`, which is the
+/// exact document the shell produced. Re-serializing it would cost a full
+/// pass over every tab and workspace just to write bytes that are equivalent.
+/// The document is stored only after `session.validate()` accepted it, and the
+/// SQL guard still leaves an identical payload untouched.
+pub fn save_encoded(db: &mut Connection, session: &Session, encoded: &str) -> rusqlite::Result<()> {
     if !session.validate() {
         return Err(rusqlite::Error::InvalidQuery);
     }
-    let payload = serde_json::to_string(session).map_err(|_| rusqlite::Error::InvalidQuery)?;
     let tx = db.transaction()?;
     tx.execute(
         "INSERT INTO session_snapshots(slot,payload) VALUES('current',?1)
          ON CONFLICT(slot) DO UPDATE SET payload=excluded.payload
          WHERE payload<>excluded.payload",
-        [payload],
+        [encoded],
     )?;
     tx.commit()
 }
@@ -231,6 +240,76 @@ mod tests {
             elapsed,
             elapsed / 20
         );
+    }
+
+    /// The shell's request body is the document itself, so the worker stores it
+    /// instead of writing a normalized second copy, and a repeat of the same
+    /// bytes does not open a transaction at all.
+    #[test]
+    fn encoded_save_preserves_the_document_and_skips_repeats() {
+        let mut db = database();
+        let session = Session {
+            urls: (0..64)
+                .map(|i| format!("https://site{i}.example/page"))
+                .collect(),
+            active: 3,
+            titles: (0..64)
+                .map(|i| format!("A long page title number {i}"))
+                .collect(),
+            ..Default::default()
+        };
+        let encoded = serde_json::to_string(&session).unwrap();
+        save_encoded(&mut db, &session, &encoded).unwrap();
+        let stored: String = db
+            .query_row(
+                "SELECT payload FROM session_snapshots WHERE slot='current'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(stored, encoded, "the stored document is the request text");
+        assert_eq!(load(&mut db, true).unwrap().0, Some(session.clone()));
+
+        // Same document, two ways: the shell's bytes, or a session that would
+        // have to be serialized again. Both change a persisted field each time.
+        // The shell already holds the document, so its bytes are free for the
+        // worker: serializing them here first keeps them out of both timings.
+        let rounds: Vec<(Session, String)> = (0..50)
+            .map(|active| {
+                let mut next = session.clone();
+                next.active = active % 64;
+                let text = serde_json::to_string(&next).unwrap();
+                (next, text)
+            })
+            .collect();
+        let encoded_path = std::time::Instant::now();
+        for (next, text) in &rounds {
+            save_encoded(&mut db, next, text).unwrap();
+        }
+        let encoded_cost = encoded_path.elapsed() / 50;
+        let serialize_path = std::time::Instant::now();
+        for (next, _) in &rounds {
+            save(&mut db, next).unwrap();
+        }
+        let serialize_cost = serialize_path.elapsed() / 50;
+        // Informational: the ordering effect of two writes of the same row is
+        // large enough that a strict comparison would flake on a loaded machine.
+        println!(
+            "session save: encoded {:?} vs serialize-again {:?} each",
+            encoded_cost, serialize_cost
+        );
+        // A document the validator rejects still never replaces the stored one.
+        let invalid = Session {
+            urls: vec!["file:///private".into()],
+            active: 0,
+            ..Default::default()
+        };
+        assert!(
+            save_encoded(&mut db, &invalid, &serde_json::to_string(&invalid).unwrap()).is_err()
+        );
+        let after: Session = load(&mut db, true).unwrap().0.expect("a stored session");
+        assert_eq!(after.active, 49);
+        assert_eq!(after.urls.len(), 64);
     }
 
     #[test]

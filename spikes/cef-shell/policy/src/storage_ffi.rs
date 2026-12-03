@@ -243,7 +243,14 @@ impl Worker {
                                 serde_json::from_str::<crate::sessions::Session>(&request.url)
                                     .map_err(|_| rusqlite::Error::InvalidQuery)
                                     .and_then(|session| {
-                                        crate::sessions::save(&mut store.0, &session)
+                                        // The request text already is the session
+                                        // document; store it instead of writing
+                                        // a second normalized copy.
+                                        crate::sessions::save_encoded(
+                                            &mut store.0,
+                                            &session,
+                                            &request.url,
+                                        )
                                     })
                             }
                             StartupSession | PreviousSession => crate::sessions::load(
@@ -898,6 +905,143 @@ mod boundary_tests {
         assert!(reply["permissions_list"].is_array());
         unsafe { nort_storage_stop(worker) };
         std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    struct Reentrant {
+        worker: *mut Worker,
+        accepted: std::sync::atomic::AtomicBool,
+        seen: std::sync::atomic::AtomicUsize,
+    }
+
+    extern "C" fn request_from_callback(context: *mut c_void, _: *const u8, _: usize) {
+        // SAFETY: the test keeps the worker alive for the whole drain and the
+        // callback runs on its owner thread with the registry lock released.
+        let slot = unsafe { &*(context as *const Reentrant) };
+        let accepted = unsafe {
+            nort_storage_request(
+                slot.worker,
+                31,
+                9,
+                1,
+                std::ptr::null(),
+                0,
+                std::ptr::null(),
+                0,
+            )
+        };
+        slot.accepted
+            .store(accepted, std::sync::atomic::Ordering::SeqCst);
+        slot.seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// The shell may ask for something while it is reading a reply (a panel
+    /// opening from a click, for example). That request has to be accepted and
+    /// answered, not lost behind the registry lock.
+    #[test]
+    fn a_request_from_inside_the_reply_callback_is_served() {
+        let (directory, worker) = start_fixture();
+        unsafe {
+            assert!(nort_storage_request(
+                worker,
+                31,
+                1,
+                1,
+                std::ptr::null(),
+                0,
+                std::ptr::null(),
+                0
+            ));
+        }
+        let reentrant = Reentrant {
+            worker,
+            accepted: std::sync::atomic::AtomicBool::new(false),
+            seen: std::sync::atomic::AtomicUsize::new(0),
+        };
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while reentrant.seen.load(std::sync::atomic::Ordering::SeqCst) == 0
+            && std::time::Instant::now() < deadline
+        {
+            // SAFETY: owner thread; the callback issues one request per reply.
+            unsafe {
+                nort_storage_poll(
+                    worker,
+                    request_from_callback,
+                    &reentrant as *const _ as *mut c_void,
+                );
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        // The first reply is what the callback saw; the request it sent is
+        // served by a later poll.
+        assert!(
+            reentrant.accepted.load(std::sync::atomic::Ordering::SeqCst),
+            "the request made while reading a reply was rejected"
+        );
+        let slot = std::sync::Mutex::new(None::<String>);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while slot.lock().unwrap().is_none() && std::time::Instant::now() < deadline {
+            // SAFETY: owner thread, live worker, context points at `slot`.
+            unsafe { nort_storage_poll(worker, capture, &slot as *const _ as *mut c_void) };
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        let text = slot.lock().unwrap().clone().expect("reentrant reply");
+        let reply: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(reply["serial"], 9);
+        assert_eq!(reply["ok"], true);
+        assert!(reply["permissions_list"].is_array());
+        unsafe { nort_storage_stop(worker) };
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    /// Two profiles open at once (a normal window and a temporary one) must not
+    /// see each other's replies.
+    #[test]
+    fn two_workers_keep_their_replies_separate() {
+        let (first_dir, first) = start_fixture();
+        let (second_dir, second) = start_fixture();
+        unsafe {
+            assert!(nort_storage_request(
+                first,
+                31,
+                41,
+                1,
+                std::ptr::null(),
+                0,
+                std::ptr::null(),
+                0
+            ));
+            assert!(nort_storage_request(
+                second,
+                31,
+                42,
+                1,
+                std::ptr::null(),
+                0,
+                std::ptr::null(),
+                0
+            ));
+        }
+        let read_one = |worker: *mut Worker| -> serde_json::Value {
+            let slot = std::sync::Mutex::new(None::<String>);
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+            while slot.lock().unwrap().is_none() && std::time::Instant::now() < deadline {
+                // SAFETY: owner thread, live worker, context points at `slot`.
+                unsafe { nort_storage_poll(worker, capture, &slot as *const _ as *mut c_void) };
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            let text = slot.lock().unwrap().clone().expect("a reply per worker");
+            serde_json::from_str(&text).unwrap()
+        };
+        let first_reply = read_one(first);
+        let second_reply = read_one(second);
+        assert_eq!(first_reply["serial"], 41);
+        assert_eq!(second_reply["serial"], 42);
+        unsafe {
+            nort_storage_stop(first);
+            nort_storage_stop(second);
+        }
+        std::fs::remove_dir_all(first_dir).unwrap();
+        std::fs::remove_dir_all(second_dir).unwrap();
     }
 
     /// The worker currently builds a `serde_json::Value` tree and then writes it.
