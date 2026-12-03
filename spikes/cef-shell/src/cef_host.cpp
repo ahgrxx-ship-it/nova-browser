@@ -1603,7 +1603,10 @@ class CefHost final : public BrowserCommands,
   void OnBeforePopupAborted(CefRefPtr<CefBrowser> browser, int popup_id) override {
     const auto pending = pending_popups_.find({browser->GetIdentifier(), popup_id});
     if (pending == pending_popups_.end()) return;
-    DestroyWindow(pending->second);
+    // Same rationale as OnBeforeClose: in the Chrome runtime the container hosts a
+    // Chrome child window CEF owns, so DestroyWindow crashes libcef. Hide it.
+    if (UseChromeRuntime()) ShowWindow(pending->second, SW_HIDE);
+    else DestroyWindow(pending->second);
     pending_popups_.erase(pending);
     if (pending_popups_.empty() && browsers_.empty()) {
       shell_.Destroy();
