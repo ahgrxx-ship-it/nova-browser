@@ -1,0 +1,10 @@
+﻿{
+    "stamp":  "20261203-060619",
+    "logical_cpus":  "6",
+    "cpu_load_pct":  12,
+    "free_mb":  2288,
+    "foreign_builds":  "MSBuild",
+    "duration_sec":  60,
+    "warmup_sec":  45,
+    "url":  "https://www.youtube.com/watch?v=LXb3EKWsInQ\u0026autoplay=1\u0026mute=1"
+}

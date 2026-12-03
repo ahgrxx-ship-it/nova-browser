@@ -1,0 +1,7 @@
+﻿{
+    "watch_exit":  0,
+    "shot_before":  "docs\\reactor\\evidence\\yt-4k-trace\\play-before-20261203-060619.png",
+    "shot_after":  "docs\\reactor\\evidence\\yt-4k-trace\\play-after-20261203-060619.png",
+    "roles":  "1212=renderer;6036=utility;6252=gpu-process;7564=renderer;11516=utility;15164=utility;16532=browser;17896=utility;18164=renderer;18372=renderer",
+    "root_pid":  16532
+}

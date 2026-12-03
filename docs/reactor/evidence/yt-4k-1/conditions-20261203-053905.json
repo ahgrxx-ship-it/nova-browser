@@ -1,0 +1,12 @@
+﻿{
+    "stamp":  "20261203-053905",
+    "logical_cpus":  "6",
+    "cpu_load_pct":  26,
+    "free_mb":  1112,
+    "foreign_builds":  "MSBuild,MSBuild,MSBuild,MSBuild,MSBuild,MSBuild,MSBuild",
+    "foreign_nort_pids":  "",
+    "duration_sec":  60,
+    "warmup_sec":  25,
+    "trace":  false,
+    "url":  "https://www.youtube.com/embed/LXb3EKWsInQ?autoplay=1\u0026mute=1"
+}
