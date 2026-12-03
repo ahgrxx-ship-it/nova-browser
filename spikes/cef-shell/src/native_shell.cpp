@@ -1027,8 +1027,18 @@ void NativeShell::SetSuggestions(const std::wstring& query,std::vector<Suggestio
   const int height=std::min<int>(Px(32)*static_cast<int>(suggestion_rows_.size())+2,
                                  client.bottom-content.top);
   if(height<Px(32)){HideSuggestions();return;}
-  SetWindowPos(suggestions_,HWND_TOP,field.left,content.top,field.right-field.left,height,
-               SWP_NOACTIVATE | SWP_SHOWWINDOW);
+  // Typing at speed rebuilds the rows constantly; only move the popup when its
+  // geometry actually changed, and otherwise just let the new rows paint.
+  RECT target{field.left,content.top,field.left+(field.right-field.left),content.top+height};
+  RECT shown{};
+  const bool placed=GetWindowRect(suggestions_,&shown)!=0 &&
+      MapWindowPoints(HWND_DESKTOP,window_,reinterpret_cast<POINT*>(&shown),2)!=0;
+  if(IsWindowVisible(suggestions_) && placed && EqualRect(&shown,&target)) {
+    InvalidateRect(suggestions_,nullptr,FALSE);
+    return;
+  }
+  SetWindowPos(suggestions_,HWND_TOP,target.left,target.top,target.right-target.left,
+               target.bottom-target.top,SWP_NOACTIVATE | SWP_SHOWWINDOW);
   InvalidateRect(suggestions_,nullptr,FALSE);
 }
 
