@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="en" data-scheme="pearl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NORT Monochrome Spaces — design proof</title>
+<style>
+  /* Tokens copied from src/monochrome_tokens.h. If a token moves, this page
+     moves with it; the contrast test is the source of truth for AA. */
+  :root{
+    --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px; --space-5:24px; --space-6:32px;
+    --radius-row:8px; --radius-card:12px; --radius-panel:16px;
+    --body:13px; --caption:11px; --title:17px; --display:26px; --mono:12px;
+    --sans:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+    --display-face:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;
+    --mono-face:"Cascadia Mono",Consolas,monospace;
+  }
+  html[data-scheme="pearl"]{
+    --canvas:#F6F6F4; --surface:#FFFFFF; --raised:#FBFBFA; --sunken:#EFEFEC;
+    --smoke:#DCDCD6; --line:#E6E6E1; --ink:#141416; --ink-soft:#5A5A5F;
+    --ink-muted:#6C6C72; --accent:#1C1C1F; --on-accent:#FAFAF8;
+    --hover:#F0F0ED; --selected:#E7E7E2; --focus:#6E6E73;
+    --success:#3D6B52; --success-soft:#EBF1EC; --warn:#7A5A28; --warn-soft:#F5F0E7;
+    --danger:#8C3033; --danger-soft:#F5EBEB;
+  }
+  html[data-scheme="obsidian"]{
+    --canvas:#0A0A0B; --surface:#111112; --raised:#17171A; --sunken:#0D0D0F;
+    --smoke:#2A2A2E; --line:#26262A; --ink:#F4F4F2; --ink-soft:#A8A8AC;
+    --ink-muted:#8C8C92; --accent:#D8D8D6; --on-accent:#0B0B0C;
+    --hover:#1B1B1E; --selected:#232327; --focus:#D8D8D6;
+    --success:#8EBA9E; --success-soft:#18201B; --warn:#C4A876; --warn-soft:#211D16;
+    --danger:#D68A8C; --danger-soft:#241819;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding:32px 24px 64px;background:var(--canvas);color:var(--ink);
+       font:var(--body)/1.5 var(--sans);-webkit-font-smoothing:antialiased}
+  header.bar{max-width:1180px;margin:0 auto var(--space-6);display:flex;gap:16px;
+       align-items:flex-end;justify-content:space-between;flex-wrap:wrap}
+  .eyebrow{font-size:var(--caption);letter-spacing:.08em;text-transform:uppercase;
+       color:var(--ink-muted);font-weight:600}
+  h1{margin:4px 0 0;font:600 var(--display)/1.15 var(--display-face);letter-spacing:-.01em}
+  .lede{margin:8px 0 0;color:var(--ink-soft);max-width:56ch}
+  .toggle{display:flex;gap:0;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+  .toggle button{border:0;background:transparent;color:var(--ink-soft);font:600 var(--caption)/1 var(--sans);
+       padding:10px 16px;cursor:pointer}
+  .toggle button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
+  .note{max-width:1180px;margin:0 auto var(--space-6);padding:12px 16px;border:1px solid var(--line);
+       border-radius:var(--radius-card);color:var(--ink-soft);font-size:12px;background:var(--surface)}
+  .note b{color:var(--ink)}
+  main{max-width:1180px;margin:0 auto;display:grid;gap:24px;grid-template-columns:repeat(auto-fit,minmax(430px,1fr))}
+  .panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-panel);
+       padding:20px 18px 16px;display:flex;flex-direction:column;gap:14px;min-width:0}
+  .panel > h2{margin:0;font:600 var(--title)/1.2 var(--display-face)}
+  .sub{margin:-8px 0 0;color:var(--ink-soft);font-size:var(--caption)}
+  .section{font:600 var(--caption)/1 var(--sans);letter-spacing:.07em;text-transform:uppercase;
+       color:var(--ink-muted);display:flex;justify-content:space-between}
+  .group{display:flex;flex-direction:column;gap:6px}
+  .row{display:flex;gap:12px;align-items:center;padding:10px 12px;border-radius:var(--radius-row);
+       background:var(--surface);position:relative}
+  .row.hover{background:var(--hover)}
+  .row.selected{background:var(--selected);outline:1px solid var(--line)}
+  .row.selected::before{content:"";position:absolute;left:4px;top:10px;bottom:10px;width:3px;
+       border-radius:3px;background:var(--accent)}
+  .row.focus{outline:2px solid var(--focus);outline-offset:-2px}
+  .mono{width:32px;height:32px;flex:0 0 32px;border-radius:var(--radius-row);background:var(--sunken);
+       border:1px solid var(--line);display:grid;place-items:center;font:600 13px var(--display-face);
+       color:var(--ink-soft)}
+  .texts{min-width:0;flex:1}
+  .title{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .detail{font-size:var(--caption);color:var(--ink-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .badge{font:600 10.5px/1 var(--sans);padding:5px 10px;border-radius:999px;white-space:nowrap;
+       border:1px solid var(--line);background:var(--sunken);color:var(--ink-soft)}
+  .badge.ok{background:var(--success-soft);color:var(--success);border-color:transparent}
+  .badge.warn{background:var(--warn-soft);color:var(--warn);border-color:transparent}
+  .badge.danger{background:var(--danger-soft);color:var(--danger);border-color:transparent}
+  .search{display:flex;gap:8px}
+  .field{flex:1;border:1px solid var(--line);background:var(--surface);border-radius:8px;
+       padding:9px 12px;color:var(--ink-muted);font-size:var(--body);display:flex;align-items:center}
+  .btn{font:600 11.5px/1 var(--sans);padding:9px 14px;border-radius:10px;border:1px solid var(--line);
+       background:transparent;color:var(--ink);cursor:pointer}
+  .btn.primary{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+  .btn:disabled{color:var(--ink-muted);border-color:var(--line);background:transparent}
+  .footer{display:flex;justify-content:space-between;align-items:center;gap:8px;
+       border-top:1px solid var(--line);padding-top:12px;margin-top:2px;color:var(--ink-soft);
+       font-size:var(--caption)}
+  .actions{display:flex;gap:8px}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);
+       border-radius:var(--radius-card);background:var(--surface);overflow:hidden}
+  .stat{padding:12px 14px;border-left:1px solid var(--line)}
+  .stat:first-child{border-left:0}
+  .stat .k{font:600 10px/1 var(--sans);letter-spacing:.07em;text-transform:uppercase;color:var(--ink-muted)}
+  .stat .v{font:600 20px/1.2 var(--display-face);margin-top:6px}
+  .empty{border:1px solid var(--line);border-radius:var(--radius-card);background:var(--surface);
+       padding:26px 24px;text-align:center;color:var(--ink-soft)}
+  .empty .mark{width:34px;height:34px;margin:0 auto 12px;border-radius:var(--radius-card);
+       background:var(--sunken);border:1px solid var(--line);display:grid;place-items:center}
+  .empty .mark i{display:block;width:1px;height:14px;background:var(--ink-muted)}
+  .empty h3{margin:0 0 6px;font:600 var(--title)/1.2 var(--display-face);color:var(--ink)}
+  .empty p{margin:0 auto;max-width:44ch;font-size:var(--caption);line-height:1.55}
+  .permission{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 12px;
+       border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+  .permission.hover{background:var(--hover)}
+  .progress{height:3px;border-radius:3px;background:var(--smoke);margin:8px 12px 0;overflow:hidden}
+  .progress i{display:block;height:3px;background:var(--accent);border-radius:3px}
+  .cmd{width:100%;max-width:360px;border:1px solid var(--line);border-radius:var(--radius-panel);
+       background:var(--canvas);padding:12px 10px;display:flex;flex-direction:column;gap:2px}
+  .cmd .head{display:flex;gap:10px;align-items:center;padding:6px 8px 10px;border-bottom:1px solid var(--line);margin-bottom:6px}
+  .cmd .head .brand{font:600 17px/1 var(--display-face)}
+  .cmd .head .sub{margin:2px 0 0}
+  .cmd .item{display:flex;gap:10px;align-items:center;padding:9px 10px;border-radius:8px;font-size:12.5px}
+  .cmd .item.hover{background:var(--hover)}
+  .cmd .item.active{background:var(--selected)}
+  .cmd .item.active::before{content:"";width:2px;height:18px;border-radius:2px;background:var(--accent);margin-left:-4px}
+  .cmd .ico{width:16px;height:16px;border:1.4px solid currentColor;border-radius:4px;opacity:.7;flex:0 0 16px}
+  .cmd .hint{margin-left:auto;font-size:10.5px;color:var(--ink-muted)}
+  .cmd .foot{border-top:1px solid var(--line);margin-top:6px;padding:10px 8px 0;font-size:10.5px;color:var(--ink-muted)}
+  .settings{display:grid;grid-template-columns:132px 1fr;gap:12px}
+  .nav{display:flex;flex-direction:column;gap:2px}
+  .nav span{padding:9px 10px;border-radius:8px;font-size:12.5px;color:var(--ink-soft)}
+  .nav span.on{background:var(--selected);color:var(--ink);font-weight:600}
+  .body-note{color:var(--ink-soft);font-size:var(--caption);line-height:1.55}
+  .swatches{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+  .sw{border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .sw i{display:block;height:38px}
+  .sw b{display:block;font:600 9.5px/1.3 var(--sans);padding:6px;color:var(--ink-soft);letter-spacing:.02em}
+  .wide{grid-column:1/-1}
+  @media (max-width:520px){
+    main{grid-template-columns:1fr}
+    .panel{padding:16px 12px}
+    .stats{grid-template-columns:repeat(2,1fr)}
+    .stat:nth-child(3){border-left:0;border-top:1px solid var(--line)}
+    .stat:nth-child(4){border-top:1px solid var(--line)}
+    .settings{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+<header class="bar">
+  <div>
+    <div class="eyebrow">NORT · M0086</div>
+    <h1>Monochrome Spaces</h1>
+    <p class="lede">Pearl white, silver, smoke, graphite and obsidian. One ink accent, one
+      spacing scale, no hue in the chrome. These are the internal surfaces drawn with the
+      shipping tokens.</p>
+  </div>
+  <div class="toggle" role="group" aria-label="Scheme">
+    <button type="button" data-set="pearl" aria-pressed="true">Pearl</button>
+    <button type="button" data-set="obsidian" aria-pressed="false">Obsidian</button>
+  </div>
+</header>
+
+<p class="note"><b>Design proof, not a screenshot.</b> This page renders the same tokens,
+geometry and copy as the native dialogs, so the direction can be reviewed without Windows.
+The running browser still has to be checked on a Windows machine; see
+MONOCHROME-SPACES-STATUS.md for the exact steps.</p>
+
+<main>
+  <section class="panel" aria-labelledby="h-history">
+    <h2 id="h-history">History</h2>
+    <p class="sub">Every page saved in this profile, grouped by day.</p>
+    <div class="search">
+      <div class="field">Search by title or URL</div>
+      <button class="btn" type="button">Search</button>
+    </div>
+    <div class="group">
+      <div class="section"><span>Today</span><span>2 entries</span></div>
+      <div class="row selected">
+        <div class="mono">N</div>
+        <div class="texts"><div class="title">NORT — More speed. Less waste.</div>
+          <div class="detail">nort.invalid · 09:41</div></div>
+      </div>
+      <div class="row hover">
+        <div class="mono">A</div>
+        <div class="texts"><div class="title">A long page title that has to stay readable when it does not fit</div>
+          <div class="detail">example.com · 08:12</div></div>
+      </div>
+      <div class="section"><span>Yesterday</span><span>1 entry</span></div>
+      <div class="row">
+        <div class="mono">D</div>
+        <div class="texts"><div class="title">Documentation</div>
+          <div class="detail">developer.example.org · 18:03</div></div>
+      </div>
+    </div>
+    <div class="footer"><span>3 entries · page 1 · 2 selected</span>
+      <span class="actions">
+        <button class="btn" type="button">Open</button>
+        <button class="btn" type="button">Remove</button>
+      </span>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-fav">
+    <h2 id="h-fav">Favorites</h2>
+    <p class="sub">Saved links, grouped by folder.</p>
+    <div class="search">
+      <div class="field">Search by title or URL</div>
+      <button class="btn" type="button">Search</button>
+    </div>
+    <div class="group">
+      <div class="section"><span>Work / Research</span><span>2 entries</span></div>
+      <div class="row"><div class="mono">C</div>
+        <div class="texts"><div class="title">CEF — Chromium Embedded Framework</div>
+          <div class="detail">bitbucket.org · Work / Research</div></div>
+        <span class="badge">Work / Research</span>
+      </div>
+      <div class="row focus"><div class="mono">R</div>
+        <div class="texts"><div class="title">Rust standard library</div>
+          <div class="detail">doc.rust-lang.org · Work / Research</div></div>
+        <span class="badge">Work / Research</span>
+      </div>
+      <div class="section"><span>Unfiled</span><span>1 entry</span></div>
+      <div class="row"><div class="mono">M</div>
+        <div class="texts"><div class="title">Más velocidad. Menos ruido.</div>
+          <div class="detail">nort.invalid</div></div>
+      </div>
+    </div>
+    <div class="footer"><span>3 entries · page 1</span>
+      <span class="actions"><button class="btn" type="button">Open</button>
+        <button class="btn" type="button">Edit</button>
+        <button class="btn" type="button">Remove</button></span>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-prv">
+    <h2 id="h-prv">Privacy and storage</h2>
+    <p class="sub">What this profile keeps, and which sites may use the camera, the microphone,
+      your location or notifications.</p>
+    <div class="stats">
+      <div class="stat"><div class="k">Sites</div><div class="v">3</div></div>
+      <div class="stat"><div class="k">Visits</div><div class="v">1,284</div></div>
+      <div class="stat"><div class="k">Favorites</div><div class="v">42</div></div>
+      <div class="stat"><div class="k">Downloads</div><div class="v">7</div></div>
+    </div>
+    <div class="section"><span>Sites with local data</span><span>3</span></div>
+    <div class="row selected"><div class="mono">E</div>
+      <div class="texts"><div class="title">example.com</div>
+        <div class="detail">812 visits · 12 favorites · 3 downloads</div></div>
+    </div>
+    <div class="row"><div class="mono">M</div>
+      <div class="texts"><div class="title">meet.example.org</div>
+        <div class="detail">120 visits · 0 favorites</div></div>
+    </div>
+    <div class="row"><div class="mono">S</div>
+      <div class="texts"><div class="title">store.example.net</div>
+        <div class="detail">352 visits · 30 favorites · 4 downloads</div></div>
+    </div>
+    <p class="body-note" style="margin:2px 0 0">Selected site: example.com · 812 visits · 12 favorites</p>
+    <div class="group">
+      <div class="permission"><span>Camera</span><span class="badge ok">Allow</span></div>
+      <div class="permission hover"><span>Microphone</span><span class="badge danger">Block</span></div>
+      <div class="permission"><span>Location</span><span class="badge warn">Ask</span></div>
+      <div class="permission"><span>Notifications</span><span class="badge warn">Ask</span></div>
+    </div>
+    <div class="section"><span>Maintenance</span><span>This profile only</span></div>
+    <div class="actions" style="flex-wrap:wrap">
+      <button class="btn" type="button">Back up now</button>
+      <button class="btn" type="button">Database stats</button>
+      <button class="btn" type="button">Prune history</button>
+      <button class="btn" type="button">Compact</button>
+    </div>
+    <div class="footer"><span>3 sites with local data.</span>
+      <span class="actions"><button class="btn" type="button">Clear this site</button>
+      <button class="btn" type="button">Close</button></span>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-dl">
+    <h2 id="h-dl">Downloads</h2>
+    <p class="sub">Transfers for this profile. A file is only written after you approve it.</p>
+    <div class="row selected">
+      <div class="texts">
+        <div class="title">nort-0.58-preview.zip</div>
+        <div class="detail">nort.invalid · 4.2 MiB / 18.6 MiB · 1.8 MiB/s</div>
+        <div class="progress"><i style="width:23%"></i></div>
+      </div>
+      <span class="badge">23%</span>
+    </div>
+    <div class="row">
+      <div class="texts"><div class="title">report.pdf</div>
+        <div class="detail">3.4 MiB · example.com</div></div>
+      <span class="badge ok">Done</span>
+    </div>
+    <div class="row">
+      <div class="texts"><div class="title">installer.exe</div>
+        <div class="detail">source.example.net</div></div>
+      <span class="badge danger">Failed</span>
+    </div>
+    <p class="body-note">C:\Users\Founder\Downloads</p>
+    <div class="footer"><span>1 active transfer</span>
+      <span class="actions"><button class="btn" type="button">Change</button>
+      <button class="btn primary" type="button">Save file</button></span>
+    </div>
+    <div class="empty">
+      <div class="mark"><i></i></div>
+      <h3>No transfers yet</h3>
+      <p>Files you download appear here with their progress, origin and final state.
+        Nothing is saved until you approve it.</p>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-cmd">
+    <h2 id="h-cmd">Command panel</h2>
+    <p class="sub">Ctrl+K. Keyboard first, sections only group functions that exist.</p>
+    <div class="cmd">
+      <div class="head">
+        <div class="mono">N</div>
+        <div><div class="brand">NORT</div><p class="sub">Command panel</p></div>
+      </div>
+      <div class="section" style="padding:4px 10px 6px"><span>Navigation</span></div>
+      <div class="item active"><span class="ico"></span>History</div>
+      <div class="item hover"><span class="ico"></span>Favorites</div>
+      <div class="item"><span class="ico"></span>Downloads<span class="hint">Ctrl+J</span></div>
+      <div class="section" style="padding:8px 10px 6px"><span>Tabs</span></div>
+      <div class="item"><span class="ico"></span>Reopen closed tab<span class="hint">Ctrl+Shift+T</span></div>
+      <div class="item"><span class="ico"></span>Search tabs<span class="hint">Ctrl+Shift+A</span></div>
+      <div class="section" style="padding:8px 10px 6px"><span>System</span></div>
+      <div class="item"><span class="ico"></span>Privacy and storage</div>
+      <div class="item"><span class="ico"></span>Settings</div>
+      <div class="foot">Esc closes · arrows navigate</div>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-set">
+    <h2 id="h-set">Settings and profiles</h2>
+    <p class="sub">Navigation groups stay on the left; one primary action per view.</p>
+    <div class="settings">
+      <div class="nav" aria-label="Sections">
+        <span class="on">General</span><span>Appearance</span><span>Profiles</span>
+        <span>Search engine</span><span>Privacy &amp; security</span><span>Downloads</span>
+        <span>Performance</span><span>Language</span><span>About NORT</span>
+      </div>
+      <div>
+        <div class="title" style="font-size:var(--title);font-family:var(--display-face)">General</div>
+        <p class="body-note">Choose what opens when you start this profile.</p>
+        <div class="group" style="margin-top:8px">
+          <div class="row selected"><div class="texts"><div class="title">Restore tabs</div>
+            <div class="detail">Continue where you left off</div></div></div>
+          <div class="row hover"><div class="texts"><div class="title">NORT Home</div>
+            <div class="detail">Open the local start page</div></div></div>
+        </div>
+        <div class="actions" style="justify-content:flex-end;margin-top:14px">
+          <button class="btn" type="button">Cancel</button>
+          <button class="btn primary" type="button">Save</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel wide" aria-labelledby="h-comp">
+    <h2 id="h-comp">Components</h2>
+    <p class="sub">Section header, card, badges, buttons, search field, progress and the empty state.</p>
+    <div class="section"><span>Badges</span><span>Always a word, never colour alone</span></div>
+    <div class="actions" style="flex-wrap:wrap">
+      <span class="badge">Neutral</span><span class="badge ok">Allow</span>
+      <span class="badge warn">Ask</span><span class="badge danger">Block</span>
+      <span class="badge ok">Done</span><span class="badge warn">Waiting</span>
+    </div>
+    <div class="section"><span>Buttons</span><span>One primary per view</span></div>
+    <div class="actions" style="flex-wrap:wrap">
+      <button class="btn primary" type="button">Save file</button>
+      <button class="btn" type="button">Cancel</button>
+      <button class="btn" type="button" disabled>Unavailable</button>
+    </div>
+    <div class="section"><span>Palette</span><span>Pearl / Obsidian</span></div>
+    <div class="swatches">
+      <div class="sw"><i style="background:var(--canvas)"></i><b>Canvas</b></div>
+      <div class="sw"><i style="background:var(--surface)"></i><b>Surface</b></div>
+      <div class="sw"><i style="background:var(--sunken)"></i><b>Sunken</b></div>
+      <div class="sw"><i style="background:var(--line)"></i><b>Line</b></div>
+      <div class="sw"><i style="background:var(--ink-soft)"></i><b>InkSoft</b></div>
+      <div class="sw"><i style="background:var(--accent)"></i><b>Accent</b></div>
+    </div>
+  </section>
+</main>
+
+<script>
+  const buttons = document.querySelectorAll('.toggle button');
+  for (const button of buttons) {
+    button.addEventListener('click', () => {
+      document.documentElement.dataset.scheme = button.dataset.set;
+      for (const other of buttons) other.setAttribute('aria-pressed', String(other === button));
+    });
+  }
+</script>
+</body>
+</html>
