@@ -773,13 +773,17 @@ class CefHost final : public BrowserCommands,
 
   void Resize(const RECT& bounds) override {
     const int height = bounds.bottom - bounds.top;
-    for (const auto& item : browsers_) {
-      const auto& entry = item.second;
+    const RECT target{0, bounds.top, bounds.right, height};
+    for (auto& item : browsers_) {
+      auto& entry = item.second;
       if (!entry.container) continue;
-      MoveWindow(entry.container, 0, bounds.top, bounds.right, height, TRUE);
+      if (entry.sized_valid && EqualRect(&entry.sized, &target)) continue;
+      MoveWindow(entry.container, target.left, target.top, bounds.right, height, TRUE);
       if (const auto child = entry.browser->GetHost()->GetWindowHandle()) {
         MoveWindow(child, 0, 0, bounds.right, height, TRUE);
       }
+      entry.sized = target;
+      entry.sized_valid = true;
     }
   }
 
@@ -2069,6 +2073,11 @@ class CefHost final : public BrowserCommands,
   struct BrowserEntry {
     CefRefPtr<CefBrowser> browser;
     HWND container;
+    // Geometry this container and its child window already have. Resizing a
+    // Chromium child window makes the renderer handle a viewport change, so a
+    // relayout that kept the same bounds must not issue it again.
+    RECT sized{};
+    bool sized_valid = false;
   };
 
   bool CreateTab(const CefString& url, int pending_slot = 0) {

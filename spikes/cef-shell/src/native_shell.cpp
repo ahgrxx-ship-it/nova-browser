@@ -322,7 +322,8 @@ bool NativeShell::CreateControls() {
   UpdateTheme();
   UpdateFont();
   SetHistory(false, false);
-  Layout();
+  // First placement of every control: no signature can describe it yet.
+  Layout(true);
   return original_address_proc_ != nullptr;
 }
 
@@ -374,11 +375,24 @@ RECT NativeShell::AddressBounds() const {
           Px(kToolbarHeight - 6)};
 }
 
-void NativeShell::Layout() {
+void NativeShell::Layout(bool force) {
   HideSuggestions();
   const RECT bounds = ContentBounds();
   const int row = Px(kTabRowHeight);
   const int count = std::max(1, TabCtrl_GetItemCount(tabs_));
+  // Same window size, same tab count, same scale and transport: every control is
+  // already where this call would put it, and the browser behind it already has
+  // this viewport.
+  if (!force && layout_valid_ && layout_dpi_ == dpi_ && layout_count_ == count &&
+      layout_transport_ == static_cast<int>(transport_) &&
+      EqualRect(&layout_bounds_, &bounds)) {
+    return;
+  }
+  layout_valid_ = true;
+  layout_bounds_ = bounds;
+  layout_count_ = count;
+  layout_dpi_ = dpi_;
+  layout_transport_ = static_cast<int>(transport_);
   const int space = std::max(1, static_cast<int>(bounds.right) - Px(96));
   const bool overflow = count > std::max(1, (space - Px(6)) / Px(108));
   const int strip_space = std::max(1, space - (overflow ? Px(40) : 0));
@@ -419,6 +433,7 @@ void NativeShell::SetTransport(Transport state) {
   const auto field = AddressBounds();
   LayoutAddressEdit(field);
   InvalidateRect(window_, &field, FALSE);
+  layout_transport_ = static_cast<int>(transport_);
 }
 
 void NativeShell::SetDownloadActivity(bool active) {
@@ -823,7 +838,7 @@ void NativeShell::ToggleFullscreen() {
                  SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
     fullscreen_ = false;
   }
-  Layout();
+  Layout(true);
 }
 
 void NativeShell::SetTabs(const std::vector<std::wstring>& titles, const std::vector<int>& ids,
@@ -1238,7 +1253,7 @@ LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
       UpdateFont();
       SetWindowPos(window_, nullptr, frame->left, frame->top, frame->right - frame->left,
                    frame->bottom - frame->top, SWP_NOZORDER | SWP_NOACTIVATE);
-      Layout();
+      Layout(true);  // Metrics changed with the scale, even at equal pixel size.
       return 0;
     }
     case WM_SETTINGCHANGE:
