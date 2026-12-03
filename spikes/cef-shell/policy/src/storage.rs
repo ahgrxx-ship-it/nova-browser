@@ -491,6 +491,45 @@ mod tests {
         assert_eq!(reopened.list(true, i64::MAX, "").unwrap()[0].id, "100000");
     }
 
+    /// Library search scans history backwards until it finds a page. With a term
+    /// that does not occur, that is the whole table; this records the cost so a
+    /// future index or a bounded window has a baseline.
+    #[test]
+    fn history_search_cost_when_the_term_is_absent() {
+        let fixture = Fixture::new();
+        let store = Store::open(&fixture.0).unwrap();
+        store.0.execute_batch("BEGIN;").unwrap();
+        let mut statement = store
+            .0
+            .prepare("INSERT INTO visits(url,title,host) VALUES(?1,?2,'')")
+            .unwrap();
+        for chunk in 0..200 {
+            for index in 0..1000 {
+                let i = chunk * 1000 + index;
+                statement
+                    .execute(params![
+                        format!("https://site{i}.example/page{i}"),
+                        format!("Title {i}")
+                    ])
+                    .unwrap();
+            }
+        }
+        drop(statement);
+        store.0.execute_batch("COMMIT;").unwrap();
+        let hit = std::time::Instant::now();
+        let found = store.list(true, i64::MAX, "site1999").unwrap();
+        let hit_cost = hit.elapsed();
+        let absent = std::time::Instant::now();
+        let empty = store.list(true, i64::MAX, "zzz-not-here").unwrap();
+        let absent_cost = absent.elapsed();
+        assert_eq!(found.len(), PAGE_SIZE + 1);
+        assert!(empty.is_empty());
+        println!(
+            "history search over 200,000 rows: frequent term {:?}, absent term {:?}",
+            hit_cost, absent_cost
+        );
+    }
+
     /// `Store::open` runs a full `quick_check` before it hands out a handle, so
     /// startup cost grows with the profile. This records that cost next to the
     /// first history page on profiles of two sizes; it is measurement, not a

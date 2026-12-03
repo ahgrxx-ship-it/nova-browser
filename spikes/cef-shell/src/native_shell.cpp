@@ -1,4 +1,5 @@
 #include "native_shell.h"
+#include "tab_strip_plan.h"
 #include "page_commands.h"
 #include "vector_icons.h"
 #include "browser_data.h"
@@ -321,7 +322,8 @@ bool NativeShell::CreateControls() {
   UpdateTheme();
   UpdateFont();
   SetHistory(false, false);
-  Layout();
+  // First placement of every control: no signature can describe it yet.
+  Layout(true);
   return original_address_proc_ != nullptr;
 }
 
@@ -373,11 +375,24 @@ RECT NativeShell::AddressBounds() const {
           Px(kToolbarHeight - 6)};
 }
 
-void NativeShell::Layout() {
+void NativeShell::Layout(bool force) {
   HideSuggestions();
   const RECT bounds = ContentBounds();
   const int row = Px(kTabRowHeight);
   const int count = std::max(1, TabCtrl_GetItemCount(tabs_));
+  // Same window size, same tab count, same scale and transport: every control is
+  // already where this call would put it, and the browser behind it already has
+  // this viewport.
+  if (!force && layout_valid_ && layout_dpi_ == dpi_ && layout_count_ == count &&
+      layout_transport_ == static_cast<int>(transport_) &&
+      EqualRect(&layout_bounds_, &bounds)) {
+    return;
+  }
+  layout_valid_ = true;
+  layout_bounds_ = bounds;
+  layout_count_ = count;
+  layout_dpi_ = dpi_;
+  layout_transport_ = static_cast<int>(transport_);
   const int space = std::max(1, static_cast<int>(bounds.right) - Px(96));
   const bool overflow = count > std::max(1, (space - Px(6)) / Px(108));
   const int strip_space = std::max(1, space - (overflow ? Px(40) : 0));
@@ -418,6 +433,7 @@ void NativeShell::SetTransport(Transport state) {
   const auto field = AddressBounds();
   LayoutAddressEdit(field);
   InvalidateRect(window_, &field, FALSE);
+  layout_transport_ = static_cast<int>(transport_);
 }
 
 void NativeShell::SetDownloadActivity(bool active) {
@@ -822,7 +838,7 @@ void NativeShell::ToggleFullscreen() {
                  SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
     fullscreen_ = false;
   }
-  Layout();
+  Layout(true);
 }
 
 void NativeShell::SetTabs(const std::vector<std::wstring>& titles, const std::vector<int>& ids,
@@ -835,6 +851,33 @@ void NativeShell::SetTabs(const std::vector<std::wstring>& titles, const std::ve
     if (group_colors[index] >= 0) group_colors_.emplace(ids[index], group_colors[index]);
   }
   pressed_close_ = -1;
+  // A refresh that keeps the same tabs and renames one of them must not delete
+  // every item, insert it again and relayout the whole window row.
+  std::vector<int> colors;
+  colors.reserve(ids.size());
+  for (std::size_t index = 0; index < ids.size(); ++index) {
+    const auto entry = group_colors_.find(ids[index]);
+    colors.push_back(entry == group_colors_.end() ? -1 : entry->second);
+  }
+  const auto plan = nort::tabs::Plan(strip_ids_, strip_titles_, ids, titles);
+  if (!plan.rebuild) {
+    for (const auto index : plan.renamed) {
+      strip_titles_[index] = titles[index];
+      SetTabTitle(static_cast<int>(index), titles[index]);
+    }
+    // A group's color is painted per item, so a color change still repaints.
+    if (colors != strip_colors_) {
+      strip_colors_ = colors;
+      InvalidateRect(tabs_, nullptr, FALSE);
+    }
+    return;
+  }
+  strip_ids_ = ids;
+  strip_colors_ = colors;
+  strip_titles_.clear();
+  // Rebuild the rows with painting suspended: otherwise the control repaints the
+  // whole strip on the delete and again for every inserted row.
+  SendMessageW(tabs_, WM_SETREDRAW, FALSE, 0);
   TabCtrl_DeleteAllItems(tabs_);
   for (int index = 0; index < static_cast<int>(titles.size()); ++index) {
     TCITEMW item{};
@@ -843,12 +886,18 @@ void NativeShell::SetTabs(const std::vector<std::wstring>& titles, const std::ve
     wchar_t empty[] = L"";
     item.pszText = empty;
     SendMessageW(tabs_, TCM_INSERTITEMW, index, reinterpret_cast<LPARAM>(&item));
+    strip_titles_.push_back(titles[index]);
     SetTabTitle(index, titles[index]);
   }
+  SendMessageW(tabs_, WM_SETREDRAW, TRUE, 0);
+  InvalidateRect(tabs_, nullptr, FALSE);
   Layout();
 }
 
 void NativeShell::SetTabTitle(int index, const std::wstring& title) {
+  if (index >= 0 && static_cast<std::size_t>(index) < strip_titles_.size()) {
+    strip_titles_[index] = title;
+  }
   auto label = title.substr(0, 256);
   if (title.size() > label.size()) {
     if (!label.empty() && label.back() >= 0xd800 && label.back() <= 0xdbff) {
@@ -865,6 +914,10 @@ void NativeShell::SetTabTitle(int index, const std::wstring& title) {
 void NativeShell::SetTabTitleFor(int id, const std::wstring& title) {
   for (int index = 0; index < TabCtrl_GetItemCount(tabs_); ++index) {
     if (TabIdAt(index) != id) continue;
+    if (static_cast<std::size_t>(index) < strip_titles_.size() &&
+        strip_titles_[index] == title) {
+      return;
+    }
     SetTabTitle(index, title);
     return;
   }
@@ -880,13 +933,26 @@ void NativeShell::SetTabIcon(int id, HICON icon) {
     if (!window_) { DestroyIcon(icon); return; }
     site_icons_.emplace(id, icon);
   }
-  if (tabs_ && window_) InvalidateRect(tabs_, nullptr, FALSE);
+  if (!tabs_ || !window_) return;
+  // Only the row that owns the icon needs to paint again.
+  for (int index = 0; index < TabCtrl_GetItemCount(tabs_); ++index) {
+    if (TabIdAt(index) != id) continue;
+    RECT row{};
+    if (TabCtrl_GetItemRect(tabs_, index, &row)) {
+      InvalidateRect(tabs_, &row, FALSE);
+      return;
+    }
+    break;
+  }
+  InvalidateRect(tabs_, nullptr, FALSE);
 }
 
 void NativeShell::SetSelectedTab(int index) {
-  TabCtrl_SetCurSel(tabs_, index);
+  if (TabCtrl_GetCurSel(tabs_) != index) {
+    TabCtrl_SetCurSel(tabs_, index);
+    InvalidateRect(tabs_, nullptr, FALSE);
+  }
   if(const auto arrows=FindWindowExW(tabs_,nullptr,UPDOWN_CLASSW,nullptr))ShowWindow(arrows,SW_HIDE);
-  InvalidateRect(tabs_, nullptr, FALSE);
 }
 
 void NativeShell::FocusAddress() {
@@ -896,8 +962,13 @@ void NativeShell::FocusAddress() {
 }
 
 void NativeShell::SetAddress(const std::wstring& address, bool force) {
-  committed_address_=address.substr(0,kMaxAddressLength+1);
+  // The same address arrives with several events (address, loading, title).
+  // Re-setting it on the edit control clears its selection and scroll state.
+  const auto next = address.substr(0, kMaxAddressLength + 1);
+  const bool unchanged = next == committed_address_;
+  committed_address_ = next;
   if (address_edited_ && !force) return;
+  if (unchanged && !force) return;
   HideSuggestions();
   setting_address_=true;
   SetWindowTextW(address_, address.c_str());
@@ -908,13 +979,23 @@ void NativeShell::SetAddress(const std::wstring& address, bool force) {
 }
 
 void NativeShell::SetHistory(bool can_go_back, bool can_go_forward) {
-  EnableWindow(back_, can_go_back);
-  EnableWindow(forward_, can_go_forward);
+  if (can_go_back_ != can_go_back) {
+    can_go_back_ = can_go_back;
+    EnableWindow(back_, can_go_back);
+  }
+  if (can_go_forward_ != can_go_forward) {
+    can_go_forward_ = can_go_forward;
+    EnableWindow(forward_, can_go_forward);
+  }
 }
 
 void NativeShell::SetStatus(const std::wstring& status) {
   const auto title = status.empty() ? std::wstring(kWindowTitle)
                                     : std::wstring(kWindowTitle) + L" | " + status;
+  // Navigation and focus events repeat the same status; WM_SETTEXT would redraw
+  // the caption every time.
+  if (title == status_title_) return;
+  status_title_ = title;
   SetWindowTextW(window_, title.c_str());
 }
 
@@ -962,8 +1043,18 @@ void NativeShell::SetSuggestions(const std::wstring& query,std::vector<Suggestio
   const int height=std::min<int>(Px(32)*static_cast<int>(suggestion_rows_.size())+2,
                                  client.bottom-content.top);
   if(height<Px(32)){HideSuggestions();return;}
-  SetWindowPos(suggestions_,HWND_TOP,field.left,content.top,field.right-field.left,height,
-               SWP_NOACTIVATE | SWP_SHOWWINDOW);
+  // Typing at speed rebuilds the rows constantly; only move the popup when its
+  // geometry actually changed, and otherwise just let the new rows paint.
+  RECT target{field.left,content.top,field.left+(field.right-field.left),content.top+height};
+  RECT shown{};
+  const bool placed=GetWindowRect(suggestions_,&shown)!=0 &&
+      MapWindowPoints(HWND_DESKTOP,window_,reinterpret_cast<POINT*>(&shown),2)!=0;
+  if(IsWindowVisible(suggestions_) && placed && EqualRect(&shown,&target)) {
+    InvalidateRect(suggestions_,nullptr,FALSE);
+    return;
+  }
+  SetWindowPos(suggestions_,HWND_TOP,target.left,target.top,target.right-target.left,
+               target.bottom-target.top,SWP_NOACTIVATE | SWP_SHOWWINDOW);
   InvalidateRect(suggestions_,nullptr,FALSE);
 }
 
@@ -1188,7 +1279,7 @@ LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
       UpdateFont();
       SetWindowPos(window_, nullptr, frame->left, frame->top, frame->right - frame->left,
                    frame->bottom - frame->top, SWP_NOZORDER | SWP_NOACTIVATE);
-      Layout();
+      Layout(true);  // Metrics changed with the scale, even at equal pixel size.
       return 0;
     }
     case WM_SETTINGCHANGE:

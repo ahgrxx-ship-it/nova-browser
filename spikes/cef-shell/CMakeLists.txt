@@ -134,11 +134,19 @@ target_compile_features(session_shape_regression_test PRIVATE cxx_std_20)
 target_include_directories(session_shape_regression_test PRIVATE src)
 add_test(NAME session_shape_regression COMMAND session_shape_regression_test)
 set_tests_properties(session_shape_regression PROPERTIES TIMEOUT 30)
+
+add_executable(tab_strip_plan_test tests/tab_strip_plan_test.cpp)
+target_compile_features(tab_strip_plan_test PRIVATE cxx_std_20)
+target_include_directories(tab_strip_plan_test PRIVATE src)
+add_test(NAME tab_strip_plan COMMAND tab_strip_plan_test)
+set_tests_properties(tab_strip_plan PROPERTIES TIMEOUT 15)
+
 add_executable(zoom_cache_test tests/zoom_cache_test.cpp)
 target_compile_features(zoom_cache_test PRIVATE cxx_std_20)
 target_include_directories(zoom_cache_test PRIVATE src)
 add_test(NAME zoom_cache COMMAND zoom_cache_test)
 set_tests_properties(zoom_cache PROPERTIES TIMEOUT 15)
+
 # M0071 GENESIS: the link click model and the link menu are pure functions.
 add_executable(link_menu_test tests/link_menu_test.cpp)
 target_compile_features(link_menu_test PRIVATE cxx_std_20)
