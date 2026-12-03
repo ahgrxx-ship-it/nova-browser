@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en" data-scheme="pearl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NORT · Nocturne 2.0 before / after</title>
+<link rel="stylesheet" href="lab.css">
+<style>
+  .compare-grid{max-width:1240px;margin:0 auto;display:grid;gap:18px;
+    grid-template-columns:repeat(3,minmax(0,1fr))}
+  .compare-grid figure{margin:0;background:var(--surface);border:1px solid var(--line);
+    border-radius:var(--r-card);overflow:hidden}
+  .compare-grid img{display:block;width:100%;height:540px;object-fit:cover;
+    object-position:top center;background:var(--canvas)}
+  .compare-grid figcaption{padding:9px 12px;border-top:1px solid var(--line);font-size:var(--caption);
+    color:var(--ink-soft);display:flex;flex-direction:column;gap:2px}
+  .compare-grid figcaption b{color:var(--ink);font-size:12px}
+  .legend{max-width:1240px;margin:22px auto 0;display:flex;gap:18px;flex-wrap:wrap;
+    color:var(--ink-muted);font-size:var(--caption)}
+  .legend b{color:var(--ink)}
+  .verdict{max-width:1240px;margin:0 auto 24px;padding:14px 16px;border:1px solid var(--line);
+    border-radius:var(--r-card);background:var(--surface);color:var(--ink-soft);font-size:12px}
+  .verdict b{color:var(--ink)}
+  @media (max-width:900px){.compare-grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header class="lab-head">
+  <div>
+    <div class="eyebrow">NORT · Monochrome Spaces · M0091</div>
+    <h1>Before / after</h1>
+    <p>Three states of the same internal panel: the pre-Nocturne chrome, the first Nocturne pass (07b6d1d) and Nocturne 2.0. Same tokens; the difference is material, hierarchy and daylight between objects.</p>
+  </div>
+  <div class="switch" role="group" aria-label="Colour scheme">
+    <button type="button" data-scheme-set="pearl" aria-pressed="true">Pearl</button>
+    <button type="button" data-scheme-set="obsidian" aria-pressed="false">Obsidian</button>
+  </div>
+</header>
+
+<p class="verdict"><b>What changed.</b> One shared material (<code>Elevated</code>, <code>Glass</code>, <code>Reflection</code>) instead of ad-hoc fills; list rows gained a hairline, a light edge and a gradient rail on selection; group headers gained an editorial rule; icons grew from 13 to 26 glyphs; empty and error states now carry a toned mark and a next step. Still no per-card blur, bitmap or timer.</p>
+
+<main class="compare-grid" id="grid">
+  <figure>
+    <img id="img-before" src="../captures/before-pearl.png" alt="Before: pre-Nocturne panel">
+    <figcaption><b>Before M0086</b><span>Solid rows, flat selection, classic buttons.</span></figcaption>
+  </figure>
+  <figure>
+    <img id="img-v1" src="../captures/pearl.png" alt="Nocturne 1.0 panel">
+    <figcaption><b>Nocturne 1.0 · 07b6d1d</b><span>Edge-lit cards, rail on selection, first icon set.</span></figcaption>
+  </figure>
+  <figure>
+    <img id="img-v2" src="captures/after-pearl.png" alt="Nocturne 2.0 History panel">
+    <figcaption><b>Nocturne 2.0 · M0091</b><span>Reflection line, softer shadow, lived-in headers, richer states.</span></figcaption>
+  </figure>
+</main>
+
+<p class="legend">
+  <span><b>3</b> proposals compared in M0086; <b>1</b> direction kept</span>
+  <span><b>26</b> vector glyphs</span>
+  <span><b>0</b> blur passes per card</span>
+  <span><b>48</b> px rows, <b>8/12/16</b> px radii</span>
+</p>
+
+<script>
+  document.querySelectorAll('svg').forEach((svg) => {
+    if (svg.querySelector('use') && !svg.getAttribute('viewBox')) svg.setAttribute('viewBox', '0 0 24 24');
+  });
+  const html = document.documentElement;
+  const grid = document.getElementById('grid');
+  const buttons = [...document.querySelectorAll('[data-scheme-set]')];
+  const sources = {
+    pearl: ['../captures/before-pearl.png', '../captures/pearl.png', 'captures/after-pearl.png'],
+    obsidian: ['../captures/before-obsidian.png', '../captures/obsidian.png', 'captures/after-obsidian.png'],
+  };
+  const set = (scheme) => {
+    html.dataset.scheme = scheme;
+    buttons.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.schemeSet === scheme)));
+    const [a, b, c] = sources[scheme];
+    document.getElementById('img-before').src = a;
+    document.getElementById('img-v1').src = b;
+    document.getElementById('img-v2').src = c;
+    try { localStorage.setItem('nort-lab-scheme', scheme); } catch {}
+  };
+  buttons.forEach(b => b.addEventListener('click', () => set(b.dataset.schemeSet)));
+  try { const saved = localStorage.getItem('nort-lab-scheme'); if (saved) set(saved); } catch {}
+</script>
+</body>
+</html>

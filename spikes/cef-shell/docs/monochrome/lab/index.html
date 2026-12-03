@@ -1,0 +1,473 @@
+<!doctype html>
+<html lang="en" data-scheme="pearl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NORT · Nocturne 2.0 laboratory</title>
+<link rel="stylesheet" href="lab.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <g id="i-history" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="12" cy="12" r="8.2"/><path d="M12 7.6v4.6l3.2 1.6"/></g>
+    <g id="i-star" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M12 4l2.35 5.1L20 9.8l-4.2 3.9 1.1 5.6L12 16.6l-4.9 2.7 1.1-5.6L4 9.8l5.65-.7z"/></g>
+    <g id="i-download" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M12 4v11M12 15l-4-4M12 15l4-4M5 20h14"/></g>
+    <g id="i-shield" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"><path d="M12 3.6l7 2.5v6.1L12 20.4 5 12.2V6.1z"/><path d="M9.4 12l2 2 3.5-4.6"/></g>
+    <g id="i-settings" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="12" cy="12" r="3.6"/><path d="M12 3.4v2.8M12 17.8v2.8M3.4 12h2.8M17.8 12h2.8"/></g>
+    <g id="i-search" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.2"/><path d="M15.4 15.4L19.6 19.6"/></g>
+    <g id="i-close" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M7 7l10 10M17 7L7 17"/></g>
+    <g id="i-check" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M5 12.5l5 4.5L19 7.5"/></g>
+    <g id="i-chev" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M9.6 6.4L15.2 12l-5.6 5.6"/></g>
+    <g id="i-alert" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"><path d="M12 3.6l8.6 15.8H3.4z"/><path d="M12 9.6V14M12 16.4v.2"/></g>
+    <g id="i-info" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="12" cy="12" r="8.2"/><path d="M12 8.4v.2M12 12v4.4"/></g>
+    <g id="i-home" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"><path d="M3.6 11L12 3.8 20.4 11M6.2 9.6V20.2h11.6V9.6M10.2 20.2v-5.6h3.6v5.6"/></g>
+    <g id="i-user" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="12" cy="7.5" r="3.2"/><path d="M4.6 20.2c.4-3 3.3-4.6 7.4-4.6s7 1.6 7.4 4.6"/></g>
+    <g id="i-palette" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="12" cy="12" r="8.2"/><circle cx="9.8" cy="9.8" r="1.3"/><path d="M12.7 8.6h.1M8.6 12.7v.1"/></g>
+    <g id="i-globe" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="12" cy="12" r="8.2"/><path d="M3.8 12h16.4"/><path d="M12 3.8c-3.2 3.6-3.2 12.8 0 16.4 3.2-3.6 3.2-12.8 0-16.4z"/></g>
+    <g id="i-clock" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="12" cy="12" r="8.2"/><path d="M12 7.6v4.6l3.2 1.6"/></g>
+    <g id="i-folder" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M3.8 7.2h6.2l1.6 2h8.6v9.4H3.8z"/></g>
+    <g id="i-trash" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"><path d="M5.5 7h13M9.5 7V4.6h5V7M7 7l1 12.4h8L17 7"/></g>
+    <g id="i-spark" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M12 3.6v16.8M3.6 12h16.8M6.2 6.2l11.6 11.6M17.8 6.2L6.2 17.8"/></g>
+  </defs>
+</svg>
+
+<header class="lab-head">
+  <div>
+    <div class="eyebrow">NORT · Monochrome Spaces · M0091</div>
+    <h1>Nocturne 2.0 laboratory</h1>
+    <p>Every internal surface, both schemes, the quiet states. The material is the same recipe the native panels draw with GDI: a two-stop ramp, an edge of light, an inner reflection and two shadow rings. No blur on any card.</p>
+  </div>
+  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+    <div class="chips">
+      <span class="chip"><b>48</b> px rows</span>
+      <span class="chip"><b>1.4</b> px icons</span>
+      <span class="chip"><b>0</b> per-card blur</span>
+    </div>
+    <div class="switch" role="group" aria-label="Colour scheme">
+      <button type="button" data-scheme-set="pearl" aria-pressed="true">Pearl</button>
+      <button type="button" data-scheme-set="obsidian" aria-pressed="false">Obsidian</button>
+    </div>
+  </div>
+</header>
+
+<p class="note"><b>Design proof, not a browser screenshot.</b> This page reproduces the native surfaces for comparison; the native implementation lives in <code>src/monochrome.h</code> and the panel sources. Contents are representative strings, not live profile data.</p>
+
+<main class="lab">
+
+  <!-- HISTORIAL -->
+  <section>
+    <h2>History <small>Selected row, hover, day groups and the search field. Footer keeps the page position.</small></h2>
+    <div class="window">
+      <div class="bar">
+        <span class="mark"><svg width="16" height="16"><use href="#i-history"/></svg></span>
+        <div class="titles"><b>History</b><span>Every page saved in this profile, grouped by day.</span></div>
+        <button class="btn" type="button">Clear history</button>
+      </div>
+      <div class="body">
+        <div class="search focus">
+          <svg width="15" height="15" style="color:var(--ink-muted)"><use href="#i-search"/></svg>
+          <input value="design" aria-label="Search history">
+          <span class="kbd">Esc</span>
+          <button class="btn ghost" type="button">Clear</button>
+        </div>
+        <div class="group">
+          <div class="section">Today <span>4 entries</span></div>
+          <div class="row selected">
+            <span class="tile">N</span>
+            <div class="texts"><div class="t">Nocturne — edge-lit material notes</div><div class="d">nort.invalid · 14:32</div></div>
+            <svg width="15" height="15" class="chev"><use href="#i-chev"/></svg>
+          </div>
+          <div class="row hover">
+            <span class="tile">A</span>
+            <div class="texts"><div class="t">Monochrome palette, contrast report</div><div class="d">local.design · 11:08</div></div>
+            <svg width="15" height="15" class="chev"><use href="#i-chev"/></svg>
+          </div>
+          <div class="row">
+            <span class="tile">D</span>
+            <div class="texts"><div class="t">GDI without per-card bitmaps</div><div class="d">docs.local · 09:41</div></div>
+            <svg width="15" height="15" class="chev"><use href="#i-chev"/></svg>
+          </div>
+          <div class="section">Yesterday <span>2 entries</span></div>
+          <div class="row">
+            <span class="tile">C</span>
+            <div class="texts"><div class="t">Cascadia Mono at 12 px on 144 DPI</div><div class="d">type.local · 18:02</div></div>
+            <svg width="15" height="15" class="chev"><use href="#i-chev"/></svg>
+          </div>
+        </div>
+      </div>
+      <div class="footer">
+        <span class="hint">4 entries · page 1</span>
+        <span style="display:flex;gap:6px">
+          <button class="btn" type="button">Open</button>
+          <button class="btn" type="button">Remove</button>
+          <button class="btn" type="button" disabled>Previous</button>
+          <button class="btn" type="button">Next</button>
+        </span>
+      </div>
+    </div>
+  </section>
+
+  <!-- FAVORITOS -->
+  <section>
+    <h2>Favorites <small>Folder groups, an active selection and the filtered state with no results.</small></h2>
+    <div class="window">
+      <div class="bar">
+        <span class="mark"><svg width="16" height="16"><use href="#i-star"/></svg></span>
+        <div class="titles"><b>Favorites</b><span>Saved links, grouped by folder.</span></div>
+        <button class="btn" type="button">Export HTML</button>
+      </div>
+      <div class="body">
+        <div class="search"><svg width="15" height="15" style="color:var(--ink-muted)"><use href="#i-search"/></svg>
+          <input placeholder="Search by title or URL" aria-label="Search favorites"></div>
+        <div class="group">
+          <div class="section">Work <span>2 entries</span></div>
+          <div class="row selected">
+            <span class="tile">F</span>
+            <div class="texts"><div class="t">Figma — Nocturne review</div><div class="d">figma.com · Work</div></div>
+            <span class="badge">Work</span>
+          </div>
+          <div class="row">
+            <span class="tile">L</span>
+            <div class="texts"><div class="t">Linear — Monochrome board</div><div class="d">linear.app · Work</div></div>
+            <span class="badge">Work</span>
+          </div>
+          <div class="section">Reading <span>1 entry</span></div>
+          <div class="row">
+            <span class="tile">A</span>
+            <div class="texts"><div class="t">The quiet interface</div><div class="d">reader.local · Reading</div></div>
+            <span class="badge">Reading</span>
+          </div>
+        </div>
+      </div>
+      <div class="footer"><span class="hint">3 entries · page 1</span>
+        <span style="display:flex;gap:6px"><button class="btn" type="button">Open</button><button class="btn" type="button">Edit</button></span></div>
+    </div>
+  </section>
+
+  <!-- DESCARGAS -->
+  <section>
+    <h2>Downloads <small>Active transfer with a determinate track; completed and failed rows carry a mark, not only a colour.</small></h2>
+    <div class="window">
+      <div class="bar">
+        <span class="mark"><svg width="16" height="16"><use href="#i-download"/></svg></span>
+        <div class="titles"><b>Downloads</b><span>Nothing is saved until you approve it.</span></div>
+      </div>
+      <div class="body">
+        <div class="row selected">
+          <span class="tile"><svg width="14" height="14"><use href="#i-download"/></svg></span>
+          <div class="texts"><div class="t">nort-nocturne-lab.zip</div><div class="d">downloads.local · 12.4 MB of 18.0 MB · 3.1 MB/s</div></div>
+          <span class="badge">Receiving</span>
+        </div>
+        <div class="progress" aria-label="69 percent"><i style="width:69%"></i></div>
+        <div class="row">
+          <span class="tile"><svg width="14" height="14"><use href="#i-check"/></svg></span>
+          <div class="texts"><div class="t">design-tokens.pdf</div><div class="d">docs.local · 482 KiB</div></div>
+          <span class="badge ok">Complete</span>
+        </div>
+        <div class="row">
+          <span class="tile"><svg width="14" height="14"><use href="#i-alert"/></svg></span>
+          <div class="texts"><div class="t">atlas-notes.md</div><div class="d">notes.local · interrupted at 214 KiB</div></div>
+          <span class="badge bad">Failed</span>
+        </div>
+      </div>
+      <div class="footer"><span class="hint">Downloads</span>
+        <span style="display:flex;gap:6px"><button class="btn" type="button">Show in folder</button><button class="btn" type="button">Cancel</button></span></div>
+    </div>
+  </section>
+
+  <!-- PRIVACIDAD -->
+  <section>
+    <h2>Privacy &amp; storage <small>One glass strip for counts; each permission repeats its state as a word and as a shape.</small></h2>
+    <div class="window">
+      <div class="bar">
+        <span class="mark"><svg width="16" height="16"><use href="#i-shield"/></svg></span>
+        <div class="titles"><b>Privacy and storage</b><span>What this profile keeps, and who may use the camera.</span></div>
+        <button class="btn" type="button">Refresh</button>
+      </div>
+      <div class="body">
+        <div class="strip">
+          <div><span>Sites</span><b>128</b></div>
+          <div><span>Visits</span><b>4 812</b></div>
+          <div><span>Favorites</span><b>64</b></div>
+          <div><span>Downloads</span><b>19</b></div>
+        </div>
+        <div class="section">Sites with local data</div>
+        <div class="row selected">
+          <span class="tile">D</span>
+          <div class="texts"><div class="t">design.local</div><div class="d">42 visits · 6 favorites · 2 downloads</div></div>
+          <svg width="15" height="15" class="chev"><use href="#i-chev"/></svg>
+        </div>
+        <div class="row">
+          <span class="tile">N</span>
+          <div class="texts"><div class="t">nort.invalid</div><div class="d">9 visits · 0 favorites</div></div>
+          <svg width="15" height="15" class="chev"><use href="#i-chev"/></svg>
+        </div>
+        <div class="section">Selected site</div>
+        <div class="permission"><b>Camera</b><span class="rail-ticks ok"><i></i><i class="on"></i><i></i></span><span class="badge ok">Allow</span></div>
+        <div class="permission"><b>Microphone</b><span class="rail-ticks warn"><i class="on"></i><i></i><i></i></span><span class="badge warn">Ask</span></div>
+        <div class="permission"><b>Location</b><span class="rail-ticks bad"><i></i><i></i><i class="on"></i></span><span class="badge bad">Block</span></div>
+        <div class="permission"><b>Notifications</b><span class="rail-ticks warn"><i class="on"></i><i></i><i></i></span><span class="badge warn">Ask</span></div>
+      </div>
+      <div class="footer"><span class="hint">All data stays in this profile.</span>
+        <span style="display:flex;gap:6px"><button class="btn" type="button">Back up now</button><button class="btn" type="button">Prune history</button><button class="btn" type="button">Compact</button></span></div>
+    </div>
+  </section>
+
+  <!-- AJUSTES -->
+  <section class="span-2">
+    <h2>Settings &amp; customization <small>The index is a sidebar with vector marks and the same silver rail; the page keeps one idea per card.</small></h2>
+    <div class="window">
+      <div class="split">
+        <div class="side">
+          <div class="brand"><span class="logo"><svg width="14" height="14"><use href="#i-spark"/></svg></span>
+            <span><b>NORT</b><span>MONOCHROME</span></span></div>
+          <div class="nav on"><svg width="15" height="15"><use href="#i-home"/></svg>General</div>
+          <div class="nav"><svg width="15" height="15"><use href="#i-palette"/></svg>Appearance</div>
+          <div class="nav"><svg width="15" height="15"><use href="#i-user"/></svg>Profiles</div>
+          <div class="nav"><svg width="15" height="15"><use href="#i-search"/></svg>Search engine</div>
+          <div class="nav"><svg width="15" height="15"><use href="#i-shield"/></svg>Privacy</div>
+          <div class="nav"><svg width="15" height="15"><use href="#i-download"/></svg>Downloads</div>
+          <div class="nav"><svg width="15" height="15"><use href="#i-clock"/></svg>Performance</div>
+          <div class="nav"><svg width="15" height="15"><use href="#i-globe"/></svg>Language</div>
+          <div class="nav"><svg width="15" height="15"><use href="#i-info"/></svg>About NORT</div>
+        </div>
+        <div class="content">
+          <div>
+            <div class="eyebrow" style="letter-spacing:.1em;font-size:10px">GENERAL</div>
+            <h3 style="margin:4px 0 2px;font:600 19px/1.2 var(--display-face)">General</h3>
+            <p style="margin:0;color:var(--ink-soft);font-size:12px">Choose what opens when you start this profile.</p>
+          </div>
+          <div class="section">When NORT starts</div>
+          <div class="row selected">
+            <span class="tile"><svg width="14" height="14"><use href="#i-clock"/></svg></span>
+            <div class="texts"><div class="t">Restore tabs</div><div class="d">Continue exactly where you left off.</div></div>
+            <span class="badge ok">Selected</span>
+          </div>
+          <div class="row">
+            <span class="tile"><svg width="14" height="14"><use href="#i-home"/></svg></span>
+            <div class="texts"><div class="t">NORT Home</div><div class="d">Start with the quiet page and your favorites.</div></div>
+            <span class="badge">Available</span>
+          </div>
+          <div class="section">Appearance</div>
+          <div class="permission"><b>Follow Windows colour mode</b><span class="rail-ticks ok"><i></i><i class="on"></i></span><span class="badge ok">On</span></div>
+          <div class="permission"><b>Reduce motion</b><span class="rail-ticks warn"><i class="on"></i><i></i></span><span class="badge warn">System</span></div>
+          <div style="display:flex;gap:8px;justify-content:flex-end;padding-top:4px">
+            <button class="btn" type="button">Cancel</button><button class="btn primary" type="button">Save</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PERFILES -->
+  <section>
+    <h2>Profiles <small>Active and next-launch states are words in a badge, plus the monogram. Actions enable with the selection.</small></h2>
+    <div class="window">
+      <div class="bar">
+        <span class="mark"><svg width="16" height="16"><use href="#i-user"/></svg></span>
+        <div class="titles"><b>Profiles</b><span>Choose a profile for your next launch.</span></div>
+      </div>
+      <div class="body">
+        <div class="group">
+          <div class="row selected">
+            <span class="tile">P</span>
+            <div class="texts"><div class="t">Personal</div><div class="d">Active profile</div></div>
+            <span class="badge ok">Active</span>
+          </div>
+          <div class="row">
+            <span class="tile">S</span>
+            <div class="texts"><div class="t">Studio</div><div class="d">Next start</div></div>
+            <span class="badge">Next</span>
+          </div>
+          <div class="row">
+            <span class="tile">A</span>
+            <div class="texts"><div class="t">Archive 2025</div><div class="d">Local profile</div></div>
+          </div>
+        </div>
+        <div class="section">Profile name</div>
+        <div class="search"><input value="Studio" aria-label="Profile name"></div>
+      </div>
+      <div class="footer"><span class="hint">Each profile keeps its own favorites and history.</span>
+        <span style="display:flex;gap:6px"><button class="btn" type="button">Archive</button><button class="btn primary" type="button">Use on next start</button></span></div>
+    </div>
+  </section>
+
+  <!-- BIENVENIDA -->
+  <section>
+    <h2>Welcome <small>The first run uses the same rail as Settings; the stage holds the mark, the wordmark and one line.</small></h2>
+    <div class="window medium">
+      <div class="split">
+        <div class="side" style="width:150px">
+          <div class="brand"><span class="logo"><svg width="14" height="14"><use href="#i-spark"/></svg></span>
+            <span><b>NORT</b><span>MONOCHROME</span></span></div>
+          <div class="nav on"><svg width="15" height="15"><use href="#i-home"/></svg>Welcome</div>
+          <div class="nav"><svg width="15" height="15"><use href="#i-star"/></svg>Bookmarks</div>
+          <div class="nav"><svg width="15" height="15"><use href="#i-settings"/></svg>Preferences</div>
+          <div class="nav"><svg width="15" height="15"><use href="#i-check"/></svg>Finish</div>
+          <div style="margin-top:auto;display:flex;flex-direction:column;gap:6px;padding:20px 10px 2px">
+            <div class="step-line"><em>STEP 1 / 4</em></div>
+            <div class="bar-track"><i style="width:25%"></i></div>
+          </div>
+        </div>
+        <div class="content" style="gap:4px">
+          <div class="stage">
+            <span class="plate"><svg width="22" height="22"><use href="#i-spark"/></svg></span>
+            <b>NORT</b><span>More speed. Less waste.</span>
+          </div>
+          <h3 style="margin:6px 0 0;font:600 20px/1.2 var(--display-face)">Welcome to NORT</h3>
+          <p style="margin:0;color:var(--ink-soft);font-size:12px">Set up your local browser profile. You can also skip setup and start browsing.</p>
+          <p class="hint">Your browsing data stays in this profile on this device.</p>
+          <div style="display:flex;gap:8px;justify-content:flex-end;padding-top:8px">
+            <button class="btn" type="button">Skip setup</button><button class="btn primary" type="button">Get started</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- IMPORTAR + PROMPT -->
+  <section>
+    <h2>Import and inline prompt <small>Narrow surfaces keep the same rules: one column, one primary action, no decorative frame.</small></h2>
+    <div style="display:flex;gap:16px;flex-wrap:wrap">
+      <div class="window narrow" style="flex:1 1 300px">
+        <div class="bar"><span class="mark"><svg width="15" height="15"><use href="#i-folder"/></svg></span>
+          <div class="titles"><b>Import favorites</b><span>Review before anything is written.</span></div></div>
+        <div class="body">
+          <div class="row"><span class="tile">W</span><div class="texts"><div class="t">Work / Design</div><div class="d">design.local/whats-new</div></div><span class="badge ok">Keep</span></div>
+          <div class="row"><span class="tile">R</span><div class="texts"><div class="t">Reading / Longform</div><div class="d">reader.local/nocturne</div></div><span class="badge ok">Keep</span></div>
+          <div class="row"><span class="tile">·</span><div class="texts"><div class="t">Unfiled</div><div class="d">one duplicate skipped</div></div><span class="badge">Skip</span></div>
+          <div class="notice"><svg width="14" height="14"><use href="#i-info"/></svg>Passwords, cookies and protected credentials are never imported.</div>
+        </div>
+        <div class="footer"><button class="btn" type="button">Cancel</button><button class="btn primary" type="button">Import selected</button></div>
+      </div>
+      <div class="window narrow" style="flex:1 1 260px">
+        <div class="bar"><span class="mark"><svg width="15" height="15"><use href="#i-palette"/></svg></span>
+          <div class="titles"><b>Rename favorite</b><span>Name and folder</span></div></div>
+        <div class="body">
+          <div class="section">Name</div>
+          <div class="search focus"><input value="Nocturne material notes" aria-label="Favorite name"></div>
+          <div class="section">Folder</div>
+          <div class="search"><input value="Design / Materials" aria-label="Folder"></div>
+          <div class="notice ok"><svg width="14" height="14"><use href="#i-check"/></svg>Use / for subfolders. Saved locally.</div>
+        </div>
+        <div class="footer"><button class="btn" type="button">Cancel</button><button class="btn primary" type="button">Save</button></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ESTADOS -->
+  <section>
+    <h2>States <small>Loading never jumps: skeleton rows match the real row height. Empty and error states say what happens next.</small></h2>
+    <div class="window">
+      <div class="body" style="padding-top:12px">
+        <div class="section">Reading local data</div>
+        <div class="skeleton"><i></i><i></i><i></i></div>
+        <div class="section">Empty</div>
+        <div class="empty">
+          <span class="mark"><svg width="18" height="18"><use href="#i-history"/></svg></span>
+          <b>Nothing here yet</b>
+          <p>Pages you visit appear here, grouped by day and kept only in this profile.</p>
+        </div>
+        <div class="section">Error</div>
+        <div class="empty bad">
+          <span class="mark"><svg width="18" height="18"><use href="#i-alert"/></svg></span>
+          <b>Local data is unavailable</b>
+          <p>The storage worker did not reply. Your profile is untouched; reopen this panel to read it again.</p>
+        </div>
+        <div class="notice bad"><svg width="14" height="14"><use href="#i-alert"/></svg>Could not save the change. Try again.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ERROR DE RED -->
+  <section>
+    <h2>Internal error page <small>Quiet, local, and honest about what happened. One retry, one way back.</small></h2>
+    <div class="window">
+      <div class="page-error">
+        <span class="glyph"><svg width="24" height="24"><use href="#i-globe"/></svg></span>
+        <h3>This page didn’t load</h3>
+        <p>NORT could not reach <b>design.local</b>. The connection was refused before any data arrived, so nothing was cached or stored.</p>
+        <span class="mono-code">ERR_CONNECTION_REFUSED</span>
+        <div style="display:flex;gap:8px;padding-top:6px">
+          <button class="btn primary" type="button">Try again</button><button class="btn" type="button">Back</button><button class="btn ghost" type="button">Details</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- NOTIFICACIONES -->
+  <section>
+    <h2>Notifications <small>Permission requests and in-surface notices share one vocabulary: a mark, a tone, a sentence, a way out.</small></h2>
+    <div class="window">
+      <div class="bar"><span class="mark"><svg width="15" height="15"><use href="#i-info"/></svg></span>
+        <div class="titles"><b>Permission request</b><span>design.local is asking</span></div></div>
+      <div class="body">
+        <div class="notif">
+          <span class="tile"><svg width="13" height="13"><use href="#i-info"/></svg></span>
+          <div><b>Show notifications?</b><p>design.local would like to send notifications. You can change this per site in Privacy and storage.</p></div>
+          <time>now</time>
+        </div>
+        <div class="notif">
+          <span class="tile"><svg width="13" height="13"><use href="#i-download"/></svg></span>
+          <div><b>Download complete</b><p>design-tokens.pdf · 482 KiB · saved in Downloads.</p></div>
+          <time>2 min</time>
+        </div>
+        <div class="notice ok"><svg width="14" height="14"><use href="#i-check"/></svg>Blocked notifications stay blocked until you change them here.</div>
+        <div class="notice bad"><svg width="14" height="14"><use href="#i-alert"/></svg>This site cannot ask again until the page reloads.</div>
+      </div>
+      <div class="footer"><span class="hint">Saved per site, in this profile.</span>
+        <span style="display:flex;gap:6px"><button class="btn" type="button">Block</button><button class="btn primary" type="button">Allow</button></span></div>
+    </div>
+  </section>
+
+  <!-- TAMAÑOS -->
+  <section>
+    <h2>Window sizes <small>The same panel at 360, 520 and full width. Rows lose the badge first, then the detail line; the rail never disappears.</small></h2>
+    <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start">
+      <div class="window narrow" style="flex:1 1 300px">
+        <div class="bar"><span class="mark"><svg width="15" height="15"><use href="#i-history"/></svg></span>
+          <div class="titles"><b>History</b><span>360 px</span></div></div>
+        <div class="body" style="padding-bottom:12px">
+          <div class="row selected"><span class="tile">N</span><div class="texts"><div class="t">Nocturne notes</div></div><svg width="14" height="14" class="chev"><use href="#i-chev"/></svg></div>
+          <div class="row"><span class="tile">A</span><div class="texts"><div class="t">Palette report</div></div><svg width="14" height="14" class="chev"><use href="#i-chev"/></svg></div>
+        </div>
+      </div>
+      <div class="window medium" style="flex:1 1 340px">
+        <div class="bar"><span class="mark"><svg width="15" height="15"><use href="#i-download"/></svg></span>
+          <div class="titles"><b>Downloads</b><span>520 px</span></div></div>
+        <div class="body" style="padding-bottom:12px">
+          <div class="row selected"><span class="tile"><svg width="13" height="13"><use href="#i-download"/></svg></span>
+            <div class="texts"><div class="t">nort-lab.zip</div><div class="d">12.4 MB of 18.0 MB</div></div><span class="badge">Receiving</span></div>
+          <div class="progress"><i style="width:69%"></i></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer style="max-width:1240px;margin:40px auto 0;display:flex;gap:16px;justify-content:space-between;flex-wrap:wrap" class="legend">
+  <span><b>Pearl</b> #F6F6F4 canvas · #FFFFFF surface · #141416 ink</span>
+  <span><b>Obsidian</b> #0A0A0B canvas · #111112 surface · #F4F4F2 ink</span>
+  <span>Native source: <b>src/monochrome.h</b> · <b>src/slate_dialog.h</b></span>
+</footer>
+
+<script>
+  // Every glyph in this page is a 24-unit symbol; give each instance the grid
+  // it was drawn on, otherwise a 16 px box would clip it.
+  document.querySelectorAll('svg').forEach((svg) => {
+    if (svg.querySelector('use') && !svg.getAttribute('viewBox')) {
+      svg.setAttribute('viewBox', '0 0 24 24');
+    }
+  });
+  const html = document.documentElement;
+  const buttons = [...document.querySelectorAll('[data-scheme-set]')];
+  const set = (scheme) => {
+    html.dataset.scheme = scheme;
+    buttons.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.schemeSet === scheme)));
+    try { localStorage.setItem('nort-lab-scheme', scheme); } catch {}
+  };
+  buttons.forEach(b => b.addEventListener('click', () => set(b.dataset.schemeSet)));
+  try { const saved = localStorage.getItem('nort-lab-scheme'); if (saved) set(saved); } catch {}
+</script>
+</body>
+</html>
