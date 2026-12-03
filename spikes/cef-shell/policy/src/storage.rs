@@ -485,6 +485,51 @@ mod tests {
         assert_eq!(reopened.list(true, i64::MAX, "").unwrap()[0].id, "100000");
     }
 
+    /// `Store::open` runs a full `quick_check` before it hands out a handle, so
+    /// startup cost grows with the profile. This records that cost next to the
+    /// first history page on profiles of two sizes; it is measurement, not a
+    /// policy change (an integrity gate is a safety feature).
+    #[test]
+    fn open_cost_with_a_large_profile() {
+        for rows in [50_000usize, 200_000] {
+            let fixture = Fixture::new();
+            let store = Store::open(&fixture.0).unwrap();
+            store.0.execute_batch("BEGIN;").unwrap();
+            let mut statement = store
+                .0
+                .prepare("INSERT INTO visits(url,title,host) VALUES(?1,?2,'')")
+                .unwrap();
+            for chunk in 0..rows / 1000 {
+                for index in 0..1000 {
+                    let i = chunk * 1000 + index;
+                    statement
+                        .execute(params![
+                            format!("https://site{i}.example/page{i}"),
+                            format!("Title {i}")
+                        ])
+                        .unwrap();
+                }
+            }
+            drop(statement);
+            store.0.execute_batch("COMMIT;").unwrap();
+            let bytes = fs::metadata(fixture.0.join("browser.sqlite3"))
+                .map(|m| m.len())
+                .unwrap_or(0);
+            drop(store);
+            let opened = std::time::Instant::now();
+            let reopened = Store::open(&fixture.0).unwrap();
+            let open_cost = opened.elapsed();
+            let page = std::time::Instant::now();
+            let listed = reopened.list(true, i64::MAX, "").unwrap();
+            let page_cost = page.elapsed();
+            assert_eq!(listed.len(), PAGE_SIZE + 1);
+            println!(
+                "open with {rows} visits ({bytes} bytes): {open_cost:?}; first page {page_cost:?}"
+            );
+            drop(reopened);
+        }
+    }
+
     struct Fixture(PathBuf);
 
     impl Fixture {
