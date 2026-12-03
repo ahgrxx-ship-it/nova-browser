@@ -31,6 +31,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -180,7 +181,6 @@ class CefHost final : public BrowserCommands,
     if (!shell_.Create(instance)) return false;
     data_.Start(shell_.Window());
     feather_.Start(shell_.Window());
-    LoadPermissions();
     if (!CreateTab(kStartPage)) {
       shell_.Destroy();
       return false;
@@ -248,20 +248,7 @@ class CefHost final : public BrowserCommands,
   }
 
   void OpenPrivacy() {
-    privacy_.Show(shell_.Window(), ActiveHost(), [this] { LoadPermissions(); });
-  }
-
-  struct CachedPermission {
-    int camera = 0, microphone = 0, location = 0, notifications = 0;
-  };
-
-  static int PermissionValue(const CachedPermission& permission, int kind) {
-    switch (kind) {
-      case 0: return permission.camera;
-      case 1: return permission.microphone;
-      case 2: return permission.location;
-      default: return permission.notifications;
-    }
+    privacy_.Show(shell_.Window(), ActiveHost(), [] {});
   }
 
   std::wstring OriginHost(const CefString& origin) const {
@@ -272,30 +259,9 @@ class CefHost final : public BrowserCommands,
     return NormalizedHostKey(CefString(&parts.host).ToWString());
   }
 
-  int StoredPermission(const std::wstring& host, int kind) const {
-    const auto entry = permissions_.find(host);
-    return entry == permissions_.end() ? 0 : PermissionValue(entry->second, kind);
-  }
-
-  void RememberPermission(CefRefPtr<CefDictionaryValue> permission) {
-    const auto host = permission->GetString("host").ToWString();
-    if (host.empty()) return;
-    permissions_[host] = CachedPermission{
-        static_cast<int>(permission->GetInt("camera")),
-        static_cast<int>(permission->GetInt("microphone")),
-        static_cast<int>(permission->GetInt("location")),
-        static_cast<int>(permission->GetInt("notifications"))};
-  }
-
-  void LoadPermissions() {
-    if (permission_list_request_) return;
-    permission_list_request_ = data_.Send(BrowserData::Op::PrivacyList);
-  }
-
   void SavePermission(const std::wstring& host, int kind, int value) {
-    const auto serial = data_.Send(BrowserData::Op::PrivacySet,
-        CefString(host).ToString(), std::to_string(value), kind);
-    if (serial) pending_permissions_[serial] = host;
+    if (!data_.Send(BrowserData::Op::PrivacySet,
+        CefString(host).ToString(), std::to_string(value), kind)) StorageError();
   }
 
   bool AskPermission(const std::wstring& host, const std::wstring& what) {
@@ -420,24 +386,12 @@ class CefHost final : public BrowserCommands,
         }
         continue;
       }
-      if (serial == permission_list_request_) {
-        permission_list_request_ = 0;
-        permissions_.clear();
-        if (const auto rows = reply->GetBool("ok") ? reply->GetList("permissions_list") : nullptr) {
-          for (std::size_t i = 0; i < rows->GetSize(); ++i) {
-            if (const auto row = rows->GetDictionary(i)) RememberPermission(row);
-          }
-        }
-        continue;
-      }
-      if (const auto pending = pending_permissions_.find(serial);
-          pending != pending_permissions_.end()) {
-        if (reply->GetBool("ok")) {
-          if (const auto permissions = reply->GetDictionary("permissions")) {
-            RememberPermission(permissions);
-          }
-        }
-        pending_permissions_.erase(pending);
+      if (const auto pending = pending_permission_lookups_.find(serial);
+          pending != pending_permission_lookups_.end()) {
+        // Keep shared cancellation state alive across the native prompt's nested loop.
+        const auto lookup = pending->second;
+        ResolvePermissionLookup(*lookup, reply);
+        pending_permission_lookups_.erase(serial);
         continue;
       }
       if (serial == palette_history_request_ || serial == palette_bookmarks_request_) {
@@ -1261,19 +1215,121 @@ class CefHost final : public BrowserCommands,
   CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return this; }
   CefRefPtr<CefPermissionHandler> GetPermissionHandler() override { return this; }
 
-  // The Privacy Center stores permissions per site; these handlers are what
-  // makes them effective. Both callbacks build the same request and ask the
-  // pure policy in permission_policy.h, so a stored BLOCK refuses a mixed
-  // prompt instead of being delegated to Chromium. Unknown or unreadable
-  // origins are denied rather than delegated, and every answer is remembered
-  // in the same profile row the panel edits.
-  nort::permissions::Request StoredPermissions(const std::wstring& host) const {
+  // Every managed request reads its exact host asynchronously. The bounded
+  // PrivacyList panel page is never an authority for permission decisions.
+  struct PermissionLookup {
+    CefRefPtr<CefBrowser> browser;
+    CefRefPtr<CefFrame> frame;
+    CefRefPtr<CefMediaAccessCallback> media;
+    CefRefPtr<CefPermissionPromptCallback> prompt;
     nort::permissions::Request request;
-    request.stored[static_cast<int>(nort::permissions::Kind::Camera)] = StoredPermission(host, 0);
-    request.stored[static_cast<int>(nort::permissions::Kind::Microphone)] = StoredPermission(host, 1);
-    request.stored[static_cast<int>(nort::permissions::Kind::Geolocation)] = StoredPermission(host, 2);
-    request.stored[static_cast<int>(nort::permissions::Kind::Notifications)] = StoredPermission(host, 3);
-    return request;
+    std::wstring host;
+    std::string origin, frame_id, frame_url;
+    uint32_t requested = 0;
+    uint64_t prompt_id = 0;
+    bool cancelled = false, completed = false;
+  };
+  static constexpr std::size_t kPendingPermissionLimit = 32;
+
+  static std::string PermissionOrigin(const CefString& url) {
+    CefURLParts parts;
+    if (!CefParseURL(url, parts) || !IsWebUrl(parts)) return {};
+    return CefString(&parts.origin).ToString();
+  }
+
+  bool PermissionLookupAlive(const PermissionLookup& lookup) const {
+    if (lookup.cancelled || lookup.completed || shutting_down_ ||
+        !lookup.browser || !lookup.browser->IsValid() || !lookup.frame ||
+        !lookup.frame->IsValid()) return false;
+    const auto browser = browsers_.find(lookup.browser->GetIdentifier());
+    if (browser == browsers_.end() || !browser->second.browser->IsSame(lookup.browser)) return false;
+    const auto frame = lookup.browser->GetFrameByIdentifier(lookup.frame_id);
+    return frame && frame->IsValid() && frame->GetIdentifier() == lookup.frame_id &&
+        frame->GetURL() == lookup.frame_url && PermissionOrigin(frame->GetURL()) == lookup.origin;
+  }
+
+  static void CompletePermissionLookup(PermissionLookup& lookup, bool allow) {
+    if (lookup.completed) return;
+    lookup.completed = true;  // Callback methods can synchronously re-enter CEF.
+    const auto media = lookup.media;
+    const auto prompt = lookup.prompt;
+    lookup.media = nullptr; lookup.prompt = nullptr;
+    if (media) {
+      if (allow) media->Continue(lookup.requested);
+      else media->Cancel();
+    } else if (prompt) {
+      prompt->Continue(allow ? CEF_PERMISSION_RESULT_ACCEPT : CEF_PERMISSION_RESULT_DENY);
+    }
+  }
+
+  void CancelPermissionLookups(int browser_id, const std::string& frame_id = {}) {
+    std::vector<std::shared_ptr<PermissionLookup>> cancelled;
+    for (auto it = pending_permission_lookups_.begin(); it != pending_permission_lookups_.end();) {
+      const auto& lookup = it->second;
+      if (lookup->browser->GetIdentifier() == browser_id &&
+          (frame_id.empty() || lookup->frame_id == frame_id)) {
+        lookup->cancelled = true;
+        cancelled.push_back(lookup);
+        it = pending_permission_lookups_.erase(it);
+      } else ++it;
+    }
+    for (const auto& lookup : cancelled) CompletePermissionLookup(*lookup, false);
+  }
+
+  bool QueuePermissionLookup(std::shared_ptr<PermissionLookup> lookup,
+                             const CefString& requesting_origin) {
+    lookup->host = OriginHost(requesting_origin);
+    lookup->origin = PermissionOrigin(requesting_origin);
+    if (lookup->frame) {
+      lookup->frame_id = lookup->frame->GetIdentifier().ToString();
+      lookup->frame_url = lookup->frame->GetURL().ToString();
+    }
+    if (lookup->host.empty() || lookup->origin.empty() ||
+        pending_permission_lookups_.size() >= kPendingPermissionLimit ||
+        !PermissionLookupAlive(*lookup)) {
+      CompletePermissionLookup(*lookup, false);
+      return true;
+    }
+    const auto serial = data_.Send(BrowserData::Op::PrivacyGet, CefString(lookup->host).ToString());
+    if (!serial) CompletePermissionLookup(*lookup, false);
+    else {
+      pending_permission_lookups_.emplace(serial, std::move(lookup));
+      if (GetEnvironmentVariableW(L"NORT_TEST_STORAGE_ROOT", nullptr, 0))
+        SetPropW(shell_.Window(), L"NORT.TestPermissionLookups",
+                 reinterpret_cast<HANDLE>(++permission_lookup_checks_));
+    }
+    return true;
+  }
+
+  void ResolvePermissionLookup(PermissionLookup& lookup, CefRefPtr<CefDictionaryValue> reply) {
+    const auto row = reply->GetBool("ok") ? reply->GetDictionary("permissions") : nullptr;
+    if (!PermissionLookupAlive(lookup) || !row || row->GetType("host") != VTYPE_STRING ||
+        row->GetString("host").ToWString() != lookup.host) {
+      CompletePermissionLookup(lookup, false);
+      return;
+    }
+    constexpr const char* keys[] = {"camera", "microphone", "location", "notifications"};
+    for (int kind = 0; kind < nort::permissions::kKindCount; ++kind) {
+      if (row->GetType(keys[kind]) != VTYPE_INT || row->GetInt(keys[kind]) < 0 ||
+          row->GetInt(keys[kind]) > 2) {
+        CompletePermissionLookup(lookup, false);
+        return;
+      }
+      lookup.request.stored[kind] = row->GetInt(keys[kind]);
+    }
+    const auto decision = nort::permissions::Decide(lookup.request);
+    if (decision.blocked && GetEnvironmentVariableW(L"NORT_TEST_STORAGE_ROOT", nullptr, 0))
+      SetPropW(shell_.Window(), L"NORT.TestStoredPermissionBlock", reinterpret_cast<HANDLE>(1));
+    bool granted = decision.action == nort::permissions::Action::Allow;
+    if (decision.action == nort::permissions::Action::Ask) {
+      granted = AskPermission(lookup.host, PermissionWording(decision.managed));
+      if (!PermissionLookupAlive(lookup)) { CompletePermissionLookup(lookup, false); return; }
+      for (int kind = 0; kind < nort::permissions::kKindCount; ++kind)
+        if ((decision.managed & (1u << kind)) != 0) SavePermission(lookup.host, kind, granted ? 1 : 2);
+    }
+    // Default CEF handling cannot be resumed after returning true. A mixed
+    // request is denied rather than silently granting unmanaged capabilities.
+    CompletePermissionLookup(lookup, granted && PermissionLookupAlive(lookup));
   }
 
   static std::wstring PermissionWording(unsigned managed) {
@@ -1293,17 +1349,7 @@ class CefHost final : public BrowserCommands,
     return text;
   }
 
-  // Asks once for the whole request and remembers the answer for every kind in
-  // it, so a later prompt does not ask again for the same site.
-  bool ResolvePermissions(const std::wstring& host, unsigned managed) {
-    const bool granted = AskPermission(host, PermissionWording(managed));
-    for (int kind = 0; kind < nort::permissions::kKindCount; ++kind) {
-      if ((managed & (1u << kind)) != 0) SavePermission(host, kind, granted ? 1 : 2);
-    }
-    return granted;
-  }
-
-  bool OnRequestMediaAccessPermission(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
+  bool OnRequestMediaAccessPermission(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
       const CefString& requesting_origin, uint32_t requested_permissions,
       CefRefPtr<CefMediaAccessCallback> callback) override {
     if (!callback) return false;
@@ -1311,32 +1357,16 @@ class CefHost final : public BrowserCommands,
                                   CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE;
     // Screen capture is not a stored NORT permission; keep the CEF default.
     if ((requested_permissions & kCapture) == 0) return false;
-    const auto host = OriginHost(requesting_origin);
-    if (host.empty()) { callback->Cancel(); return true; }
-    auto request = StoredPermissions(host);
-    request.camera = (requested_permissions & CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE) != 0;
-    request.microphone = (requested_permissions & CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE) != 0;
-    // CefMediaAccessCallback requires the answer to carry the full requested
-    // mask, so this request is decided as a whole; a blocked row still cancels.
-    const auto decision = nort::permissions::Decide(request);
-    switch (decision.action) {
-      case nort::permissions::Action::Deny:
-        callback->Cancel();
-        return true;
-      case nort::permissions::Action::Allow:
-        callback->Continue(requested_permissions);
-        return true;
-      case nort::permissions::Action::Ask:
-        if (ResolvePermissions(host, decision.managed)) callback->Continue(requested_permissions);
-        else callback->Cancel();
-        return true;
-      case nort::permissions::Action::Delegate:
-        break;
-    }
-    return false;
+    auto lookup = std::make_shared<PermissionLookup>();
+    lookup->browser = browser; lookup->frame = frame; lookup->media = callback;
+    lookup->requested = requested_permissions;
+    lookup->request.camera = (requested_permissions & CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE) != 0;
+    lookup->request.microphone = (requested_permissions & CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE) != 0;
+    lookup->request.other_types = (requested_permissions & ~kCapture) != 0;
+    return QueuePermissionLookup(std::move(lookup), requesting_origin);
   }
 
-  bool OnShowPermissionPrompt(CefRefPtr<CefBrowser>, uint64_t,
+  bool OnShowPermissionPrompt(CefRefPtr<CefBrowser> browser, uint64_t prompt_id,
       const CefString& requesting_origin, uint32_t requested_permissions,
       CefRefPtr<CefPermissionPromptCallback> callback) override {
     if (!callback) return false;
@@ -1345,32 +1375,32 @@ class CefHost final : public BrowserCommands,
                                   CEF_PERMISSION_TYPE_GEOLOCATION |
                                   CEF_PERMISSION_TYPE_NOTIFICATIONS;
     if ((requested_permissions & kManaged) == 0) return false;
-    const auto host = OriginHost(requesting_origin);
-    if (host.empty()) { callback->Continue(CEF_PERMISSION_RESULT_DENY); return true; }
-    auto request = StoredPermissions(host);
-    request.camera = (requested_permissions & CEF_PERMISSION_TYPE_CAMERA_STREAM) != 0;
-    request.microphone = (requested_permissions & CEF_PERMISSION_TYPE_MIC_STREAM) != 0;
-    request.geolocation = (requested_permissions & CEF_PERMISSION_TYPE_GEOLOCATION) != 0;
-    request.notifications = (requested_permissions & CEF_PERMISSION_TYPE_NOTIFICATIONS) != 0;
-    // One callback answers the whole prompt, so an unmanaged type cannot be
-    // granted here on the strength of a NORT answer.
-    request.other_types = (requested_permissions & ~kManaged) != 0;
-    const auto decision = nort::permissions::Decide(request);
-    switch (decision.action) {
-      case nort::permissions::Action::Deny:
-        callback->Continue(CEF_PERMISSION_RESULT_DENY);
-        return true;
-      case nort::permissions::Action::Allow:
-        callback->Continue(CEF_PERMISSION_RESULT_ACCEPT);
-        return true;
-      case nort::permissions::Action::Ask:
-        callback->Continue(ResolvePermissions(host, decision.managed) ? CEF_PERMISSION_RESULT_ACCEPT
-                                                                     : CEF_PERMISSION_RESULT_DENY);
-        return true;
-      case nort::permissions::Action::Delegate:
-        break;
+    auto lookup = std::make_shared<PermissionLookup>();
+    lookup->browser = browser;
+    // CEF supplies no requesting frame here. Cross-origin embedded prompts
+    // are denied when their document identity cannot be established safely.
+    lookup->frame = browser ? browser->GetMainFrame() : nullptr;
+    lookup->prompt = callback; lookup->prompt_id = prompt_id;
+    lookup->requested = requested_permissions;
+    lookup->request.camera = (requested_permissions & CEF_PERMISSION_TYPE_CAMERA_STREAM) != 0;
+    lookup->request.microphone = (requested_permissions & CEF_PERMISSION_TYPE_MIC_STREAM) != 0;
+    lookup->request.geolocation = (requested_permissions & CEF_PERMISSION_TYPE_GEOLOCATION) != 0;
+    lookup->request.notifications = (requested_permissions & CEF_PERMISSION_TYPE_NOTIFICATIONS) != 0;
+    lookup->request.other_types = (requested_permissions & ~kManaged) != 0;
+    return QueuePermissionLookup(std::move(lookup), requesting_origin);
+  }
+
+  void OnDismissPermissionPrompt(CefRefPtr<CefBrowser> browser, uint64_t prompt_id,
+                                cef_permission_request_result_t) override {
+    if (!browser) return;
+    for (auto it = pending_permission_lookups_.begin(); it != pending_permission_lookups_.end();) {
+      const auto& lookup = it->second;
+      if (lookup->prompt && lookup->browser->IsSame(browser) && lookup->prompt_id == prompt_id) {
+        lookup->cancelled = lookup->completed = true;
+        lookup->prompt = nullptr;  // CEF already dismissed it; never answer twice.
+        it = pending_permission_lookups_.erase(it);
+      } else ++it;
     }
-    return false;
   }
 
   void OnFindResult(CefRefPtr<CefBrowser> browser, int, int count,
@@ -1408,6 +1438,7 @@ class CefHost final : public BrowserCommands,
 
   void OnBeforeClose(CefRefPtr<CefBrowser> browser) override {
     const int id = browser->GetIdentifier();
+    CancelPermissionLookups(id);
     const auto entry = browsers_.find(id);
     if (entry == browsers_.end()) return;
     const bool was_active = id == tabs_.ActiveId();
@@ -1582,6 +1613,8 @@ class CefHost final : public BrowserCommands,
 
   bool OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                       CefRefPtr<CefRequest> request, bool, bool redirect) override {
+    // Invalidate outstanding document-bound callbacks even on same-origin reload.
+    CancelPermissionLookups(browser->GetIdentifier(), frame->GetIdentifier().ToString());
     if (!frame->IsMain() || request->GetURL() == "about:blank") return false;
     CefURLParts parts;
     if (!CefParseURL(request->GetURL(), parts) ||
@@ -2186,9 +2219,8 @@ class CefHost final : public BrowserCommands,
   std::string favorite_url_;
   bool favorite_lookup_current_ = false;
   std::uint32_t library_request_ = 0;
-  std::map<std::wstring, CachedPermission> permissions_;
-  std::map<std::uint32_t, std::wstring> pending_permissions_;
-  std::uint32_t permission_list_request_ = 0;
+  std::map<std::uint32_t, std::shared_ptr<PermissionLookup>> pending_permission_lookups_;
+  UINT_PTR permission_lookup_checks_ = 0;
   std::uint32_t palette_history_request_ = 0;
   std::uint32_t palette_bookmarks_request_ = 0;
   std::vector<PaletteLink> palette_history_;
