@@ -106,6 +106,10 @@ class NativeShell {
   void PostAddressFocus();
   void PostRestoreWarm();
   bool PostShortcut(int key, bool control, bool shift, bool alt, bool repeat);
+  // True while another shell window of this thread is still alive, so the
+  // thread-wide keyboard hook is kept.
+  bool HasSiblingWindow() const;
+  static inline bool hook_installed_ = false;
   void Destroy();
 
   // F11: borderless monitor-sized window, restoring the previous frame on exit.

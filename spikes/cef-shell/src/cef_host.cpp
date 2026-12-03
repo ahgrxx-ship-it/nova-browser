@@ -190,22 +190,43 @@ class CefHost final : public BrowserCommands,
   ~CefHost() { std::erase(windows_, this); }
 
   std::wstring start_probe_;
+  // The first window of the process: it opens the stored session, imports
+  // bookmarks and owns the startup handshake.
   bool Start(HINSTANCE instance) {
-    if (!shell_.Create(instance)) { start_probe_ = L"shell-create"; return false; }
-    data_.Start(shell_.Window());
-    feather_.Start(shell_.Window());
-    if (!CreateTab(kStartPage)) {
-      start_probe_ = L"create-tab";
-      shell_.Destroy();
-      return false;
-    }
-    start_probe_ = L"";
+    if (!CreateWindowShell(instance)) return false;
     ShowWindow(shell_.Window(), SW_SHOWNORMAL);
     if (WelcomeRestorePreference(restore_on_start_) &&
         !data_.Send(BrowserData::Op::SetRestore, {}, {}, restore_on_start_ ? 1 : 2)) StorageError();
     startup_session_request_ = data_.Send(BrowserData::Op::StartupSession);
     if (!startup_session_request_) StorageError();
     if (ImportAtStartup()) ChooseBookmarkFile(shell_.Window(),data_);
+    return true;
+  }
+
+  // M0071 GENESIS: an additional window shares the profile and every service
+  // already running in this process, opens a single Home tab and never touches
+  // the stored session: a new window must not replay or overwrite it.
+  bool StartAdditional(HINSTANCE instance) {
+    if (!CreateWindowShell(instance)) return false;
+    ShowWindow(shell_.Window(), SW_SHOWNORMAL);
+    return true;
+  }
+
+  // Shell, services and one Home tab. Nothing here depends on being the first
+  // window, so both entry points share exactly this path.
+  bool CreateWindowShell(HINSTANCE instance) {
+    if (!shell_.Create(instance)) {
+      start_probe_ = L"shell-create/" + std::to_wstring(GetLastError());
+      return false;
+    }
+    data_.Start(shell_.Window());
+    feather_.Start(shell_.Window());
+    if (!CreateTab(kStartPage)) {
+      start_probe_ = L"create-tab/" + std::to_wstring(GetLastError());
+      shell_.Destroy();
+      return false;
+    }
+    start_probe_ = L"";
     return true;
   }
 
@@ -1312,8 +1333,11 @@ class CefHost final : public BrowserCommands,
   void DetachTab(int id) {
     if (shutting_down_) return;
     CefHost* target = nullptr;
+    // A window that still holds its first page has not been adopted yet; asking
+    // it to adopt would open a second tab. AdoptNewWindow returns true only for
+    // a window that already owns a browser and can take the tab.
     for (auto* window : windows_) {
-      if (window != this && window->AdoptNewWindow(kStartPage)) { target = window; break; }
+      if (window != this && window->AdoptNewWindow(CefString())) { target = window; break; }
     }
     if (!target) {
       shell_.SetStatus(NortText(L"No second window is available", L"No hay una segunda ventana disponible"));
@@ -2721,9 +2745,11 @@ class PrototypeApp final : public CefApp, public CefBrowserProcessHandler {
     auto* window = new CefHost();
     // A window that fails to start owns nothing: it removes itself from the
     // registry in its destructor, and the caller reports the failure.
-    if (!window->Start(instance_)) {
-      delete window;
+    if (!window->StartAdditional(instance_)) {
+      // The probe says which step refused, and the error is set before the
+      // object is freed: reading it afterwards was undefined.
       last_window_error_ = window->start_probe_.empty() ? L"start-failed" : window->start_probe_;
+      delete window;
       return false;
     }
     last_window_error_ = L"";

@@ -239,12 +239,9 @@ bool NativeShell::Create(HINSTANCE instance) {
   window_class.lpfnWndProc = WindowProc;
   window_class.hCursor = LoadCursorW(nullptr, IDC_ARROW);
   window_class.hbrBackground = GetSysColorBrush(COLOR_BTNFACE);
-  if (!RegisterClassExW(&window_class)) {
-    return false;
-  }
-  // M0071 GENESIS: every window is its own instance on a shared class, so a
-  // second window needs no second registration and keeps one window procedure.
-  window_class.lpszClassName = kShellWindowClass;
+  // M0071 GENESIS: one class, many windows. Registering it again is refused by
+  // Windows (1410, ERROR_CLASS_ALREADY_EXISTS) and is not needed: the class is
+  // process-wide and every window routes its messages to its own shell.
   RegisterClassExW(&window_class);
   window_ = CreateWindowExW(0, kShellWindowClass, kWindowTitle,
                             WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
@@ -261,10 +258,17 @@ bool NativeShell::Create(HINSTANCE instance) {
                             instance, nullptr);
   }
   active_shell = this;
-  key_hook_ = SetWindowsHookExW(WH_GETMESSAGE, MessageHook, nullptr, GetCurrentThreadId());
-  if (!key_hook_) {
-    Destroy();
-    return false;
+  // M0071 GENESIS: one hook per thread, shared by every window. Installing a
+  // second WH_GETMESSAGE hook on the same thread is refused by Windows (1410,
+  // ERROR_CLASS_ALREADY_EXISTS), so the hook is created once and routes each
+  // message to the shell that owns the window.
+  if (!hook_installed_) {
+    key_hook_ = SetWindowsHookExW(WH_GETMESSAGE, MessageHook, nullptr, GetCurrentThreadId());
+    if (!key_hook_) {
+      Destroy();
+      return false;
+    }
+    hook_installed_ = true;
   }
   // M0071 GENESIS: a window opened from an existing one (Ctrl+N, a tab moved to
   // a new window) must not open behind it: the user asked for it to be there.
@@ -1151,6 +1155,24 @@ bool NativeShell::PostShortcut(int key, bool control, bool shift, bool alt, bool
   return true;
 }
 
+bool NativeShell::HasSiblingWindow() const {
+  struct Probe {
+    HWND self;
+    bool found = false;
+  } probe{window_};
+  EnumThreadWindows(GetCurrentThreadId(), [](HWND window, LPARAM data) -> BOOL {
+    auto* state = reinterpret_cast<Probe*>(data);
+    wchar_t name[64]{};
+    GetClassNameW(window, name, 64);
+    if (window != state->self && wcscmp(name, kShellWindowClass) == 0 && IsWindowVisible(window)) {
+      state->found = true;
+      return FALSE;
+    }
+    return TRUE;
+  }, reinterpret_cast<LPARAM>(&probe));
+  return probe.found;
+}
+
 LRESULT CALLBACK NativeShell::MessageHook(int code, WPARAM wparam, LPARAM lparam) {
   if (code == HC_ACTION && wparam == PM_REMOVE && active_shell) {
     auto* message = reinterpret_cast<MSG*>(lparam);
@@ -1499,7 +1521,14 @@ LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
       return 0;
     case WM_NCDESTROY: {
       const auto window = window_;
-      if (key_hook_) UnhookWindowsHookEx(key_hook_);
+      // The hook belongs to the thread, not to one window: it is removed only
+      // when the last window goes, or the remaining windows would lose their
+      // shortcuts.
+      if (key_hook_ && !HasSiblingWindow()) {
+        UnhookWindowsHookEx(key_hook_);
+        key_hook_ = nullptr;
+        hook_installed_ = false;
+      }
       key_hook_ = nullptr;
       if (active_shell == this) active_shell = nullptr;
       SetWindowLongPtrW(window, GWLP_USERDATA, 0);
