@@ -1,0 +1,10 @@
+﻿{
+    "stamp":  "20261203-052852",
+    "logical_cpus":  "6",
+    "cpu_load_pct":  90,
+    "free_mb":  1167,
+    "foreign_builds":  "MSBuild",
+    "foreign_nort_pids":  "2224,4864,7544,10172,12564,15064,16676,17008",
+    "duration_sec":  75,
+    "trace_delay_sec":  15
+}
