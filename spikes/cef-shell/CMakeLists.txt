@@ -57,7 +57,7 @@ endif()
 add_library(nort-spike SHARED src/cef_host.cpp src/cef_page_commands.cpp src/native_shell.cpp src/site_icons.cpp src/tab_manager.cpp src/find_bar.cpp
   src/temporary_profile.cpp src/browser_data.cpp src/profiles.cpp src/package_access.cpp src/bookmark_import.cpp
   src/extension_folders.cpp src/text_prompt.cpp
-  src/download_manager.cpp src/feather_engine.cpp src/trace_probe.cpp src/library_panel.cpp src/main_menu.cpp
+  src/download_manager.cpp src/feather_engine.cpp src/trace_probe.cpp src/library_panel.cpp src/main_menu.cpp src/link_context_menu.cpp
   src/privacy_panel.cpp src/liquid_paint.cpp src/liquid_material.cpp resources/main_menu.rc resources/library.rc resources/downloads.rc resources/profiles.rc resources/feather.rc resources/privacy.rc resources/prompt.rc)
 SET_LIBRARY_TARGET_PROPERTIES(nort-spike)
 target_compile_features(nort-spike PRIVATE cxx_std_20)
@@ -118,6 +118,13 @@ target_compile_features(host_key_test PRIVATE cxx_std_20)
 target_include_directories(host_key_test PRIVATE src)
 add_test(NAME host_key COMMAND host_key_test)
 set_tests_properties(host_key PROPERTIES TIMEOUT 15)
+
+# M0071 GENESIS: the link click model and the link menu are pure functions.
+add_executable(link_menu_test tests/link_menu_test.cpp)
+target_compile_features(link_menu_test PRIVATE cxx_std_20)
+target_include_directories(link_menu_test PRIVATE src)
+add_test(NAME link_menu COMMAND link_menu_test)
+set_tests_properties(link_menu PROPERTIES TIMEOUT 15)
 
 add_executable(extension_folders_test tests/extension_folders_test.cpp src/extension_folders.cpp)
 target_compile_features(extension_folders_test PRIVATE cxx_std_20)
