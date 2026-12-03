@@ -20,3 +20,5 @@
 
 #define LIB_SUBTITLE 4126
 #define LIB_EMPTY 4127
+
+#define LIB_CLEAR_SEARCH 4128

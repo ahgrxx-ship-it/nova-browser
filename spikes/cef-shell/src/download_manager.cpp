@@ -372,7 +372,7 @@ INT_PTR CALLBACK DownloadManager::DialogProc(HWND w,UINT msg,WPARAM wp,LPARAM lp
   if(msg==WM_NCDESTROY){self->panel_=nullptr;return FALSE;}
   if(msg==WM_MEASUREITEM){
     auto* item=reinterpret_cast<MEASUREITEMSTRUCT*>(lp);
-    if(item->CtlID==kList)item->itemHeight=slate::Px(w,56);
+    if(item->CtlID==kList)item->itemHeight=slate::Px(w,52);
     return TRUE;
   }
   if(msg==WM_SETTINGCHANGE || msg==WM_SYSCOLORCHANGE){

@@ -115,3 +115,27 @@ tono.
 [`spikes/cef-shell/docs/monochrome/preview.html`](spikes/cef-shell/docs/monochrome/preview.html)
 dibuja los componentes y las cinco superficies con estos mismos valores. Es una
 prueba de diseño, **no** una captura del navegador en ejecución.
+
+## Densidad, estados y movimiento
+
+La densidad es deliberadamente compacta: fila de lista de 48 px (monograma de
+32 px, título y detalle), cabecera de grupo de 26 px, fila de descarga de 52 px y
+fila de permiso de 26 px. Nada baja de 40 px de alto interactivo.
+
+Estados, en este orden:
+
+1. **Carga**: filas esqueleto de la altura real de una fila, dibujadas con dos
+   bloques (`smoke` al 45 % y al 25 % sobre `surface`). Sin animación. El texto
+   de estado sigue anunciando «Reading…» para lectores de pantalla.
+2. **Vacío**: tarjeta con título, una frase y la acción siguiente. Nunca una
+   línea gris suelta.
+3. **Error**: una sola línea de estado en `Danger`, con la causa y el siguiente
+   paso; no se apila con otro mensaje.
+
+Reglas de movimiento: sin timers ni animaciones de CPU. El hover, la pulsación y
+el fundido existente (`mono::Fade`) son los únicos cambios animados; duración
+200–250 ms cuando la haya. Cualquier movimiento decorativo debe poder
+desactivarse sin perder información.
+
+Las barras de desplazamiento no se dibujan a mano: en esquema oscuro se aplica
+`DarkMode_Explorer` a listas y campos, y el sistema decide grosor y contraste.

@@ -24,6 +24,8 @@ class LibraryPanel {
   void Populate(CefRefPtr<CefListValue> rows);
   void Rebuild();
   void RemoveNext();
+  void SetStatus(const std::wstring& text, bool error = false);
+  void ClearSearch();
   bool Selected(std::vector<std::int64_t>& ids) const;
   BrowserData& data_;
   HWND window_ = nullptr;
@@ -32,6 +34,9 @@ class LibraryPanel {
   bool history_ = false;
   bool more_ = false;
   bool exporting_ = false;
+  bool loading_ = false;
+  bool error_ = false;
+  std::wstring status_;
   std::uint32_t request_ = 0, mutation_ = 0;
   std::wstring search_;
   struct Entry {

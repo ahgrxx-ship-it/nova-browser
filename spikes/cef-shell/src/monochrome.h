@@ -255,8 +255,8 @@ struct Radius {
 
 struct Row_ {
   static constexpr int kSingle = 40;
-  static constexpr int kDouble = 54;
-  static constexpr int kGroup = 30;
+  static constexpr int kDouble = 48;
+  static constexpr int kGroup = 26;
 };
 
 inline HFONT MakeFont(HWND window, int logical, int weight, const wchar_t* face) {
@@ -508,6 +508,36 @@ inline void ListRow(HDC dc, const RECT& bounds, const RowState& state,
     RECT ring = row;
     InflateRect(&ring, -MulDiv(2, dpi, 96), -MulDiv(2, dpi, 96));
     FocusRing(dc, ring, radius, palette);
+  }
+}
+
+// Stable placeholders for a query in flight. No animation and no layout jump:
+// every skeleton row is the height of a real row, so the list does not move when
+// the reply arrives. The caller still sets an accessible "reading" status.
+inline void Skeleton(HDC dc, const RECT& bounds, const Palette& palette, int dpi,
+                     int rows) {
+  const int gutter = MulDiv(Space::k4, dpi, 96);
+  const int height = MulDiv(Row_::kDouble, dpi, 96);
+  const int radius = MulDiv(Radius::kRow, dpi, 96);
+  RECT row{bounds.left + gutter, bounds.top + MulDiv(Space::k3, dpi, 96),
+           bounds.right - gutter, 0};
+  const COLORREF block = MixColor(palette.surface, palette.smoke, 0.45f);
+  const COLORREF fine = MixColor(palette.surface, palette.smoke, 0.25f);
+  for (int i = 0; i < rows; ++i) {
+    row.bottom = row.top + height - MulDiv(Space::k1, dpi, 96);
+    if (row.bottom > bounds.bottom) break;
+    Rounded(dc, row, MixColor(palette.surface, palette.hover, 0.55f), palette.line, radius);
+    RECT title{row.left + MulDiv(Space::k3, dpi, 96), row.top + MulDiv(11, dpi, 96),
+               row.left + MulDiv(Space::k3, dpi, 96) + MulDiv(150, dpi, 96),
+               row.top + MulDiv(19, dpi, 96)};
+    Fill(dc, title, block);
+    RECT detail{title.left, title.bottom + MulDiv(5, dpi, 96),
+                title.left + MulDiv(88, dpi, 96), title.bottom + MulDiv(11, dpi, 96)};
+    Fill(dc, detail, fine);
+    RECT badge{row.right - MulDiv(58, dpi, 96), row.top + MulDiv(15, dpi, 96),
+               row.right - MulDiv(Space::k3, dpi, 96), row.top + MulDiv(23, dpi, 96)};
+    Fill(dc, badge, fine);
+    row.top += height;
   }
 }
 

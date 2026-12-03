@@ -122,6 +122,7 @@ void LibraryPanel::Show(HWND owner,bool history,std::function<void(std::wstring)
   if (window_) DestroyWindow(window_);
   history_=history; open_=std::move(open); changed_=std::move(changed);
   entries_.clear(); display_.clear(); remove_queue_.clear();
+  loading_=false; error_=false; status_.clear();
   cursors_={BrowserData::kFirstPage}; search_.clear();
   more_=false; request_=0;
   HWND w=CreateDialogParamW(GetModuleHandleW(L"NORT.dll"),MAKEINTRESOURCEW(IDD_LIBRARY),owner,
@@ -131,6 +132,23 @@ void LibraryPanel::Show(HWND owner,bool history,std::function<void(std::wstring)
     SetForegroundWindow(w); SetFocus(GetDlgItem(w,LIB_SEARCH));
     if (mutation_) UpdateButtons(); else Query();
   }
+}
+
+void LibraryPanel::SetStatus(const std::wstring& text, bool error) {
+  status_ = text;
+  error_ = error;
+  if (!window_) return;
+  SetDlgItemTextW(window_, LIB_STATUS, status_.c_str());
+  InvalidateRect(GetDlgItem(window_, LIB_STATUS), nullptr, TRUE);
+  InvalidateRect(GetDlgItem(window_, LIB_CLEAR_SEARCH), nullptr, TRUE);
+}
+
+void LibraryPanel::ClearSearch() {
+  if (!window_) return;
+  SetDlgItemTextW(window_, LIB_SEARCH, L"");
+  search_.clear();
+  cursors_ = {BrowserData::kFirstPage};
+  Query();
 }
 
 void LibraryPanel::UpdateButtons() {
@@ -144,6 +162,8 @@ void LibraryPanel::UpdateButtons() {
   EnableWindow(GetDlgItem(window_,LIB_NEWER),ready&&cursors_.size()>1);
   EnableWindow(GetDlgItem(window_,LIB_OLDER),ready&&more_);
   EnableWindow(GetDlgItem(window_,LIB_FIND),!mutation_);
+  EnableWindow(GetDlgItem(window_,LIB_CLEAR_SEARCH),!mutation_&&!search_.empty());
+  if (window_) ShowWindow(GetDlgItem(window_,LIB_CLEAR_SEARCH),search_.empty()?SW_HIDE:SW_SHOWNA);
 }
 
 bool LibraryPanel::Selected(std::vector<std::int64_t>& ids) const {
@@ -170,9 +190,11 @@ void LibraryPanel::Query() {
                       {},CefString(search_).ToString(),cursors_.back());
   // Never leave the previous query's rows actionable after a failed request.
   entries_.clear(); display_.clear(); more_=false;
+  loading_=request_!=0;
   SendDlgItemMessageW(window_,LIB_ROWS,LB_RESETCONTENT,0,0);
-  SetDlgItemTextW(window_,LIB_STATUS,request_ ? NortText(L"Loading\u2026",L"Cargando\u2026") :
-                 NortText(L"Could not read local data.",L"No se pudieron leer los datos locales."));
+  SetStatus(request_ ? NortText(L"Reading\u2026",L"Leyendo\u2026") :
+            NortText(L"Could not read local data.",L"No se pudieron leer los datos locales."),
+            !request_);
   SendDlgItemMessageW(window_, LIB_ROWS, WM_SETREDRAW, FALSE, 0);
   Rebuild();
   SendDlgItemMessageW(window_, LIB_ROWS, WM_SETREDRAW, TRUE, 0);
@@ -208,7 +230,7 @@ bool LibraryPanel::Reply(std::uint32_t serial,CefRefPtr<CefDictionaryValue> repl
       if (rows) { Populate(rows); return true; }
     }
   }
-  SetDlgItemTextW(window_,LIB_STATUS,export_reply ? NortText(L"Operation failed. Export requires a NEW local HTML file; partial files may remain.",L"Falló la operación. Exporta a un HTML local NUEVO; puede quedar un archivo parcial.") : NortText(L"The operation failed. Try again.",L"La operación falló. Vuelve a intentarlo."));
+  SetStatus(export_reply ? NortText(L"Operation failed. Export requires a NEW local HTML file; partial files may remain.",L"Falló la operación. Exporta a un HTML local NUEVO; puede quedar un archivo parcial.") : NortText(L"The operation failed. Try again.",L"La operación falló. Vuelve a intentarlo."), true);
   if (window_) Query(); else UpdateButtons();
   return true;
 }
@@ -240,6 +262,7 @@ void LibraryPanel::Populate(CefRefPtr<CefListValue> rows) {
   if(entries_.empty() && cursors_.size()>1) {
     cursors_.pop_back(); Query(); return;
   }
+  loading_=false;
   Rebuild();
   if (!entries_.empty()) SendDlgItemMessageW(window_,LIB_ROWS,LB_SETCURSEL,0,0);
   std::wstring status;
@@ -251,7 +274,7 @@ void LibraryPanel::Populate(CefRefPtr<CefListValue> rows) {
     status = count + NortText(L" entries \u00b7 page ",L" entradas \u00b7 p\u00e1gina ") +
              std::to_wstring(cursors_.size());
   }
-  SetDlgItemTextW(window_,LIB_STATUS,status.c_str());
+  SetStatus(status);
   UpdateButtons();
 }
 
@@ -319,8 +342,9 @@ void LibraryPanel::Rebuild() {
         ? NortText(L"Saved links, grouped by folder.", L"Enlaces guardados, agrupados por carpeta.")
         : NortText(L"Filtered by your search.", L"Filtrado por tu b\u00fasqueda."));
   }
-  ShowWindow(list, empty ? SW_HIDE : SW_SHOW);
-  ShowWindow(empty_control, empty ? SW_SHOW : SW_HIDE);
+  const bool placeholder = empty || loading_;
+  ShowWindow(list, placeholder ? SW_HIDE : SW_SHOW);
+  ShowWindow(empty_control, placeholder ? SW_SHOW : SW_HIDE);
   InvalidateRect(empty_control, nullptr, TRUE);
 }
 
@@ -332,8 +356,7 @@ void LibraryPanel::RemoveNext() {
                          {}, {}, id);
   if (!mutation_) {
     remove_queue_.clear();
-    SetDlgItemTextW(window_, LIB_STATUS,
-                    NortText(L"Could not save the change.", L"No se pudo guardar el cambio."));
+    SetStatus(NortText(L"Could not save the change.", L"No se pudo guardar el cambio."), true);
   }
   UpdateButtons();
 }
@@ -341,6 +364,7 @@ void LibraryPanel::RemoveNext() {
 void LibraryPanel::SelectAction(int id) {
   if (mutation_) return;
   using Op=BrowserData::Op;
+  if(id==LIB_CLEAR_SEARCH) { ClearSearch(); return; }
   if(id==LIB_FIND) {
     search_=Read(window_,LIB_SEARCH,180); cursors_={BrowserData::kFirstPage}; Query(); return;
   }
@@ -352,7 +376,7 @@ void LibraryPanel::SelectAction(int id) {
     if(path.empty())return;
     mutation_=data_.Send(Op::ExportBookmarks,CefString(path).ToString());
     exporting_=mutation_!=0;
-    SetDlgItemTextW(window_,LIB_STATUS,mutation_ ? NortText(L"Exporting…",L"Exportando…") : NortText(L"Storage unavailable",L"Almacenamiento no disponible"));
+    SetStatus(mutation_ ? NortText(L"Exporting…",L"Exportando…") : NortText(L"Storage unavailable",L"Almacenamiento no disponible"), !mutation_);
     UpdateButtons();return;
   }
   if(id==LIB_OLDER && more_ && !entries_.empty()) { cursors_.push_back(entries_.back().id); Query(); return; }
@@ -368,7 +392,7 @@ void LibraryPanel::SelectAction(int id) {
            EditProc,reinterpret_cast<LPARAM>(&edit))!=IDOK) return;
       std::wstring path=edit.folder==entry.folder ? L"" : edit.folder.empty() ? L"/" : edit.folder;
       mutation_=data_.Send(Op::EditBookmark,CefString(path).ToString(),CefString(edit.title).ToString(),entry.id);
-      if (!mutation_) SetDlgItemTextW(window_,LIB_STATUS,NortText(L"Could not save the change.",L"No se pudo guardar el cambio."));
+      if (!mutation_) SetStatus(NortText(L"Could not save the change.",L"No se pudo guardar el cambio."), true);
       UpdateButtons();
       return;
     }
@@ -393,7 +417,7 @@ void LibraryPanel::SelectAction(int id) {
     RemoveNext();
     return;
   } else return;
-  if (!mutation_) SetDlgItemTextW(window_,LIB_STATUS,NortText(L"Could not save the change.",L"No se pudo guardar el cambio."));
+  if (!mutation_) SetStatus(NortText(L"Could not save the change.",L"No se pudo guardar el cambio."), true);
   UpdateButtons();
 }
 
@@ -402,6 +426,10 @@ LRESULT CALLBACK LibraryPanel::Keyboard(int code,WPARAM wp,LPARAM lp) {
     auto* m=reinterpret_cast<MSG*>(lp);
     if (m->message>=WM_KEYFIRST && m->message<=WM_KEYLAST &&
         (m->hwnd==library_window || IsChild(library_window,m->hwnd))) {
+      if(m->message==WM_KEYDOWN && m->wParam==VK_ESCAPE && GetDlgCtrlID(m->hwnd)==LIB_SEARCH) {
+        PostMessageW(library_window,WM_COMMAND,LIB_CLEAR_SEARCH,0);
+        m->message=WM_NULL;
+      }
       if(m->message==WM_KEYDOWN && m->wParam==VK_RETURN) {
         int id=GetDlgCtrlID(m->hwnd);
         if(id==LIB_ROWS || id==LIB_SEARCH) {
@@ -430,6 +458,7 @@ INT_PTR CALLBACK LibraryPanel::Dialog(HWND w,UINT m,WPARAM wp,LPARAM lp) {
     Label(w,LIB_OPEN,L"Open",L"Abrir"); Label(w,LIB_EDIT,L"Edit",L"Editar");
     Label(w,LIB_REMOVE,L"Remove",L"Eliminar"); Label(w,LIB_CLEAR,L"Clear history",L"Borrar historial");
     Label(w,LIB_FIND,L"Search",L"Buscar"); Label(w,LIB_NEWER,L"Previous",L"Anterior");
+    Label(w,LIB_CLEAR_SEARCH,L"Clear",L"Limpiar");
     Label(w,LIB_OLDER,L"Next",L"Siguiente");
     SendDlgItemMessageW(w,LIB_SEARCH,EM_SETCUEBANNER,TRUE,reinterpret_cast<LPARAM>(
         NortText(L"Search by title or URL",L"Buscar por t\u00edtulo o URL")));
@@ -437,13 +466,24 @@ INT_PTR CALLBACK LibraryPanel::Dialog(HWND w,UINT m,WPARAM wp,LPARAM lp) {
     ShowWindow(GetDlgItem(w,p->history_?LIB_EDIT:LIB_CLEAR),SW_HIDE);
     ShowWindow(GetDlgItem(w,LIB_EXPORT),p->history_?SW_HIDE:SW_SHOWNA);
     ShowWindow(GetDlgItem(w,LIB_EMPTY),SW_HIDE);
+    ShowWindow(GetDlgItem(w,LIB_CLEAR_SEARCH),SW_HIDE);
     p->hook_=SetWindowsHookExW(WH_GETMESSAGE,Keyboard,nullptr,GetCurrentThreadId());
     return TRUE;
   }
   if(!p) return FALSE;
   switch(m) {
-    case WM_CTLCOLORSTATIC: case WM_CTLCOLORDLG: case WM_CTLCOLOREDIT: case WM_CTLCOLORLISTBOX:
+    case WM_CTLCOLORDLG: case WM_CTLCOLOREDIT: case WM_CTLCOLORLISTBOX:
       return p->theme_->Colors(m,wp,lp,LIB_HEADING);
+    case WM_CTLCOLORSTATIC: {
+      const auto control = reinterpret_cast<HWND>(lp);
+      if (p->error_ && control && GetDlgCtrlID(control) == LIB_STATUS) {
+        const auto dc = reinterpret_cast<HDC>(wp);
+        SetBkColor(dc, p->theme_->palette.canvas);
+        SetTextColor(dc, p->theme_->palette.danger);
+        return reinterpret_cast<INT_PTR>(mono::Brush(p->theme_->palette.canvas));
+      }
+      return p->theme_->Colors(m,wp,lp,LIB_HEADING);
+    }
     case WM_SETTINGCHANGE:
       if (p->theme_) { p->theme_->Init(w,LIB_HEADING); InvalidateRect(w,nullptr,TRUE); }
       return TRUE;
@@ -462,6 +502,11 @@ INT_PTR CALLBACK LibraryPanel::Dialog(HWND w,UINT m,WPARAM wp,LPARAM lp) {
         RECT area = d.rcItem;
         mono::Fill(d.hDC, area, p->theme_->palette.canvas);
         mono::Card(d.hDC, area, p->theme_->palette, static_cast<int>(GetDpiForWindow(w)));
+        if (p->loading_) {
+          // Stable rows: the list does not jump when the reply lands.
+          mono::Skeleton(d.hDC, area, p->theme_->palette, static_cast<int>(GetDpiForWindow(w)), 4);
+          return TRUE;
+        }
         InflateRect(&area, -Px(w,16), 0);
         const int offset = std::max<int>(0, (area.bottom-area.top-Px(w,120))/2);
         area.top += offset;

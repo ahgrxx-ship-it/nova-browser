@@ -6,6 +6,9 @@
 #include <windows.h>
 #include <commctrl.h>
 #include <dwmapi.h>
+#include <uxtheme.h>
+
+#pragma comment(lib, "uxtheme.lib")
 
 #include <algorithm>
 #include <string>
@@ -123,6 +126,11 @@ struct Theme {
       if (lstrcmpiW(cls, L"Button") == 0) {
         SetWindowSubclass(child, TrackButton, 1, 0);
       } else {
+        // Slim themed scrollbars instead of the classic 3D gutter. Unknown
+        // theme names fall back to the system look on their own.
+        if (lstrcmpiW(cls, L"ListBox") == 0 || lstrcmpiW(cls, L"Edit") == 0) {
+          SetWindowTheme(child, dark ? L"DarkMode_Explorer" : nullptr, nullptr);
+        }
         if (fonts.body) SendMessageW(child, WM_SETFONT, reinterpret_cast<WPARAM>(fonts.body), TRUE);
         if (!contrast && (lstrcmpiW(cls, L"Edit") == 0 || lstrcmpiW(cls, L"ListBox") == 0) &&
             ((GetWindowLongPtrW(child, GWL_EXSTYLE) & WS_EX_CLIENTEDGE) ||

@@ -103,6 +103,10 @@ void PrivacyPanel::Refresh() {
   SetDlgItemTextW(window_, PRV_SITE, L"");
   SetDlgItemTextW(window_, PRV_STATUS, request_ ? NortText(L"Reading local data\u2026", L"Leyendo datos locales\u2026")
                                                 : NortText(L"Local storage is unavailable.", L"El almacenamiento local no est\u00e1 disponible."));
+  // While the inventory is in flight the list shows stable skeleton rows.
+  ShowWindow(GetDlgItem(window_, PRV_ROWS), request_ ? SW_HIDE : SW_SHOW);
+  ShowWindow(GetDlgItem(window_, PRV_EMPTY), request_ ? SW_SHOW : SW_HIDE);
+  InvalidateRect(GetDlgItem(window_, PRV_EMPTY), nullptr, TRUE);
   Update();
 }
 
@@ -430,6 +434,10 @@ INT_PTR CALLBACK PrivacyPanel::Dialog(HWND dialog, UINT message, WPARAM wparam, 
         RECT area = draw.rcItem;
         mono::Fill(draw.hDC, area, palette.canvas);
         mono::Card(draw.hDC, area, palette, dpi);
+        if (panel->request_) {
+          mono::Skeleton(draw.hDC, area, palette, dpi, 3);
+          return TRUE;
+        }
         mono::EmptyState(draw.hDC, area,
                          NortText(L"No site data yet", L"Todav\u00eda no hay datos de sitios"),
                          NortText(L"Sites appear here once they store local data or you grant a permission. Everything stays in this profile.",

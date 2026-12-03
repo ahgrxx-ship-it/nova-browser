@@ -56,8 +56,9 @@
        color:var(--ink-muted);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
   .section > span:last-child{text-align:right}
   .group{display:flex;flex-direction:column;gap:6px}
-  .row{display:flex;gap:12px;align-items:center;padding:10px 12px;border-radius:var(--radius-row);
-       background:var(--surface);position:relative}
+  .group.scroller{padding-right:10px}
+  .row{display:flex;gap:12px;align-items:center;padding:8px 12px;border-radius:var(--radius-row);
+       background:var(--surface);position:relative;min-height:40px}
   .row.hover{background:var(--hover)}
   .row.selected{background:var(--selected);outline:1px solid var(--line)}
   .row.selected::before{content:"";position:absolute;left:4px;top:10px;bottom:10px;width:3px;
@@ -82,6 +83,23 @@
        background:transparent;color:var(--ink);cursor:pointer}
   .btn.primary{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
   .btn:disabled{color:var(--ink-muted);border-color:var(--line);background:transparent}
+  .status{font-size:var(--caption);color:var(--ink-soft);margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .status.danger{color:var(--danger)}
+  .skeleton + .status{margin-top:8px}
+  .footer .status{flex:0 1 auto}
+  .footer .actions{flex:0 0 auto}
+  .skeleton{display:flex;flex-direction:column;gap:6px}
+  .skeleton .line{display:flex;align-items:center;gap:12px;min-height:48px;padding:6px 12px;
+       border:1px solid var(--line);border-radius:var(--radius-row);background:var(--surface)}
+  .skeleton .b{display:block;border-radius:4px;background:color-mix(in srgb,var(--smoke) 62%,var(--surface))}
+  .skeleton .line>span:first-child{display:flex;flex-direction:column;gap:6px;flex:1}
+  .skeleton .b.title{width:52%;height:8px}
+  .skeleton .b.sub{width:30%;height:6px;margin-top:6px;background:color-mix(in srgb,var(--smoke) 38%,var(--surface))}
+  .skeleton .b.pill{width:52px;height:8px;margin-left:auto;background:color-mix(in srgb,var(--smoke) 38%,var(--surface))}
+  .scroller{position:relative;padding-right:10px}
+  .footer .scroller{display:inline-block;width:14px;height:28px;padding:0;background:var(--surface);border-radius:4px}
+  .scroller .track{position:absolute;top:4px;bottom:4px;right:0;width:3px;border-radius:3px;background:var(--line)}
+  .scroller .thumb{position:absolute;top:8px;right:0;width:3px;height:38%;border-radius:3px;background:var(--smoke)}
   .footer{display:flex;justify-content:space-between;align-items:center;gap:8px;
        border-top:1px solid var(--line);padding-top:12px;margin-top:2px;color:var(--ink-soft);
        font-size:var(--caption)}
@@ -109,7 +127,7 @@
   .cmd .head{display:flex;gap:10px;align-items:center;padding:6px 8px 10px;border-bottom:1px solid var(--line);margin-bottom:6px}
   .cmd .head .brand{font:600 17px/1 var(--display-face)}
   .cmd .head .sub{margin:2px 0 0}
-  .cmd .item{display:flex;gap:10px;align-items:center;padding:9px 10px;border-radius:8px;font-size:12.5px}
+  .cmd .item{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:8px;font-size:12.5px}
   .cmd .item.hover{background:var(--hover)}
   .cmd .item.active{background:var(--selected)}
   .cmd .item.active::before{content:"";width:2px;height:18px;border-radius:2px;background:var(--accent);margin-left:-4px}
@@ -162,9 +180,11 @@ MONOCHROME-SPACES-STATUS.md for the exact steps.</p>
     <p class="sub">Every page saved in this profile, grouped by day.</p>
     <div class="search">
       <div class="field">Search by title or URL</div>
+      <button class="btn" type="button">Clear</button>
       <button class="btn" type="button">Search</button>
     </div>
-    <div class="group">
+    <div class="group scroller">
+      <div class="track"></div><div class="thumb"></div>
       <div class="section"><span>Today</span><span>2 entries</span></div>
       <div class="row selected">
         <div class="mono">N</div>
@@ -183,7 +203,7 @@ MONOCHROME-SPACES-STATUS.md for the exact steps.</p>
           <div class="detail">developer.example.org · 18:03</div></div>
       </div>
     </div>
-    <div class="footer"><span>3 entries · page 1 · 2 selected</span>
+    <div class="footer"><span class="status">3 entries · page 1 · 2 selected</span>
       <span class="actions">
         <button class="btn" type="button">Open</button>
         <button class="btn" type="button">Remove</button>
@@ -345,6 +365,21 @@ MONOCHROME-SPACES-STATUS.md for the exact steps.</p>
           <button class="btn primary" type="button">Save</button>
         </div>
       </div>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-load">
+    <h2 id="h-load">Reading a list</h2>
+    <p class="sub">Stable skeleton rows while a query is in flight, and the two status tones: quiet progress and a single danger line for failures.</p>
+    <div class="skeleton" aria-hidden="true">
+      <div class="line"><span class="b title"></span><span class="b pill"></span></div>
+      <div class="line"><span><span class="b title"></span><span class="b sub"></span></span><span class="b pill"></span></div>
+      <div class="line"><span><span class="b title"></span><span class="b sub"></span></span><span class="b pill"></span></div>
+    </div>
+    <p class="status">Reading…</p>
+    <p class="status danger" style="margin-top:6px">Could not save the change. Try again.</p>
+    <div class="footer"><span class="status">Slim themed scrollbar</span>
+      <span class="scroller" style="padding-right:14px"><span class="track"></span><span class="thumb"></span></span>
     </div>
   </section>
 

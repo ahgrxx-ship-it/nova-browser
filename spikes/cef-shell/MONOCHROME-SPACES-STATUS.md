@@ -14,10 +14,10 @@ Estado encontrado, superficie por superficie. «Antes» describe lo que había e
 
 | Superficie | Antes | Ahora |
 | --- | --- | --- |
-| Historial | Un `LISTBOX` con filas de 48 px, cabecera de día fusionada dentro de la primera fila (70 px), un solo elemento seleccionable, estado vacío como una línea de texto gris. | Cabeceras de grupo reales, filas de 54 px con monograma, título y detalle, selección múltiple, estado vacío con tarjeta y frase. |
+| Historial | Un `LISTBOX` con filas de 48 px, cabecera de día fusionada dentro de la primera fila (70 px), un solo elemento seleccionable, estado vacío como una línea de texto gris. | Cabeceras de grupo reales, filas de 48 px con monograma, título y detalle, selección múltiple, estado vacío con tarjeta y frase. |
 | Favoritos | Misma lista que historial; la carpeta se repetía en el detalle y no había jerarquía visual. | Agrupación por carpeta con contador, insignia de carpeta, mismas filas y selección múltiple. |
 | Privacidad | Cuatro botones con el estado dentro del texto («Cámara · Permitir»), lista de sitios de 12 px, siete botones sueltos al pie. | Tarjeta de resumen con datos reales, filas de sitio con contadores, permisos como filas con insignia, mantenimiento agrupado, estado vacío y confirmación que explica la consecuencia. |
-| Descargas | Filas de 46 px, estado dentro de una cadena, sin barra de progreso, sin estado vacío. | Filas de 56 px con barra determinada, una insignia por estado, subtítulo, estado vacío, «Previous/Next» en lugar de `<`/`>`. |
+| Descargas | Filas de 46 px, estado dentro de una cadena, sin barra de progreso, sin estado vacío. | Filas de 52 px con barra determinada, una insignia por estado, subtítulo, estado vacío, «Previous/Next» en lugar de `<`/`>`. |
 | Panel de mandos | Tema claro con azul fijo (`RGB(40,60,160)`, `RGB(238,240,248)`), texto de contraste alto ilegible sobre el resaltado del sistema. | Paleta resuelta, sin azul, texto que sigue el resaltado del sistema en contraste alto. |
 | Perfiles / Ajustes | Espaciados de 12–20 px mezclados, filas de navegación de 30–32 px, sin subtítulo en perfiles. | Escala 4/8/12/16/24, filas de 44 px, navegación de 34 px, botón primario único, reacción a `WM_SETTINGCHANGE`. |
 | Feather | Filas de 26–28 px, textos largos pegados a los controles. | Filas de 32–34 px, bloques separados por 16 px, misma jerarquía que el resto. |
@@ -95,13 +95,38 @@ Problemas que **no** se tocaron a propósito:
   Son capturas de la prueba de diseño, **no** de NORT en Windows.
 - La verificación nativa queda pendiente en Windows (ver abajo).
 
+## Bloque 7 — Premium panels & visual polish
+
+Pasada de densidad y estados sobre las superficies del bloque 2, guiada por la
+skill UI/UX Pro Max (v2.15.0) y sus reglas de la industria: minimalismo/suizo,
+estados vacíos con una frase y una acción, carga con esqueleto estable en lugar
+de texto o spinner, espacio reservado para insignias y contadores, estado activo
+siempre visible y movimiento con tokens compartidos (200–250 ms; aquí no hay
+timers, el estado cambia en el mismo mensaje).
+
+| Cambio | Antes | Ahora |
+| --- | --- | --- |
+| Densidad de lista | Filas de 54 px, cabecera de grupo de 30 px. | Filas de 48 px, cabecera de 26 px, mismo monograma de 32 px y área de clic ≥ 40 px. |
+| Descargas | Filas de 56 px. | Filas de 52 px; la barra y la insignia no cambian de sitio. |
+| Carga | «Loading…» como única señal, lista vacía durante la consulta. | Cuatro filas esqueleto de altura real mientras `request_` está vivo, en historial y en privacidad; el texto accesible sigue anunciando «Reading…». Sin animación ni timer. |
+| Error | El fallo se leía como texto secundario. | La misma línea de estado se pinta en `danger` con `WM_CTLCOLORSTATIC`; solo hay un mensaje a la vez y no se duplica en un banner. |
+| Buscador | Solo «Search»; borrar exigía seleccionar el texto. | Botón «Clear» que aparece con texto y desaparece vacío, más `Esc` dentro del campo. |
+| Barras de desplazamiento | Gutter clásico 3D. | `SetWindowTheme(..., L"DarkMode_Explorer")` en listas y edits del esquema oscuro; el claro conserva el tema del sistema. El ancho lo decide el sistema, no se dibuja a mano. |
+| Microinteracciones | Hover y pulsación ya existían; el estado de carga no. | Se mantienen hover/press y el fundido existente; el esqueleto y el tono de error son cambios de estado inmediatos (sin animación que consuma CPU). |
+
+Capturas de esta pasada (prueba de diseño, no la app):
+
+- Antes: `docs/monochrome/captures/before-pearl.png`, `before-obsidian.png`.
+- Después: `docs/monochrome/captures/pearl.png`, `obsidian.png` (560 px de ancho).
+
 ## Verificación ejecutada
 
 | Comprobación | Resultado |
 | --- | --- |
 | `tests/monochrome_tokens_test.cpp` (g++, Linux) | 33/33, incluye AA, tonos, hairline y neutralidad del acento |
 | CTest `monochrome_tokens` registrado en `CMakeLists.txt` | sí (se ejecutará en el CI de Windows) |
-| Compilación de las 24 unidades C++ con `zig c++ -target x86_64-windows-gnu` | 24/24 |
+| Compilación de las 24 unidades C++ con `zig c++ -target x86_64-windows-gnu` | 24/24 (repetida tras el bloque 7) |
+| Sintaxis HTML de `preview.html` | sin etiquetas abiertas ni desajustes |
 | Rust `cargo fmt --check && cargo test --locked` | ver informe final |
 | FFI `tests/ffi_operations_test.py` | 32/32 |
 | Pruebas C++ de host (`tab_strip_plan`, `zoom_cache`, `menu_layout`, `session_shape`, `permission_policy`) | ver informe final |
