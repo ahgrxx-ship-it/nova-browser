@@ -112,6 +112,11 @@ fn get_registry() -> &'static std::sync::Mutex<StateRegistry> {
     }))
 }
 
+/// Hard bound on the component registry (create/destroy are paired, but a
+/// misbehaving native caller must not grow the map without limit). `0` is an
+/// invalid id (`root_id = 0`), so callers get a clean failure sentinel.
+const MAX_LIQUID_COMPONENTS: usize = 4096;
+
 #[no_mangle]
 pub extern "C" fn nort_liquid_state_create_component(
     kind: crate::liquid::ComponentKind,
@@ -119,6 +124,9 @@ pub extern "C" fn nort_liquid_state_create_component(
     theme: crate::liquid::LiquidTheme,
 ) -> u64 {
     let mut registry = get_registry().lock().unwrap();
+    if registry.components.len() >= MAX_LIQUID_COMPONENTS {
+        return 0;
+    }
     let id = registry.next_id;
     registry.next_id += 1;
     

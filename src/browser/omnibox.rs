@@ -97,7 +97,9 @@ pub fn resolve(input: &str, google: bool) -> Result<String, &'static str> {
     } else {
         "https://duckduckgo.com/?q="
     };
-    let mut result = String::from(provider);
+    // Worst case percent-encoding expands every byte to "%XX" (3x).
+    let mut result = String::with_capacity(provider.len() + value.len() * 3);
+    result.push_str(provider);
     for byte in value.bytes() {
         if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
             result.push(byte as char);

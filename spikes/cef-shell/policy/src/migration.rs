@@ -104,7 +104,9 @@ fn parse(input: &str) -> Result<Preview> {
         return Err(Error::InvalidQuery);
     }
     let mut result = Preview::default();
-    let mut folders = Vec::new();
+    // Bookmark folder stacks are shallow (parser caps depth at 32); a small
+    // reservation covers realistic files without over-allocating.
+    let mut folders: Vec<String> = Vec::with_capacity(4);
     let mut folder = None;
     let mut depth = 0usize;
     let mut finished = false;
