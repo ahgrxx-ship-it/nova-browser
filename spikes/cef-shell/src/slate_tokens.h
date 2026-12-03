@@ -2,16 +2,18 @@
 #include <windows.h>
 
 namespace nort::slate {
-// Liquid Signature palette (MISSION-018). These mirrors keep the existing
-// dialogs and panels on the same surfaces, accent and type scale as the native
-// chrome, without duplicating colour values across files.
-inline constexpr COLORREF kBackground = RGB(9, 10, 13);
-inline constexpr COLORREF kSurface = RGB(21, 22, 29);
-inline constexpr COLORREF kElevated = RGB(32, 35, 46);
-inline constexpr COLORREF kAccent = RGB(82, 104, 217);
-inline constexpr COLORREF kSelection = RGB(40, 45, 64);
-inline constexpr COLORREF kText = RGB(245, 246, 250);
-inline constexpr COLORREF kMuted = RGB(150, 153, 173);
-inline constexpr COLORREF kBorder = RGB(52, 57, 74);
+// MONOCHROME palette (M0085). One neutral ramp from obsidian to pearl, no hue.
+// These mirrors keep every dialog and panel on the same surfaces, accent and
+// type scale as the native chrome, without duplicating colour values across
+// files. The accent is silver, never blue: selection and focus read as light,
+// not as a foreign colour.
+inline constexpr COLORREF kBackground = RGB(12, 12, 14);   // obsidian
+inline constexpr COLORREF kSurface = RGB(24, 24, 27);      // graphite
+inline constexpr COLORREF kElevated = RGB(38, 38, 42);     // smoke
+inline constexpr COLORREF kAccent = RGB(214, 214, 216);    // silver
+inline constexpr COLORREF kSelection = RGB(48, 48, 52);    // graphite light
+inline constexpr COLORREF kText = RGB(245, 245, 245);      // pearl
+inline constexpr COLORREF kMuted = RGB(167, 167, 171);     // silver muted
+inline constexpr COLORREF kBorder = RGB(58, 58, 62);       // graphite edge
 inline constexpr wchar_t kTypeface[] = L"Segoe UI Variable Text";
 }

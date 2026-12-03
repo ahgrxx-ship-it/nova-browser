@@ -1,15 +1,19 @@
-# NORT Slate 2.0
+# NORT Monochrome 1.0
 
 La brújula identifica el producto. El título de la pestaña, el origen visible y el perfil identifican el contexto en el que actúa la persona. El lema de Home sigue siendo «More speed. Less waste.».
 
+Una sola rampa neutra, sin matiz: obsidiana, grafito, plata, perla.
+
 | Uso | Color |
 | --- | --- |
-| Fondo | #101118 |
-| Superficie | #1E2130 |
-| Selección | #303445 |
-| Texto | #F5F6FA |
-| Texto secundario | #9A9EAF |
-| Borde | #363A4C |
+| Fondo | #0C0C0E |
+| Superficie | #18181B |
+| Elevado | #26262A |
+| Selección | #303034 |
+| Texto | #F5F5F5 |
+| Texto secundario | #A7A7AB |
+| Borde | #3A3A3E |
+| Acento | #D6D6D8 (plata, nunca azul) |
 
 ## Componentes
 

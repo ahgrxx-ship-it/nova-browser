@@ -182,7 +182,7 @@ void Paint(Panel& panel) {
 
   // Header: brand mark, title, hint.
   RECT icon{panel.Px(18), panel.Px(18), panel.Px(44), panel.Px(44)};
-  nort::DrawGlyphEx(dc, icon, nort::Glyph::Feather, panel.dark ? kAccentRef : RGB(40, 60, 160), 1.8f);
+  nort::DrawGlyphEx(dc, icon, nort::Glyph::Feather, panel.dark ? kAccentRef : RGB(40, 40, 44), 1.8f);
   RECT title{panel.Px(52), panel.Px(14), client.right - panel.Px(16), panel.Px(38)};
   Text(dc, L"NORT", title, panel.dark ? kTextRef : RGB(20, 22, 30), panel.heading);
   RECT subtitle{panel.Px(52), panel.Px(36), client.right - panel.Px(16), panel.Px(58)};
