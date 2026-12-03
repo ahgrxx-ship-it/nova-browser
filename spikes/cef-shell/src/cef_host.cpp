@@ -21,6 +21,7 @@
 #include "host_key.h"
 #include "internal_navigation.h"
 #include "permission_policy.h"
+#include "session_shape.h"
 
 #include <shellapi.h>
 #include <algorithm>
@@ -1749,6 +1750,11 @@ class CefHost final : public BrowserCommands,
       shell_.SetStatus(NortText(L"Session exceeds the 64-tab restore limit", L"La sesi\u00f3n supera el l\u00edmite de 64 pesta\u00f1as"));
       return;
     }
+    // Title, loading and focus events call this without changing anything that
+    // is persisted. Comparing the live tab state with the last captured shape
+    // avoids building every CefValue and the whole JSON just to re-serialize
+    // bytes the worker already has.
+    if (nort::session::Matches(saved_shape_, tabs_)) return;
     const auto urls = CefListValue::Create();
     const auto titles = CefListValue::Create();
     const auto pinned = CefListValue::Create();
@@ -1816,9 +1822,19 @@ class CefHost final : public BrowserCommands,
     const auto value = CefValue::Create();
     value->SetDictionary(snapshot);
     const auto payload = CefWriteJSON(value, JSON_WRITER_DEFAULT).ToString();
-    if (payload == saved_session_) return;
-    if (data_.Send(BrowserData::Op::SaveSession, payload)) saved_session_ = payload;
-    else StorageError();
+    // The writer normalizes some raw values (folders, group names), so identical
+    // bytes still refresh the shape; a failed send deliberately leaves it stale
+    // so the next event retries the request.
+    if (payload == saved_session_) {
+      saved_shape_ = nort::session::Capture(tabs_);
+      return;
+    }
+    if (data_.Send(BrowserData::Op::SaveSession, payload)) {
+      saved_session_ = payload;
+      saved_shape_ = nort::session::Capture(tabs_);
+    } else {
+      StorageError();
+    }
   }
 
   void RestoreSession(CefRefPtr<CefDictionaryValue> snapshot, bool startup) {
@@ -2241,6 +2257,7 @@ class CefHost final : public BrowserCommands,
   int zoom_lookup_browser_ = 0;
   std::wstring zoom_lookup_host_;
   std::string saved_session_;
+  nort::session::Shape saved_shape_;
   std::vector<int> recent_commands_;
   IMPLEMENT_REFCOUNTING(CefHost);
 };

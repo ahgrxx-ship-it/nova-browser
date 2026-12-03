@@ -102,8 +102,12 @@ pub fn get(db: &Connection, host: &str) -> rusqlite::Result<Permissions> {
 /// sites older than this window.
 pub fn all(db: &Connection) -> rusqlite::Result<Vec<Permissions>> {
     let mut statement = db.prepare(
+        // The shell caches this window to answer a prompt without a round trip.
+        // Blocks come first: an old block that fell out of a recency-only window
+        // would silently turn back into a question the user already answered.
         "SELECT host,camera,microphone,location,notifications FROM site_permissions
-         ORDER BY updated_at DESC LIMIT 2048",
+         ORDER BY (camera=2 OR microphone=2 OR location=2 OR notifications=2) DESC,
+                  updated_at DESC LIMIT 2048",
     )?;
     let rows = statement
         .query_map([], |r| {
@@ -441,6 +445,111 @@ mod tests {
                 .camera,
             BLOCK
         );
+    }
+
+    /// The v10 migration has to attribute the rows written before it existed,
+    /// normalizing them exactly like a write does, and it must not fail on a
+    /// profile that only ever had one of the two tables.
+    #[test]
+    fn host_backfill_attributes_existing_rows_without_those_tables() {
+        let mut db = rusqlite::Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            "CREATE TABLE visits(id INTEGER PRIMARY KEY, url TEXT NOT NULL, title TEXT NOT NULL);
+             CREATE TABLE bookmarks(id INTEGER PRIMARY KEY, url TEXT NOT NULL, title TEXT NOT NULL);
+             INSERT INTO visits(url,title) VALUES('https://Example.com./a','One'),('chrome://settings/','Two');
+             INSERT INTO bookmarks(url,title) VALUES('https://a.example/b','Three');",
+        )
+        .unwrap();
+        let tx = db.transaction().unwrap();
+        migrate_hosts(&tx).unwrap();
+        tx.commit().unwrap();
+        let hosts: Vec<String> = db
+            .prepare("SELECT host FROM visits ORDER BY id")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(hosts, ["example.com", ""]);
+        assert_eq!(
+            db.query_row("SELECT host FROM bookmarks", [], |r| r.get::<_, String>(0))
+                .unwrap(),
+            "a.example"
+        );
+        let indexes: i64 = db
+            .query_row(
+                "SELECT count(*) FROM sqlite_master WHERE type='index'
+                 AND name IN ('idx_visits_host','idx_bookmarks_host')",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(indexes, 2);
+
+        // A profile with only visits still migrates.
+        let mut bare = rusqlite::Connection::open_in_memory().unwrap();
+        bare.execute_batch(
+            "CREATE TABLE visits(id INTEGER PRIMARY KEY, url TEXT NOT NULL, title TEXT NOT NULL);",
+        )
+        .unwrap();
+        let tx = bare.transaction().unwrap();
+        migrate_hosts(&tx).unwrap();
+        tx.commit().unwrap();
+    }
+
+    /// A block older than the 2.048-row cache window must still reach the shell:
+    /// otherwise the next prompt asks again about a decision already made.
+    #[test]
+    fn cached_permissions_keep_old_blocks_inside_the_window() {
+        let fixture = Fixture::new();
+        let store = Store::open(&fixture.0).unwrap();
+        store
+            .0
+            .execute_batch(
+                "WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<3000)
+                 INSERT INTO site_permissions(host,camera,microphone,location,notifications,updated_at)
+                 SELECT 'recent' || i || '.example', 1, 1, 1, 1, i + 100 FROM n;
+                 WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<40)
+                 INSERT INTO site_permissions(host,camera,microphone,location,notifications,updated_at)
+                 SELECT 'blocked' || i || '.example', 2, 2, 2, 2, i FROM n;",
+            )
+            .unwrap();
+        let cached = all(&store.0).unwrap();
+        let blocked = cached.iter().filter(|row| row.camera == 2).count();
+        println!(
+            "permission cache: {} rows, {} blocked sites kept",
+            cached.len(),
+            blocked
+        );
+        assert_eq!(blocked, 40);
+        assert!(cached.len() <= 2048);
+    }
+
+    /// Startup cost guard: the shell caches recent permissions to answer a
+    /// prompt without waiting for the worker. This measures what that costs.
+    #[test]
+    fn loading_the_permission_cache_is_cheap_at_scale() {
+        let fixture = Fixture::new();
+        let store = Store::open(&fixture.0).unwrap();
+        store.0.execute_batch("BEGIN").unwrap();
+        store
+            .0
+            .execute_batch(
+                "WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<5000)
+                 INSERT INTO site_permissions(host,camera,microphone,location,notifications,updated_at)
+                 SELECT 'site' || i || '.example', 1, 0, 0, 2, i FROM n;",
+            )
+            .unwrap();
+        store.0.execute_batch("COMMIT").unwrap();
+        let started = std::time::Instant::now();
+        let cached = all(&store.0).unwrap();
+        println!(
+            "permission cache: {} rows in {:?} ({} of 5000 kept)",
+            cached.len(),
+            started.elapsed(),
+            cached.len()
+        );
+        assert!(!cached.is_empty());
     }
 
     /// Cost guard for the two panel paths that touch every stored row: the
