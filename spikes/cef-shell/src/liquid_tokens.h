@@ -60,7 +60,15 @@ inline constexpr COLORREF kMutedRef = ToColorRef(kMuted);
 // Backward compatibility aliases.
 inline constexpr COLORREF kCanvasRef = kObsidianRef;
 inline constexpr COLORREF kSurfaceRef = kCarbonRef;
-inline constexpr COLORREF kCrystalRef = kGraphiteRef;
+// M0088: the address field is dark glass on either canvas, so the edit control's
+// background must be the field's own lower stop — not the graphite of the chrome
+// behind it, which left the text sitting on a lighter rectangle.
+inline constexpr COLORREF kFieldRef = RGB(16, 16, 20);
+// M0088: the tab strip's band. Slightly darker than the toolbar below it, so the
+// strip reads as a recessed shelf and the active plate as the one raised object.
+inline constexpr COLORREF kStripRef = RGB(10, 10, 13);
+inline constexpr COLORREF kHairlineRef = RGB(30, 30, 36);
+inline constexpr COLORREF kCrystalRef = kFieldRef;
 inline constexpr COLORREF kAccentRef = kSilverRef;
 
 // Inverse of ToColorRef, used when a control supplies a GDI colour.
@@ -73,8 +81,11 @@ inline D2D1_COLOR_F FromColorRef(COLORREF color) {
 // Geometry. All values are logical pixels at 96 DPI.
 // ---------------------------------------------------------------------------
 struct Metrics {
-  static constexpr int kTabRow = 40;
-  static constexpr int kToolbarRow = 44;
+  // M0088: the chrome breathes. 44 gives the strip a full 32 px row with 6 px
+  // above and below, which is what a plate needs to read as raised rather than
+  // squeezed; 46 gives the toolbar room for a 34 px field.
+  static constexpr int kTabRow = 44;
+  static constexpr int kToolbarRow = 46;
   static constexpr int kToolbar = kTabRow + kToolbarRow;
   static constexpr int kControl = 32;
   static constexpr int kRadiusPill = 10;

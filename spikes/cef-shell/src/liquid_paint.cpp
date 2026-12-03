@@ -67,21 +67,24 @@ D2D1_ROUNDED_RECT RoundedF(const RECT& r, float radius, float inset) {
 ComPtr<ID2D1LinearGradientBrush> VerticalGradient(
     ID2D1RenderTarget* target, const RECT& bounds,
     const D2D1_COLOR_F& top, const D2D1_COLOR_F& bottom) {
-  // Cached gradient to avoid recreating stop collection and brush on every repaint.
-  static ComPtr<ID2D1GradientStopCollection> stops;
-  static ComPtr<ID2D1LinearGradientBrush> gradient;
-  if (!stops) {
-    const D2D1_GRADIENT_STOP values[2] = {{0.0f, top}, {1.0f, bottom}};
-    if (FAILED(target->CreateGradientStopCollection(values, 2, &stops)) || !stops) {
-      return {};
-    }
-    if (FAILED(target->CreateLinearGradientBrush(
-            D2D1::LinearGradientBrushProperties(
-                D2D1::Point2F(0.0f, static_cast<float>(bounds.top)),
-                D2D1::Point2F(0.0f, static_cast<float>(bounds.bottom))),
-            stops.Get(), gradient.GetAddressOf()))) {
-      return {};
-    }
+  // The gradient used to be cached across calls, which silently painted the
+  // FIRST surface's colours into every later one: the tab plate came out the
+  // same shade as whatever was painted before it. Two colours are cheap; a
+  // wrong colour on every control is not. The brush is rebuilt per call and the
+  // coordinates follow the bounds, so a surface can never borrow another's light.
+  const D2D1_GRADIENT_STOP values[2] = {{0.0f, top}, {1.0f, bottom}};
+  ComPtr<ID2D1GradientStopCollection> stops;
+  if (FAILED(target->CreateGradientStopCollection(values, 2, stops.GetAddressOf())) ||
+      !stops) {
+    return {};
+  }
+  ComPtr<ID2D1LinearGradientBrush> gradient;
+  if (FAILED(target->CreateLinearGradientBrush(
+          D2D1::LinearGradientBrushProperties(
+              D2D1::Point2F(0.0f, static_cast<float>(bounds.top)),
+              D2D1::Point2F(0.0f, static_cast<float>(bounds.bottom))),
+          stops.Get(), gradient.GetAddressOf()))) {
+    return {};
   }
   return gradient;
 }

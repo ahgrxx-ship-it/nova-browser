@@ -55,6 +55,7 @@ struct StripPalette {
   D2D1_COLOR_F hover_fill{1.0f, 1.0f, 1.0f, 0.045f};
   D2D1_COLOR_F hover_edge{1.0f, 1.0f, 1.0f, 0.05f};
   D2D1_COLOR_F press_fill{1.0f, 1.0f, 1.0f, 0.075f};
+  D2D1_COLOR_F press_edge{1.0f, 1.0f, 1.0f, 0.09f};
   D2D1_COLOR_F separator{1.0f, 1.0f, 1.0f, 0.055f};
   D2D1_COLOR_F indicator{0.839216f, 0.839216f, 0.847059f, 0.92f};   // Silver
   D2D1_COLOR_F indicator_soft{0.839216f, 0.839216f, 0.847059f, 0.35f};

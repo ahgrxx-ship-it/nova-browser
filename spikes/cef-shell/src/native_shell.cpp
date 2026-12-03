@@ -409,8 +409,11 @@ RECT NativeShell::AddressBounds() const {
   GetClientRect(window_, &bounds);
   // The field runs up to the favourite/menu cluster so the toolbar has no
   // unused strip on the right.
-  return {Px(120), Px(kTabRowHeight + 3), bounds.right - Px(84),
-          Px(kToolbarHeight - 6)};
+  // M0088: a 34 px field, vertically centred in its row.
+  const int row_top = Px(kTabRowHeight);
+  const int field_height = Px(34);
+  const int field_top = row_top + (Px(Metrics::kToolbarRow) - field_height) / 2;
+  return {Px(112), field_top, bounds.right - Px(88), field_top + field_height};
 }
 
 void NativeShell::Layout(bool force) {
@@ -440,32 +443,49 @@ void NativeShell::Layout(bool force) {
   const int strip_width = std::min(strip_space, width * count + Px(6));
   layout_slot_width_ = width;
   TabCtrl_SetItemSize(tabs_, width, Px(Control::kButton));
-  MoveWindow(tabs_, Px(40), Px(Grid::kHalf), strip_width, Px(kTabRowHeight), TRUE);
+  // M0088: the strip's row sits centred in its band, so the plate has air above
+  // and below it instead of touching the band's edges.
+  const int strip_row = (Px(kTabRowHeight) - Px(Control::kButton)) / 2;
+  MoveWindow(tabs_, Px(40), strip_row, strip_width, Px(Control::kButton), TRUE);
   if(const auto arrows=FindWindowExW(tabs_,nullptr,UPDOWN_CLASSW,nullptr))ShowWindow(arrows,SW_HIDE);
-  MoveWindow(new_tab_, Px(44) + strip_width, Px(Grid::kHalf), Px(Control::kButton), Px(Control::kButton), TRUE);
+  MoveWindow(new_tab_, Px(44) + strip_width, strip_row, Px(Control::kButton), Px(Control::kButton), TRUE);
   ShowWindow(overflow_, overflow ? SW_SHOWNA : SW_HIDE);
-  if (overflow) MoveWindow(overflow_, bounds.right - Px(40), Px(Grid::kHalf), Px(Control::kButton), Px(Control::kButton), TRUE);
+  if (overflow) MoveWindow(overflow_, bounds.right - Px(40), strip_row, Px(Control::kButton), Px(Control::kButton), TRUE);
 
   const RECT field = AddressBounds();
   const int dy = Px(CenterY(Metrics::kToolbarRow, Control::kButton));
-  const int dy_small = Px(CenterY(Metrics::kToolbarRow, Control::kButtonSmall));
+
   MoveWindow(back_, Px(8), row + dy, Px(Control::kButton), Px(Control::kButton), TRUE);
   MoveWindow(forward_, Px(44), row + dy, Px(Control::kButton), Px(Control::kButton), TRUE);
   MoveWindow(reload_, Px(80), row + dy, Px(Control::kButton), Px(Control::kButton), TRUE);
-  MoveWindow(go_, field.left + Px(6), row + dy_small, Px(Control::kButtonSmall), Px(Control::kButtonSmall), TRUE);
+  // M0088: the field's actions sit inside the field, and the cluster to its
+  // right is centred on the field, not on the row.
+  const int field_mid = (field.top + field.bottom) / 2;
+  const int field_action = field_mid - Px(Control::kButtonSmall) / 2;
+  MoveWindow(go_, field.right - Px(34), field_action, Px(Control::kButtonSmall),
+             Px(Control::kButtonSmall), TRUE);
+  MoveWindow(favorite_, field.right - Px(62), field_action, Px(Control::kButtonSmall),
+             Px(Control::kButtonSmall), TRUE);
   LayoutAddressEdit(field);
-  MoveWindow(favorite_, bounds.right - Px(76), row + dy_small, Px(Control::kButtonSmall), Px(Control::kButtonSmall), TRUE);
-  MoveWindow(library_, bounds.right - Px(40), row + dy, Px(Control::kButton), Px(Control::kButton), TRUE);
+  MoveWindow(library_, bounds.right - Px(40), field_mid - Px(Control::kButton) / 2,
+             Px(Control::kButton), Px(Control::kButton), TRUE);
   InvalidateRect(window_, nullptr, FALSE);
   browser_.Resize(bounds);
   UpdateVeil(window_, veil_, dpi_);
 }
 
 void NativeShell::LayoutAddressEdit(const RECT& field) {
-  const int left = field.left + Px(36);
-  const int badge = transport_ != Transport::Unknown && field.right - field.left >= Px(280) ? Px(48) : 0;
-  MoveWindow(address_, left, Px(kTabRowHeight) + Px(7),
-             std::max(1, static_cast<int>(field.right) - Px(40) - badge - left), Px(22), TRUE);
+  const int left = field.left + Px(34);
+  // The field's actions live inside its right edge, so the text stops before
+  // them; the transport badge takes another slice when there is room.
+  const int actions = Px(66);
+  const int badge = transport_ != Transport::Unknown && field.right - field.left >= Px(280)
+                        ? Px(48) : 0;
+  const int inner_height = Px(24);
+  const int inner_top = field.top + ((field.bottom - field.top) - inner_height) / 2;
+  MoveWindow(address_, left, inner_top,
+             std::max(1, static_cast<int>(field.right) - actions - badge - left),
+             inner_height, TRUE);
 }
 
 void NativeShell::SetTransport(Transport state) {
@@ -678,7 +698,11 @@ void NativeShell::DrawTabs(HWND window) {
   // gradient. A flat obsidian band reads as a machined edge and lets the active
   // plate be the only raised thing on the row. It is the only place the canvas
   // colour is painted, so the plate is guaranteed to be lighter than its field.
-  PaintRect(dc, area, high_contrast_ ? GetSysColor(COLOR_BTNFACE) : kBackground);
+  // The strip's band is its own surface (kStripRef), so the plate is the only
+  // raised object on the row. The shell paints the same band behind the control,
+  // so the two never disagree at the edges.
+  PaintRect(dc, area,
+            high_contrast_ ? GetSysColor(COLOR_BTNFACE) : nort::liquid::kStripRef);
   {
     // One hairline at the bottom closes the row without drawing a box.
     const auto edge = nort::liquid::ToColorRef(
@@ -734,11 +758,13 @@ void NativeShell::DrawTabs(HWND window) {
                  (GetBValue(ink) * a + GetBValue(field) * (100 - a)) / 100);
     };
     InflateRect(&tab, -Px(2), 0);
-    // The tab rect arrives in screen pixels while the plate is drawn in device
-    // pixels, so the row is rebased on the client and pulled in by hand.
-    const int strip_inset = Px(6);
-    tab.top = strip_client.top + strip_inset;
-    tab.bottom = strip_client.bottom - strip_inset;
+    // M0088: the row already IS the 32 px band the tab control occupies (the
+    // Layout centres it inside the 44 px strip). Forcing it back to the strip's
+    // client rect — 44 px, then inset by 6 — used to give a negative-height
+    // plate, which is why the active tab painted nothing at all. The slot rect
+    // is the truth; only the horizontal inset is ours to add.
+    tab.top = slot.top;
+    tab.bottom = slot.bottom;
     const bool pinned = static_cast<std::size_t>(index) < strip_pinned_.size() &&
                         strip_pinned_[static_cast<std::size_t>(index)];
     const bool active = index == selected;
@@ -1095,7 +1121,8 @@ LRESULT CALLBACK NativeShell::SurfaceProc(HWND window, UINT message, WPARAM wpar
       RECT strip{};
       GetClientRect(window, &strip);
       PaintRect(reinterpret_cast<HDC>(wparam), strip,
-                shell->high_contrast_ ? GetSysColor(COLOR_BTNFACE) : kBackground);
+                shell->high_contrast_ ? GetSysColor(COLOR_BTNFACE)
+                                      : nort::liquid::kStripRef);
       return 1;
     }
 
@@ -1775,23 +1802,44 @@ LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
       RECT toolbar = ContentBounds();
       toolbar.bottom = toolbar.top;
       toolbar.top = 0;
+      // The strip's band is its own surface: the plate must be the only raised
+      // element in it, and it can only be raised over a flatter field.
       if (high_contrast_) {
         PaintRect(dc, toolbar, GetSysColor(COLOR_BTNFACE));
       } else {
         // The chrome fades into the canvas at its lower edge, so the page reads
         // as a continuous plane behind a floating pane of glass.
         PaintChrome(dc, toolbar, dpi_);
+        // M0088: the tab strip is its own shelf, and the band is painted here
+        // only for the margin the tab control does not cover. The control's own
+        // paint owns its rectangle; painting over it here would be overwritten.
+        RECT strip_band{0, 0, toolbar.right, Px(kTabRowHeight)};
+        PaintRect(dc, strip_band, nort::liquid::kStripRef);
+        RECT strip_hair{0, Px(kTabRowHeight) - 1, toolbar.right, Px(kTabRowHeight)};
+        PaintRect(dc, strip_hair, nort::liquid::kHairlineRef);
         const auto icon = reinterpret_cast<HICON>(GetClassLongPtrW(window_, GCLP_HICONSM));
         if (icon) DrawIconEx(dc, Px(10), Px(9), icon, Px(20), Px(20), 0, nullptr, DI_NORMAL);
+        // M0088: the field is the one control that is always present. It is
+        // drawn from the shared material, so it cannot drift from the buttons.
         const RECT field = AddressBounds();
-        nort::liquid::SurfaceStyle capsule =
-            nort::liquid::CrystalSurface(static_cast<float>(Px(16)));
-        capsule.top = nort::liquid::Mix(nort::liquid::kCanvas, nort::liquid::kCrystal, 0.55f);
-        capsule.bottom = nort::liquid::Mix(nort::liquid::kCrystal, nort::liquid::kCanvas, 0.25f);
-        if (GetFocus() == address_) {
-          nort::liquid::PaintFocusGlow(dc, field, static_cast<float>(Px(16)), 0.45f);
+        POINT cursor{};
+        GetCursorPos(&cursor);
+        ScreenToClient(window_, &cursor);
+        const bool over_field = PtInRect(&field, cursor) != FALSE;
+        const bool focused = GetFocus() == address_;
+        nort::monochrome::ControlState field_state;
+        field_state.role = nort::monochrome::ControlRole::Field;
+        field_state.hover = over_field;
+        field_state.focused = focused;
+        nort::liquid::PaintSurface(
+            dc, field, nort::monochrome::FieldSurface(focused, over_field, Px(1)));
+        if (focused) {
+          nort::liquid::PaintFocusGlow(
+              dc, field,
+              static_cast<float>(nort::monochrome::ControlRadius(
+                  nort::monochrome::ControlRole::Field, Px(1))),
+              0.4f);
         }
-        nort::liquid::PaintSurface(dc, field, capsule);
         PaintTransport(dc, field);
         if (loading_) {
           const RECT line{Px(12), toolbar.bottom - Px(2), toolbar.right - Px(12),

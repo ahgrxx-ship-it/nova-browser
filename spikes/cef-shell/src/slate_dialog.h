@@ -108,8 +108,10 @@ struct Theme {
       // attributes keep this compiling on SDKs that predate the enums.
       const DWORD corner = 2;  // DWMWCP_ROUND
       DwmSetWindowAttribute(dialog, 33, &corner, sizeof(corner));
-      COLORREF border = palette.line;
-      DwmSetWindowAttribute(dialog, 34, &border, sizeof(border));
+      // Not `border`: that name is the shared hairline token, and shadowing it
+      // here would hide it from every caller of this header.
+      COLORREF frame_edge = palette.line;
+      DwmSetWindowAttribute(dialog, 34, &frame_edge, sizeof(frame_edge));
       if (dark) nort::liquid::ApplyMainWindow(dialog);
     }
   }

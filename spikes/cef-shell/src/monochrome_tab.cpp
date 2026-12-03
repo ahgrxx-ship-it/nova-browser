@@ -20,12 +20,27 @@ D2D1_COLOR_F Mix(const D2D1_COLOR_F& a, const D2D1_COLOR_F& b, float t) {
 
 StripPalette PaletteFor(bool high_contrast) {
   StripPalette palette;
-  // The plate must read as raised against the obsidian canvas (#09090B). The
-  // values below are chosen from that field: top #26262A, bottom #16161A, so
-  // even at a glance the active tab is the lighter object on the row.
-  palette.plate_top = D2D1::ColorF(0x26 / 255.0f, 0x26 / 255.0f, 0x2A / 255.0f, 1.0f);
-  palette.plate_bottom = D2D1::ColorF(0x16 / 255.0f, 0x16 / 255.0f, 0x1A / 255.0f, 1.0f);
-  palette.plate_edge = D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.16f);
+  // The plate must read as raised against the strip's band (#0A0A0D). Measured
+  // on a real capture, the previous top (#26262A) was only ~14 levels above the
+  // field: visible in a mock-up, invisible on screen. These values give the
+  // plate a 2.6:1 lift, which is the point where a surface reads as an object
+  // rather than as a slightly different rectangle.
+  palette.plate_top = D2D1::ColorF(0x3A / 255.0f, 0x3A / 255.0f, 0x42 / 255.0f, 1.0f);
+  palette.plate_bottom = D2D1::ColorF(0x22 / 255.0f, 0x22 / 255.0f, 0x27 / 255.0f, 1.0f);
+  palette.plate_edge = D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.13f);
+  // The other three states are values too, not defaults: a hover that does not
+  // move the eye and a separator that is not a border.
+  palette.hover_fill = D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.055f);
+  palette.hover_edge = D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.07f);
+  palette.press_fill = D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.09f);
+  palette.press_edge = D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.10f);
+  palette.separator = D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.055f);
+  // Silver: the accent of this browser is light, not a hue.
+  palette.indicator = D2D1::ColorF(0xED / 255.0f, 0xED / 255.0f, 0xF1 / 255.0f, 0.92f);
+  palette.indicator_soft = D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.16f);
+  palette.text_active = D2D1::ColorF(0xF4 / 255.0f, 0xF4 / 255.0f, 0xF6 / 255.0f, 1.0f);
+  palette.text_hover = D2D1::ColorF(0xDE / 255.0f, 0xDE / 255.0f, 0xE2 / 255.0f, 1.0f);
+  palette.text_idle = D2D1::ColorF(0x9E / 255.0f, 0x9E / 255.0f, 0xA6 / 255.0f, 1.0f);
   if (!high_contrast) return palette;
   // High contrast wins over the material: solid system surfaces, no glass.
   const auto background = D2D1::ColorF(GetSysColor(COLOR_BTNFACE));
