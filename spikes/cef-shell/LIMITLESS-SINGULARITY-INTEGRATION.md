@@ -8,6 +8,7 @@ partiendo de `c41e545`. `main` no se toca.
 | Commit | Tema | Riesgo |
 |---|---|---|
 | `1ce29bf` | Sugerencias sin ordenar la ventana completa | Bajo: misma semántica y orden; prueba de equivalencia añadida después |
+| `d7d4e8b` | `storage_ffi`: un aviso por ráfaga drenada | Bajo: no cambia la cola ni el ABI; `CefHost` no se toca porque ya drena en bucle |
 | `perf(sessions)` | `SaveSession` se salta la serialización cuando nada persistido cambió (`session_shape.h`) | Bajo: solo omite trabajo; la forma se refresca tras enviar |
 | `test(storage)` | Equivalencia de sugerencias contra la consulta anterior | Nulo |
 | `b504c26` + `9a707ff` | `WasHidden` en pestañas y ventana | **Retirados** por `3b1f954`: API de windowless rendering, inerte en windowed |

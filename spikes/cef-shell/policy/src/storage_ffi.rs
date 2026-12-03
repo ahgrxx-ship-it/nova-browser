@@ -772,6 +772,60 @@ mod boundary_tests {
         counters.delivered.load(Ordering::SeqCst) - before
     }
 
+    /// What the worker pays to encode one reply, on the shapes the shell asks
+    /// for: a 50-row library page, the 2.048-row startup permission list, and
+    /// the base envelope that even a reply-less write builds.
+    #[test]
+    fn reply_encoding_cost_by_payload_shape() {
+        let rows: Vec<serde_json::Value> = (0..50)
+            .map(|i| {
+                serde_json::json!({
+                    "id": i.to_string(),
+                    "url": format!("https://site{i}.example/some/fairly/long/path"),
+                    "title": format!("A reasonably long page title number {i}"),
+                    "date": "2026-12-03 10:00:00",
+                    "folder": "",
+                })
+            })
+            .collect();
+        let page = std::time::Instant::now();
+        let encoded = serde_json::json!({"serial": 42, "ok": true, "rows": rows}).to_string();
+        let page_cost = page.elapsed();
+
+        let permissions: Vec<serde_json::Value> = (0..2048)
+            .map(|i| {
+                serde_json::json!({
+                    "host": format!("site{i}.example"),
+                    "camera": 1, "microphone": 0, "location": 0, "notifications": 2,
+                })
+            })
+            .collect();
+        let list = std::time::Instant::now();
+        let encoded_list =
+            serde_json::json!({"serial": 43, "ok": true, "permissions_list": permissions})
+                .to_string();
+        let list_cost = list.elapsed();
+
+        let envelope = std::time::Instant::now();
+        let mut base = serde_json::Value::Null;
+        for serial in 0..1000 {
+            base = serde_json::json!({"serial": serial, "ok": false});
+            if serial == 0 {
+                let _ = base.to_string();
+            }
+        }
+        let envelope_cost = envelope.elapsed() / 1000;
+        println!(
+            "reply encoding: page {} bytes in {:?}; permission list {} bytes in {:?}; envelope {:?} each",
+            encoded.len(),
+            page_cost,
+            encoded_list.len(),
+            list_cost,
+            envelope_cost
+        );
+        assert!(encoded.len() > 1000 && encoded_list.len() > 100_000);
+    }
+
     /// A short burst must not post one wakeup per reply: the shell drains the
     /// whole queue from a single message.
     #[test]

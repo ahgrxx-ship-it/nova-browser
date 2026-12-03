@@ -17,6 +17,13 @@ cargo test --locked -- --nocapture
 | Borrado de un sitio, 10.000 visitas | 80,3 ms | **17,2 ms** | ~4,7× | el mismo |
 | Sugerencias del palette, 768 candidatos | 1,13 ms | **0,155 ms** | ~7,3× | `storage::suggestion_window_stays_bounded_and_allocation_light` |
 
+Las tres filas de codificación y la de avisos salen de `cargo test` (perfil de
+test, sin optimizar): valen para comparar antes/después dentro del mismo perfil,
+no como cifra del binario Release. La siguiente palanca real sería serializar las
+listas grandes sin el árbol intermedio de `serde_json::Value`, pero cambia el
+camino de respuesta que consume `BrowserData`; queda fuera de este alcance
+(`storage_ffi.rs`) hasta que el integrador lo decida.
+
 Equivalencia, no solo velocidad:
 
 - `storage::suggestion_rewrite_matches_the_previous_query_exactly` ejecuta la
@@ -38,6 +45,10 @@ Costes medidos que se conservan a propósito:
 | Búsqueda de un término raro en 100.000 visitas | 70–81 ms | Una vez por búsqueda pulsada, en el worker; `lower()` por fila es el 60 % del coste |
 | Mantenimiento semanal con 100.000 visitas: poda a 50.000 | 143 ms, 0 bytes liberados en el archivo (páginas reutilizables) |
 | El mismo mantenimiento: `compact_if_wasteful` justo después | VACUUM en 73 ms sobre 14,7 MB con 1.710 páginas libres |
+| Avisos del worker para una ráfaga de 128 respuestas | 128 avisos | **1 aviso** (misma carga, `reply_burst_posts_coalesced_wakeups`) |
+| Codificación de una página de biblioteca (50 filas, 7,7 KB) | 552 µs (perfil de test, sin optimizar) | — |
+| Codificación de la lista de permisos (2.048 filas, 173 KB) | 17,3 ms (perfil de test) | — |
+| Sobre base de una respuesta (`serial`/`ok`) | 623 ns (perfil de test) | — |
 | Caché de permisos al arrancar (2.048 filas de 5.000) | 11,05 ms | Subió desde 7,16 ms al priorizar los BLOCK dentro de la ventana; 4 ms una vez por arranque a cambio de no perder un bloque antiguo. Sigue incompleta por encima de 2.048 bloques (L-10) |
 
 Interpretación honesta: son milisegundos del worker o de una acción puntual, no

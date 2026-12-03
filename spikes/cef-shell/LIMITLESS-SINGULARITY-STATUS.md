@@ -61,7 +61,14 @@ nada. Resultado por subsistema, con la evidencia:
 5. `test(storage)`: equivalencia exacta de la reescritura de sugerencias contra
    la consulta anterior, término a término, con duplicados entre favoritos e
    historial y URLs no web.
-6. Tests de coste: sugerencias, reapertura de un perfil de 100.000 visitas,
+6. `perf(storage)`: coalescer de avisos del worker. Cada respuesta llamaba a
+   `notify` y el shell publicaba un `WM_APP` por respuesta, aunque
+   `CefHost::StorageReply` drena toda la cola en un solo mensaje. Ahora un flag
+   en el worker agrupa la ráfaga y el consumidor lo limpia antes de su última
+   comprobación de vacío; medido con la misma carga: **128 avisos para 128
+   respuestas antes, 1 después**. Sin cambios en cola acotada, owner thread,
+   handles obsoletos, callback reentrante, cierre con cola llena ni ABI (32 ops).
+7. Tests de coste: sugerencias, reapertura de un perfil de 100.000 visitas,
    búsqueda rara en historial y caché de permisos.
 
 ## 4. Verificación ejecutada aquí
