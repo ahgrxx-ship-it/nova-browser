@@ -45,6 +45,11 @@ class DownloadManager {
   struct Row {
     std::int64_t key;
     std::wstring name, detail, path;
+    // Rendered state: a determinate bar for an active transfer and one badge
+    // with a word. -1 means no bar (queued, finished or historical rows).
+    std::wstring badge;
+    nort::mono::Tone tone = nort::mono::Tone::Neutral;
+    int permille = -1;
   };
   static INT_PTR CALLBACK DialogProc(HWND, UINT, WPARAM, LPARAM);
   void Refresh();
@@ -60,6 +65,7 @@ class DownloadManager {
   BrowserData& data_;
   HWND panel_ = nullptr;
   slate::Theme theme_;
+  bool theme_ready_ = false;
   std::map<std::int64_t,Transfer> live_;
   std::map<int,std::function<void()>> waiting_close_;
   std::vector<Row> rows_;

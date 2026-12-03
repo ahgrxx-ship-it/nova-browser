@@ -7,7 +7,9 @@
 #include <algorithm>
 
 namespace {
-constexpr int kList=242, kFolder=244, kCancel=245, kReveal=246, kSave=247, kNewer=248, kOlder=249;
+namespace mono = ::nort::mono;
+constexpr int kList=242, kFolder=244, kCancel=245, kReveal=246, kSave=247, kNewer=248, kOlder=249,
+              kSubtitle=250, kEmpty=251;
 constexpr size_t kPage=12;
 const wchar_t* T(const wchar_t* en,const wchar_t* es) {return NortText(en,es);}
 std::wstring Bytes(std::int64_t n) {
@@ -64,7 +66,7 @@ void DownloadManager::Show() {
     const int top=std::max<int>(monitor.rcWork.top,std::min<int>(anchor.y,monitor.rcWork.bottom-height));
     SetWindowPos(panel_,nullptr,left,top,0,0,SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE);
   }
-  ShowWindow(panel_,SW_SHOWNORMAL);
+  if (!mono::Fade(panel_, true)) ShowWindow(panel_,SW_SHOWNORMAL);
   SetForegroundWindow(panel_);
 }
 void DownloadManager::ChooseFolder() {
@@ -245,33 +247,48 @@ void DownloadManager::Refresh() {
   const auto selected=previous>=0 && static_cast<size_t>(previous)<rows_.size()?rows_[previous].key:0;
   std::vector<Row> fresh;
   for(const auto& [key,t]:live_) {
-    auto detail=t.origin;
-    if(t.canceled)detail+=L"  ·  "+std::wstring(T(L"Canceling",L"Cancelando"));
-    else if(t.phase==Phase::Offered)detail+=L"  ·  "+std::wstring(T(L"Awaiting approval",L"Pendiente de aprobación"));
-    else if(t.phase==Phase::Preparing)detail+=L"  ·  "+std::wstring(T(L"Preparing",L"Preparando"));
-    else if(t.phase==Phase::Finishing)detail+=L"  ·  "+std::wstring(T(L"Finishing",L"Finalizando"));
-    else {
-      detail+=L"  ·  "+Bytes(t.received);
+    Row row{key,t.name,t.origin,{}};
+    row.detail=t.origin;
+    if(t.canceled) {
+      row.badge=T(L"Canceling",L"Cancelando");
+      row.tone=mono::Tone::Warn;
+    } else if(t.phase==Phase::Offered) {
+      row.badge=T(L"Waiting",L"Pendiente");
+      row.tone=mono::Tone::Warn;
+    } else if(t.phase==Phase::Preparing) {
+      row.badge=T(L"Saving",L"Guardando");
+    } else if(t.phase==Phase::Finishing) {
+      row.badge=T(L"Finishing",L"Finalizando");
+    } else {
+      row.detail+=L"  ·  "+Bytes(t.received);
       if(t.total>0) {
         const auto percent=static_cast<int>(std::clamp(
             static_cast<double>(t.received)*100.0/static_cast<double>(t.total),0.0,100.0));
-        detail+=L" / "+Bytes(t.total)+L"  ("+std::to_wstring(percent)+L"%)";
+        row.detail+=L" / "+Bytes(t.total);
+        row.permille=static_cast<int>(std::clamp(
+            static_cast<double>(t.received)*1000.0/static_cast<double>(t.total),0.0,1000.0));
+        row.badge=std::to_wstring(percent)+L"%";
       }
-      if(t.speed>0)detail+=L"  ·  "+Bytes(t.speed)+L"/s";
+      if(t.speed>0)row.detail+=L"  ·  "+Bytes(t.speed)+L"/s";
     }
-    fresh.push_back({key,t.name,detail,{}});
+    fresh.push_back(std::move(row));
   }
   if(history_)for(size_t i=0;i<std::min(history_->GetSize(),kPage);++i){
     const auto row=history_->GetDictionary(i);if(!row)continue;
     const auto id=row->GetString("id").ToString();
     if(std::any_of(live_.begin(),live_.end(),[&](const auto& p){return p.second.record==id;}))continue;
     auto status=row->GetString("state");
-    auto detail=std::wstring(status=="complete"?T(L"Completed",L"Completada"):status=="canceled"?T(L"Canceled",L"Cancelada"):status=="failed"?T(L"Failed",L"Fallida"):T(L"Interrupted",L"Interrumpida"));
-    if(status=="complete")detail+=L"  ·  "+Bytes(_wtoi64(row->GetString("size").ToWString().c_str()));
+    Row entry{-_wtoi64(row->GetString("id").ToWString().c_str()),row->GetString("name").ToWString(),{},
+              row->GetString("path").ToWString()};
+    if(status=="complete") { entry.badge=T(L"Done",L"Completada"); entry.tone=mono::Tone::Success; }
+    else if(status=="canceled") { entry.badge=T(L"Canceled",L"Cancelada"); }
+    else if(status=="failed") { entry.badge=T(L"Failed",L"Fallida"); entry.tone=mono::Tone::Danger; }
+    else { entry.badge=T(L"Interrupted",L"Interrumpida"); entry.tone=mono::Tone::Warn; }
+    if(status=="complete")entry.detail+=Bytes(_wtoi64(row->GetString("size").ToWString().c_str()));
     // The origin is the host the storage worker attributed this download to.
     const auto source=row->GetString("source").ToWString();
-    if(!source.empty())detail+=L"  ·  "+source;
-    fresh.push_back({-_wtoi64(row->GetString("id").ToWString().c_str()),row->GetString("name").ToWString(),detail,row->GetString("path").ToWString()});
+    if(!source.empty())entry.detail+=(entry.detail.empty()?L"":L"  ·  ")+source;
+    fresh.push_back(std::move(entry));
   }
   const bool rebuild=fresh.size()!=rows_.size() ||
     !std::equal(fresh.begin(),fresh.end(),rows_.begin(),[](const Row& a,const Row& b){return a.key==b.key && a.name==b.name;});
@@ -287,8 +304,15 @@ void DownloadManager::Refresh() {
     SendMessageW(list,WM_SETREDRAW,TRUE,0);
   }
   InvalidateRect(list,nullptr,FALSE);
+  const bool empty=rows_.empty();
+  ShowWindow(list,empty?SW_HIDE:SW_SHOW);
+  ShowWindow(GetDlgItem(panel_,kEmpty),empty?SW_SHOW:SW_HIDE);
+  InvalidateRect(GetDlgItem(panel_,kEmpty),nullptr,TRUE);
   const auto label=!error_.empty()?error_:folder_.empty()?std::wstring(T(L"Choose a download folder",L"Elige una carpeta de descargas")):folder_;
   SetDlgItemTextW(panel_,243,label.c_str());
+  SetDlgItemTextW(panel_,kSubtitle,!error_.empty()?T(L"Action needed",L"Requiere acci\u00f3n"):
+      T(L"Transfers for this profile. A file is only written after you approve it.",
+        L"Transferencias de este perfil. Un archivo solo se escribe cuando lo apruebas."));
   last_draw_=GetTickCount64();Buttons();
 }
 void DownloadManager::Buttons() {
@@ -330,24 +354,67 @@ INT_PTR CALLBACK DownloadManager::DialogProc(HWND w,UINT msg,WPARAM wp,LPARAM lp
   if(msg==WM_INITDIALOG){
     self=reinterpret_cast<DownloadManager*>(lp);self->panel_=w;SetWindowLongPtrW(w,DWLP_USER,lp);
     self->theme_.Init(w,241);
+    self->theme_ready_=true;
     SetWindowTextW(w,T(L"NORT · Downloads",L"NORT · Descargas"));
     SetDlgItemTextW(w,241,T(L"Downloads",L"Descargas"));
-    SetDlgItemTextW(w,kSave,T(L"Save file",L"Guardar"));
+    SetDlgItemTextW(w,kSave,T(L"Save file",L"Guardar archivo"));
     SetDlgItemTextW(w,kCancel,T(L"Cancel",L"Cancelar"));
-    SetDlgItemTextW(w,kFolder,T(L"Change folder",L"Cambiar carpeta"));
+    SetDlgItemTextW(w,kFolder,T(L"Change",L"Cambiar"));
     SetDlgItemTextW(w,kReveal,T(L"Show in folder",L"Ver en carpeta"));
-    SendDlgItemMessageW(w,kList,LB_SETITEMHEIGHT,0,slate::Px(w,46));
+    SetDlgItemTextW(w,kOlder,T(L"Prev",L"Anterior"));
+    SetDlgItemTextW(w,kNewer,T(L"Next",L"Siguiente"));
+    ShowWindow(GetDlgItem(w,kEmpty),SW_HIDE);
     return TRUE;
   }
   if(!self)return FALSE;
   if(const auto color=self->theme_.Colors(msg,wp,lp,241))return color;
   if(msg==WM_CLOSE || (msg==WM_COMMAND && LOWORD(wp)==IDCANCEL)){ShowWindow(w,SW_HIDE);return TRUE;}
   if(msg==WM_NCDESTROY){self->panel_=nullptr;return FALSE;}
+  if(msg==WM_MEASUREITEM){
+    auto* item=reinterpret_cast<MEASUREITEMSTRUCT*>(lp);
+    if(item->CtlID==kList)item->itemHeight=slate::Px(w,56);
+    return TRUE;
+  }
+  if(msg==WM_SETTINGCHANGE || msg==WM_SYSCOLORCHANGE){
+    if(self->theme_ready_){self->theme_.Init(w,241);InvalidateRect(w,nullptr,TRUE);}
+    return TRUE;
+  }
   if(msg==WM_DRAWITEM){
     const auto& draw=*reinterpret_cast<DRAWITEMSTRUCT*>(lp);
+    const auto& palette=self->theme_.palette;
+    const int dpi=static_cast<int>(GetDpiForWindow(w));
+    if(draw.CtlType==ODT_STATIC && draw.CtlID==kEmpty){
+      RECT area=draw.rcItem;
+      mono::Fill(draw.hDC,area,palette.canvas);
+      mono::Card(draw.hDC,area,palette,dpi);
+      mono::EmptyState(draw.hDC,area,T(L"No transfers yet",L"Todav\u00eda no hay transferencias"),
+          T(L"Files you download appear here with their progress, origin and final state. Nothing is saved until you approve it.",
+            L"Los archivos que descargues aparecen aqu\u00ed con su progreso, origen y estado final. Nada se guarda hasta que lo apruebes."),
+          palette,self->theme_.fonts,dpi);
+      return TRUE;
+    }
     if(draw.CtlID==kList){
       if(draw.itemID<self->rows_.size()){
-        const auto& row=self->rows_[draw.itemID];self->theme_.Row(draw,row.name,row.detail);
+        const auto& row=self->rows_[draw.itemID];
+        mono::RowState state;
+        state.selected=(draw.itemState & ODS_SELECTED)!=0;
+        state.focused=(draw.itemState & ODS_FOCUS)!=0;
+        state.hovered=slate::Hot(draw.hwndItem);
+        mono::Fill(draw.hDC,draw.rcItem,palette.surface);
+        RECT area=draw.rcItem;
+        InflateRect(&area,-slate::Px(w,2),0);
+        if(row.permille>=0){
+          RECT progress=area;
+          progress.bottom-=slate::Px(w,4);
+          mono::ListRow(draw.hDC,progress,state,row.name,row.detail,row.badge,row.tone,
+                        std::wstring(),palette,self->theme_.fonts,dpi);
+          RECT bar=area;
+          bar.left+=slate::Px(w,12);bar.right-=slate::Px(w,12);bar.bottom-=slate::Px(w,2);
+          mono::Progress(draw.hDC,bar,row.permille,palette,dpi);
+        }else{
+          mono::ListRow(draw.hDC,area,state,row.name,row.detail,row.badge,row.tone,
+                        std::wstring(),palette,self->theme_.fonts,dpi);
+        }
       }
     }else self->theme_.Button(draw,kSave);
     return TRUE;
