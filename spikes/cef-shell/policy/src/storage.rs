@@ -345,6 +345,70 @@ mod tests {
         println!("reopen with 768 history rows: {:?}", reopened.elapsed());
     }
 
+    /// The rewrite walks two bounded scans instead of one sorted UNION. This
+    /// keeps the previous query as the reference and requires identical rows in
+    /// identical order, including duplicates across bookmarks and visits and
+    /// URLs that are not web addresses.
+    #[test]
+    fn suggestion_rewrite_matches_the_previous_query_exactly() {
+        let fixture = Fixture::new();
+        let store = Store::open(&fixture.0).unwrap();
+        store
+            .0
+            .execute_batch(
+                "WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<300)
+                 INSERT INTO bookmarks(url,title,host) SELECT
+                   CASE WHEN i%11=0 THEN 'chrome://settings/page'||i
+                        ELSE 'https://book'||i||'.example/a' END,
+                   'Bookmark '||i, '' FROM n;
+                 WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<600)
+                 INSERT INTO visits(url,title,host) SELECT
+                   CASE WHEN i%5=0 THEN 'https://book'||((i%300)+1)||'.example/a'
+                        ELSE 'https://visit'||i||'.example/b?q=example' END,
+                   'Visit '||i, '' FROM n;",
+            )
+            .unwrap();
+        const REFERENCE: &str = "WITH candidates AS (
+               SELECT id,url,title,0 AS kind FROM
+                 (SELECT id,url,title FROM bookmarks ORDER BY id DESC LIMIT 256)
+               UNION ALL
+               SELECT id,url,title,1 AS kind FROM
+                 (SELECT id,url,title FROM visits ORDER BY id DESC LIMIT 512)
+             ) SELECT id,url,title FROM candidates
+               WHERE instr(lower(url),lower(?1))>0 OR instr(lower(title),lower(?1))>0
+               ORDER BY kind,id DESC";
+        for term in ["example", "book", "shared", "nothing-matches", "settings"] {
+            let mut statement = store.0.prepare(REFERENCE).unwrap();
+            let rows = statement
+                .query_map([term], |row| {
+                    Ok((
+                        row.get::<_, i64>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                    ))
+                })
+                .unwrap();
+            let mut seen = std::collections::BTreeSet::new();
+            let mut expected = Vec::new();
+            for row in rows {
+                let (id, url, title) = row.unwrap();
+                if web_address(&url) && seen.insert(url.clone()) {
+                    expected.push((id.to_string(), url, safe_title(&title)));
+                    if expected.len() == 8 {
+                        break;
+                    }
+                }
+            }
+            let actual: Vec<(String, String, String)> = store
+                .suggest(term)
+                .unwrap()
+                .into_iter()
+                .map(|row| (row.id, row.url, row.title))
+                .collect();
+            assert_eq!(actual, expected, "term {term:?}");
+        }
+    }
+
     /// `Store::open` runs `quick_check` on every launch; a dirty-close profile
     /// must not turn that gate into visible startup work.
     #[test]
