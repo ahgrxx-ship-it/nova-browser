@@ -140,6 +140,9 @@ set_tests_properties(permission_policy PROPERTIES TIMEOUT 15)
 
 find_program(PYTHON_EXECUTABLE NAMES python3 python)
 if(PYTHON_EXECUTABLE)
+  add_test(NAME cpu_tree_accounting
+    COMMAND "${PYTHON_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_cpu_tree_accounting.py")
+  set_tests_properties(cpu_tree_accounting PROPERTIES TIMEOUT 20)
   add_test(NAME ffi_operations
     COMMAND "${PYTHON_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/ffi_operations_test.py"
       "${CMAKE_CURRENT_SOURCE_DIR}")
