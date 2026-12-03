@@ -1,54 +1,61 @@
 # FORTRESS TITAN — Estado (M0065 · Agente 2)
 
 Rama `mission-065/fortress-titan` (worktree `nort/worktrees/oblivion-fortress`).
-Base PROJECT REBIRTH. Sin tocar `main` ni el acceso directo. Prioridad CPU.
+Base PROJECT REBIRTH. Sin tocar `main`, acceso directo ni seguridad.
 
-## Dato de partida (captura del usuario, no controlada)
+## Corrección de conclusiones previas (review Codex)
 
-30,1% CPU en captura de YouTube. Distribución: P1 19% · P2 6,9% · P3 2,3% · P4 1,8%.
-No se conoce la función/causa. No es benchmark controlado.
+- El harness anterior NO navegaba al fixture (`Popen([exe])` sin URL) → **retirada** la
+  conclusión de "oclusión". No estaba probada.
+- Existir `gpu-process` NO prueba Video Decode por hardware → **retirada** esa conclusión.
+- Cierre: ahora graceful primero, force solo como respaldo acotado; evidencia conservada.
 
-## Mapa de procesos NORT (medido, CIM CommandLine)
+## Harness de reproducción (listo, con evidencia real)
 
-`browser` (raíz) · `gpu-process` · `renderer` ×3 · `utility` ×4 (network + storage + …).
-→ **La aceleración GPU está activa** (existe `gpu-process`); no es render 100% software.
+`tools/cpu-oblivion/autoplay_probe.py`:
+- Sirve página local que hace `autoplay muted loop` de un clip y **auto-reporta** estado
+  (currentTime, videoWidth/Height, `getVideoPlaybackQuality` frames/dropped, `canPlayType`,
+  `error`) por POST a `/stats`.
+- Lanza NORT **con la URL del fixture como argumento** (argv[1]).
+- Cierre acotado (graceful → force). Reutiliza el medidor canónico vía `--probe PATH`
+  (no define un segundo medidor).
 
-## Limitación de medición en este entorno (bloqueo real)
+### Evidencia de reproducción real (VP9/WebM 1080p)
 
-Todos los intentos de reproducción activa (URL de YouTube, mp4 directo, página local con
-`<video autoplay muted loop>` + activación de ventana foreground) dan **CPU ≈ idle**
-(0,16–1,44% árbol). Causa: la ventana NORT no queda visible/en primer plano en la sesión
-automatizada → Chromium aplica **occlusion/throttling** y no decodifica/compone. No es
-reproducible aquí; la captura del 30% es la referencia real.
+`currentTime` 0.804 → 9.815 s (avanza 9.011 s) · **1920×1080** · **358–477 frames** ·
+`errors: []` · `playing: true` · cierre `graceful`.
 
-## Baseline idle (reproducible)
+## Hallazgo principal (no especulativo)
 
-- Idle 5 pestañas: **2,45% máquina** (14,68% de 1 núcleo); raíz browser dominante.
+Matriz `canPlayType` del build CEF actual:
+
+| Códec | Resultado |
+|---|---|
+| H.264 (`avc1`) | `""` → **NO soportado** |
+| AAC (`mp4a`) | `""` → **NO soportado** |
+| VP9 | `probably` |
+| AV1 | `probably` |
+
+→ El CEF "minimal" **no incluye códecs propietarios (H.264/AAC)**. YouTube sirve VP9/AV1
+(sí soportados), pero **AV1 no tiene decode HW en GTX 1650 (Turing)** → si YouTube sirve AV1,
+el decode es por **software** (CPU alta). H.264 HW no existe en este build. Esto es una
+dirección real y medible del consumo de CPU, no una hipótesis sobre la GPU.
+
+## Baseline (reproducible)
+
+- Idle 5 pestañas: **2,45% máquina** (14,68% de 1 núcleo), raíz browser dominante.
 - Render windowed (`SetAsChild`): NORT no copia fotogramas; sin timers continuos propios.
 
-## Plan de optimización (gated por evidencia, orden por impacto esperado)
+## Siguientes pasos (sin tocar cef_host.cpp CloseWindow/permisos de Codex)
 
-1. **Sesión interactiva real** (máquina del usuario, ventana visible, 144 Hz): reproducir
-   YouTube 1080p60/4K60 y medir árbol con `cpu_tree_probe.py` (varias muestras) → confirmar
-   qué proceso es el 19% y su tipo (browser vs renderer vs gpu).
-2. **chrome://gpu** en NORT: verificar compositing (hardware vs software), rasterización HW,
-   y si VP9/AV1 se decodifican por HW. GTX 1650 (Turing) decodifica H.264/VP9 por HW, **no AV1**.
-3. **A/B de flags CEF seguros** (sin bajar calidad/FPS/seguridad), midiendo antes/después con
-   el mismo harness: p.ej. `--ignore-gpu-blocklist`, preferencia de HW decode, y desactivar
-   throttling de background solo si la evidencia lo justifica.
-4. **Comparar NORT vs Chrome** con el mismo clip/perfil aislado.
-5. Solo tras evidencia: aplicar al navegador real, compilar (turno coordinado con Codex),
-   probar y re-medir; commit por bloque.
-
-## Entregables de este turno
-
-- `tools/cpu-oblivion/autoplay_probe.py`: harness acotado de reproducción local (autoplay/loop,
-  sirve clip local, activa ventana, muestrea árbol, cierra solo lo lanzado). Listo para A/B.
-- `cpu_tree_probe.py` / `benchmark_tree.py` (canónicos) reutilizados.
-- `.gitignore`: `reports/` (evidencia local, no commiteada).
+1. Medir CPU de reproducción VP9 real con el medidor canónico (`--probe`) **tras** el build
+   nemesis-candidate de Codex (no benchmarks hasta que termine).
+2. Confirmar vía `chrome://gpu` el estado HW decode y si AV1 se decodifica por software.
+3. Evaluar (nivel build/CEF, Codex) habilitar códecs propietarios para H.264 HW, o preferir
+   VP9 HW sobre AV1, midiendo antes/después con el mismo harness.
+4. Comparar NORT vs Chrome con el mismo clip/perfil aislado.
 
 ## Reglas respetadas
 
-Sin flags experimentales a ciegas; sin desactivar sandbox/TLS/aislamiento/JS; sin bajar
-FPS/resolución; sin limitar CPU; sin inventar resultados; sin tocar main/force push;
-worktree ligero central; sin saturar RAM (mediciones acotadas, procesos cerrados).
+Sin flags a ciegas; sin desactivar sandbox/TLS/aislamiento/JS; sin bajar FPS/resolución;
+sin limitar CPU; sin inventar; sin tocar main/force push; worktree central; RAM acotada.
