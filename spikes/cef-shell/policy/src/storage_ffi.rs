@@ -1044,6 +1044,112 @@ mod boundary_tests {
         std::fs::remove_dir_all(second_dir).unwrap();
     }
 
+    struct Silent {
+        seen: std::sync::atomic::AtomicUsize,
+    }
+
+    extern "C" fn count_only(context: *mut c_void, _: *const u8, _: usize) {
+        // SAFETY: the test passes a live Silent as context.
+        let slot = unsafe { &*(context as *const Silent) };
+        slot.seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// End-to-end cost the shell pays per page: request through the worker, the
+    /// database, the reply encoding and the coalesced wakeup.
+    #[test]
+    fn history_page_round_trip_cost() {
+        let (directory, worker) = start_fixture();
+        let silent = Silent {
+            seen: std::sync::atomic::AtomicUsize::new(0),
+        };
+        let drain = || {
+            // SAFETY: owner thread; the callback only counts.
+            unsafe { nort_storage_poll(worker, count_only, &silent as *const _ as *mut c_void) }
+        };
+        const ROWS: usize = 120;
+        for index in 0..ROWS {
+            let url = format!("https://site{index}.example/page");
+            let title = format!("A page title number {index}");
+            // SAFETY: live worker, buffers outlive the call.
+            unsafe {
+                assert!(nort_storage_request(
+                    worker,
+                    3,
+                    (index + 1) as u32,
+                    1,
+                    url.as_ptr(),
+                    url.len(),
+                    title.as_ptr(),
+                    title.len()
+                ));
+            }
+        }
+        // Visits are silent, so a history request queued after them marks the
+        // point where the seed is fully written.
+        let wait_for_reply = || {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+            loop {
+                if unsafe {
+                    nort_storage_poll(worker, count_only, &silent as *const _ as *mut c_void)
+                } {
+                    return;
+                }
+                if std::time::Instant::now() > deadline {
+                    panic!("no reply arrived");
+                }
+                std::thread::sleep(std::time::Duration::from_micros(200));
+            }
+        };
+        unsafe {
+            assert!(nort_storage_request(
+                worker,
+                5,
+                1,
+                i64::MAX,
+                std::ptr::null(),
+                0,
+                std::ptr::null(),
+                0
+            ));
+        }
+        wait_for_reply();
+        let mut batches = 0usize;
+        let started = std::time::Instant::now();
+        for serial in 0..50u32 {
+            // SAFETY: live worker, no buffers for a history query.
+            unsafe {
+                assert!(nort_storage_request(
+                    worker,
+                    5,
+                    serial + 1,
+                    i64::MAX,
+                    std::ptr::null(),
+                    0,
+                    std::ptr::null(),
+                    0
+                ));
+            }
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+            loop {
+                if drain() {
+                    batches += 1;
+                    break;
+                }
+                if std::time::Instant::now() > deadline {
+                    panic!("history reply did not arrive");
+                }
+                std::thread::sleep(std::time::Duration::from_micros(200));
+            }
+        }
+        let each = started.elapsed() / 50;
+        println!(
+            "history page round trip: {:?} each, {} wakeups for 50 requests",
+            each, batches
+        );
+        unsafe { nort_storage_stop(worker) };
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
     /// The worker currently builds a `serde_json::Value` tree and then writes it.
     /// For the big lists that tree is pure waste: this measures the two encodings
     /// and proves they produce the same document.
