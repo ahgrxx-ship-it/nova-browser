@@ -119,6 +119,13 @@ target_include_directories(host_key_test PRIVATE src)
 add_test(NAME host_key COMMAND host_key_test)
 set_tests_properties(host_key PROPERTIES TIMEOUT 15)
 
+# SaveSession must skip unchanged events without missing a persisted change.
+add_executable(session_shape_test tests/session_shape_test.cpp src/tab_manager.cpp)
+target_compile_features(session_shape_test PRIVATE cxx_std_20)
+target_include_directories(session_shape_test PRIVATE src)
+add_test(NAME session_shape COMMAND session_shape_test)
+set_tests_properties(session_shape PROPERTIES TIMEOUT 30)
+
 add_executable(extension_folders_test tests/extension_folders_test.cpp src/extension_folders.cpp)
 target_compile_features(extension_folders_test PRIVATE cxx_std_20)
 target_include_directories(extension_folders_test PRIVATE src)
