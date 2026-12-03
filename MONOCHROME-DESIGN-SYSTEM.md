@@ -186,3 +186,61 @@ Movimiento: sin timers nuevos. Hover y selección cambian en el mismo mensaje;
 Una fila en reposo son 2 llamadas de rectángulo; una seleccionada, 12 bandas +
 1 línea + 1 contorno. Una tarjeta, 24 bandas y 2 anillos. Ninguna ruta asigna
 bitmaps, crea hilos ni arranca temporizadores.
+
+## Nocturne 2.0 (M0091)
+
+Segunda pasada sobre Nocturne. No cambia tokens: cambia cómo se combinan. La
+receta vive en `src/monochrome.h` y la usan todas las superficies nativas.
+
+### Material único
+
+`Elevated(dc, bounds, palette, dpi, lifted, radius)` es la única forma de elevar
+algo. Compone, en este orden:
+
+1. **Sombra de contacto**: anillo de 1 px desplazado 1 px hacia abajo.
+2. **Sombra ambiental**: anillo de 2 px, más mezclado con el canvas.
+3. **Cuerpo**: `GradientRound` de dos paradas (`LiftTop` → `surface`/`raised`).
+4. **Canto**: `TopLight` de 1 px que se apaga en los extremos.
+5. **Reflejo**: `Reflection`, una línea interior al 42–72 % de mezcla.
+
+`Glass` es la variante de cristal ligero (rampa más corta, reflejo más fuerte,
+radio de panel) y se usa **una vez por vista como máximo**: resumen de
+privacidad, escenario de bienvenida. `Card` ahora es `Elevated(..., kCard)`.
+
+### Componentes nuevos
+
+| Componente | Uso | Detalle |
+| --- | --- | --- |
+| `SummaryStrip` | Privacidad | Tarjeta glass dividida en celdas, etiqueta en mayúsculas y cifra grande. |
+| `ChoiceRow` | Permisos | Etiqueta + tira de 3 posiciones (la activa más ancha) + insignia con palabra. |
+| `NavRow` | Bienvenida, Ajustes | Icono vectorial, etiqueta y carril plateado cuando está seleccionado. |
+| `Notice` | Avisos en superficie | Relleno tonal, borde mezclado, glifo y una frase. |
+| `ErrorState` | Fallo recuperable | Estado vacío con marca `Alert` y tono `danger`; el texto dice qué hacer. |
+
+### Ajustes de lo existente
+
+- **Filas**: reposo sólido; hover con rampa y canto; selección con rampa, borde
+  mezclado, `TopLight` y carril degradado de 3 px. `chevron` opcional cuando la
+  fila abre algo. `icon` opcional cuando no hay monograma.
+- **Cabeceras de grupo**: etiqueta + regla de 1 px hasta el contador.
+- **Iconos**: de 13 a 26 glifos (Home, Lock, Info, Alert, Refresh, Chevron,
+  User, Palette, Bell, Globe, Sliders, Pin, Spark) en la misma rejilla de 24 y
+  trazo 1,4 px.
+- **Progreso**: pista hundida, relleno con rampa y extremo redondeado.
+- **Esqueletos**: bloques redondeados, altura de fila real, sin animación.
+- **Scrollbars**: `DarkMode_Explorer` en Obsidian y `Explorer` en Pearl.
+- **Borde de campo**: se resuelve por pintura (`mono::Resolve()`), así el foco
+  es correcto en ambos esquemas.
+
+### Presupuesto
+
+Una fila seleccionada: 14 bandas + 2 líneas + 1 contorno. Una tarjeta: 20 bandas,
+2 anillos, 1 canto y 1 reflejo. Un resumen de 4 celdas: 1 tarjeta glass + 3
+separadores. Sigue sin haber blur por tarjeta, DIB, D2D por tarjeta ni timers.
+
+### Home
+
+La propuesta de Home vive aislada en `spikes/cef-shell/docs/monochrome/home/`
+(HTML + CSS + capturas). No toca `resources/new_tab.html` ni `resources/home.js`,
+que pertenecen al trabajo de Agente 4. Ver `home/README.md` para el contrato de
+integración.

@@ -233,3 +233,54 @@ junto a cada imagen.
   carpeta se muestra como grupo y como insignia, no se almacena dos veces.
 - **Privacidad no oculta información**: el resumen añade totales, pero la lista
   de sitios y las acciones siguen completas.
+
+## Bloque 10 — Nocturne 2.0 (M0091)
+
+Transformación de todas las superficies internas sobre 07b6d1d, sin cambiar
+tokens ni funciones.
+
+- **Material compartido**: `Elevated`, `Glass`, `Reflection`, `LiftTop`;
+  `Card` pasa a ser una envoltura de `Elevated`. Se elimina el material
+  ad-hoc de las tarjetas.
+- **Componentes**: `SummaryStrip`, `ChoiceRow`, `NavRow`, `Notice`,
+  `ErrorState`, `RowState::chevron`, `ListRow(..., Icon)`.
+- **Iconos**: 26 glifos vectoriales (antes 13), misma rejilla y grosor.
+- **Historial y Favoritos**: selección con rampa, borde y carril degradado;
+  chevron; estado de error real cuando el worker no responde; icono `Search`
+  cuando el filtro no devuelve nada; cabeceras con regla.
+- **Descargas**: icono por estado (descarga, check, alerta, info), pista de
+  progreso con rampa y estado de error con salida.
+- **Privacidad**: resumen glass, permisos con tira de posición, estado de error
+  cuando falla el inventario. El resumen sigue contando lo que devuelve el
+  inventario, nunca una cifra cacheada.
+- **Bienvenida**: raíl con marca, pasos con icono, carril de selección, progreso
+  de paso; escenario con tarjeta glass y marca elevada. La bienvenida ahora
+  pinta también su fondo.
+- **Ajustes**: índice con icono por categoría y el mismo carril; fondo pintado.
+- **Perfiles**: filas con insignia Activo/Siguiente y monograma.
+- **Importación y diálogo de texto**: fondo pintado con `Backdrop`.
+- **Barras de desplazamiento**: tema Explorer claro y DarkMode_Explorer oscuro.
+- **Laboratorio**: `docs/monochrome/lab/` con 14 ventanas, todos los estados,
+  ambos esquemas, 1280/1024/430 px y `compare.html` antes/después.
+- **Home**: propuesta aislada en `docs/monochrome/home/`; no modifica los
+  recursos de Agente 4.
+
+### Verificación ejecutada
+
+- `library_panel.cpp`, `privacy_panel.cpp`, `download_manager.cpp`,
+  `profiles.cpp` compilan con Zig/clang para `x86_64-windows-gnu` (C++20).
+- Test de tokens: 33/33.
+- Páginas del laboratorio y Home capturadas con Chromium en Pearl/Obsidian y a
+  1280, 1024 y 430 px; sin desbordamiento horizontal.
+
+### No verificado
+
+- Ejecución real en Windows/MSVC: no hay `windres`, MSVC ni CEF en este host.
+  El integrador (Abacus) debe abrir cada panel, revisar banding a 100/150/200 %,
+  alto contraste, esquinas DWM y repintado de hover en listas largas.
+- El `.rc` no se ha tocado en este bloque; la disposición existente se conserva.
+
+### Integración
+
+Ver `ABACUS-HANDOFF-M0091.md` en la raíz: commits por bloque, materiales
+compartidos, compilación en Windows y lista de defectos a reportar.
