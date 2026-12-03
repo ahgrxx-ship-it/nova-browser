@@ -38,42 +38,14 @@ std::wstring BytesLabel(int page_count, int freelist, int page_size, int file_by
 // The summary counts what the inventory returned, never a cached number.
 void PaintSummary(HDC dc, const slate::Theme& theme, RECT area, int sites, int visits,
                   int bookmarks, int downloads) {
-  const auto& palette = theme.palette;
   const int dpi = static_cast<int>(GetDpiForWindow(WindowFromDC(dc)));
-  mono::Card(dc, area, palette, dpi);
-  struct Stat { const wchar_t* label; int value; };
-  const Stat stats[4] = {
-      {NortText(L"SITES", L"SITIOS"), sites},
-      {NortText(L"VISITS", L"VISITAS"), visits},
-      {NortText(L"FAVORITES", L"FAVORITOS"), bookmarks},
-      {NortText(L"DOWNLOADS", L"DESCARGAS"), downloads},
+  const mono::Metric metrics[4] = {
+      {NortText(L"SITES", L"SITIOS"), std::to_wstring(sites)},
+      {NortText(L"VISITS", L"VISITAS"), std::to_wstring(visits)},
+      {NortText(L"FAVORITES", L"FAVORITOS"), std::to_wstring(bookmarks)},
+      {NortText(L"DOWNLOADS", L"DESCARGAS"), std::to_wstring(downloads)},
   };
-  const int width = (area.right - area.left) / 4;
-  for (int i = 0; i < 4; ++i) {
-    RECT cell{area.left + i * width, area.top, area.left + (i + 1) * width, area.bottom};
-    if (i > 0) {
-      RECT line{cell.left, area.top + Px(WindowFromDC(dc), 14), cell.left + 1,
-                area.bottom - Px(WindowFromDC(dc), 14)};
-      mono::Fill(dc, line, palette.line);
-    }
-    RECT label = cell;
-    label.left += Px(WindowFromDC(dc), 16);
-    label.right -= Px(WindowFromDC(dc), 8);
-    label.top += Px(WindowFromDC(dc), 12);
-    label.bottom = label.top + Px(WindowFromDC(dc), 16);
-    mono::Label(dc, stats[i].label, label, palette.inkMuted, theme.fonts.caption,
-                DT_SINGLELINE | DT_TOP | DT_LEFT);
-    RECT value = cell;
-    value.left += Px(WindowFromDC(dc), 16);
-    value.top = label.bottom + Px(WindowFromDC(dc), 2);
-    value.bottom = area.bottom - Px(WindowFromDC(dc), 8);
-    mono::Label(dc, std::to_wstring(stats[i].value), value, palette.ink, theme.fonts.title,
-                DT_SINGLELINE | DT_VCENTER | DT_LEFT);
-  }
-  if (theme.contrast) {
-    mono::Rounded(dc, area, GetSysColor(COLOR_WINDOW), GetSysColor(COLOR_WINDOWTEXT),
-                  Px(WindowFromDC(dc), 12));
-  }
+  mono::SummaryStrip(dc, area, metrics, 4, theme.palette, theme.fonts, dpi);
 }
 
 }  // namespace
@@ -97,6 +69,7 @@ void PrivacyPanel::Show(HWND owner, std::wstring host, std::function<void()> cha
 void PrivacyPanel::Refresh() {
   if (!window_) return;
   request_ = data_.Send(BrowserData::Op::PrivacyInventory);
+  failed_ = request_ == 0;
   SendDlgItemMessageW(window_, PRV_ROWS, LB_RESETCONTENT, 0, 0);
   sites_.clear();
   have_site_ = false;
@@ -131,7 +104,9 @@ void PrivacyPanel::SelectSite() {
   const auto serial = data_.Send(BrowserData::Op::PrivacyGet, CefString(host_).ToString());
   if (serial) {
     request_ = serial;
+    failed_ = false;
   } else {
+    failed_ = true;
     SetDlgItemTextW(window_, PRV_STATUS, NortText(L"Could not read permissions.", L"No se pudieron leer los permisos."));
   }
   Update();
@@ -162,7 +137,10 @@ void PrivacyPanel::Act(int id) {
   }
   if (id == PRV_STATS) {
     stats_ = data_.Send(Op::MaintenanceStats);
-    if (!stats_) SetDlgItemTextW(window_, PRV_STATUS, NortText(L"Could not read database statistics.", L"No se pudieron leer las estad\u00edsticas de la base de datos."));
+    if (!stats_) {
+      failed_ = true;
+      SetDlgItemTextW(window_, PRV_STATUS, NortText(L"Could not read database statistics.", L"No se pudieron leer las estad\u00edsticas de la base de datos."));
+    }
     Update();
     return;
   }
@@ -190,6 +168,7 @@ void PrivacyPanel::Act(int id) {
   } else {
     return;
   }
+  failed_ = mutation_ == 0;
   SetDlgItemTextW(window_, PRV_STATUS, mutation_ ? NortText(L"Working\u2026", L"Trabajando\u2026")
                                                  : NortText(L"Local storage is unavailable.", L"El almacenamiento local no est\u00e1 disponible."));
   Update();
@@ -256,6 +235,7 @@ void PrivacyPanel::Populate(CefRefPtr<CefListValue> rows) {
   if (selected < 0 && !sites_.empty()) selected = 0;
   if (selected >= 0) SendMessageW(list, LB_SETCURSEL, selected, 0);
   SendMessageW(list, WM_SETREDRAW, TRUE, 0);
+  failed_ = false;
   InvalidateRect(list, nullptr, TRUE);
   const bool empty = sites_.empty();
   ShowWindow(list, empty ? SW_HIDE : SW_SHOW);
@@ -343,6 +323,8 @@ bool PrivacyPanel::Reply(std::uint32_t serial, CefRefPtr<CefDictionaryValue> rep
       }
       SetDlgItemTextW(window_, PRV_STATUS, status.c_str());
     } else {
+      failed_ = true;
+      InvalidateRect(GetDlgItem(window_, PRV_EMPTY), nullptr, TRUE);
       SetDlgItemTextW(window_, PRV_STATUS, NortText(L"The operation failed. Try again.", L"La operaci\u00f3n fall\u00f3. Vuelve a intentarlo."));
     }
     Update();
@@ -352,6 +334,8 @@ bool PrivacyPanel::Reply(std::uint32_t serial, CefRefPtr<CefDictionaryValue> rep
   request_ = 0;
   if (!window_) return true;
   if (!reply->GetBool("ok")) {
+    failed_ = true;
+    InvalidateRect(GetDlgItem(window_, PRV_EMPTY), nullptr, TRUE);
     SetDlgItemTextW(window_, PRV_STATUS, NortText(L"Could not read local data.", L"No se pudieron leer los datos locales."));
     Update();
     return true;
@@ -445,6 +429,15 @@ INT_PTR CALLBACK PrivacyPanel::Dialog(HWND dialog, UINT message, WPARAM wparam, 
           mono::Skeleton(draw.hDC, area, palette, dpi, 3);
           return TRUE;
         }
+        InflateRect(&area, -Px(dialog, 16), -Px(dialog, 8));
+        if (panel->failed_) {
+          mono::ErrorState(draw.hDC, area,
+                           NortText(L"Local data is unavailable", L"Los datos locales no est\u00e1n disponibles"),
+                           NortText(L"Reopen this panel to retry. Nothing was changed and no data left this device.",
+                                    L"Vuelve a abrir este panel para reintentar. No se cambi\u00f3 nada y ning\u00fan dato sali\u00f3 de este equipo."),
+                           palette, panel->theme_->fonts, dpi);
+          return TRUE;
+        }
         mono::EmptyState(draw.hDC, area,
                          NortText(L"No site data yet", L"Todav\u00eda no hay datos de sitios"),
                          NortText(L"Sites appear here once they store local data or you grant a permission. Everything stays in this profile.",
@@ -459,8 +452,7 @@ INT_PTR CALLBACK PrivacyPanel::Dialog(HWND dialog, UINT message, WPARAM wparam, 
         const bool hot = slate::Hot(draw.hwndItem) || (draw.itemState & ODS_SELECTED);
         RECT row = draw.rcItem;
         mono::Fill(draw.hDC, row, palette.canvas);
-        mono::Rounded(draw.hDC, row, hot && enabled ? palette.hover : palette.surface,
-                      palette.line, Px(dialog, 8));
+        InflateRect(&row, 0, -Px(dialog, 1));
         int value = panel->camera_;
         switch (draw.CtlID) {
           case PRV_MICROPHONE: value = panel->microphone_; break;
@@ -470,23 +462,9 @@ INT_PTR CALLBACK PrivacyPanel::Dialog(HWND dialog, UINT message, WPARAM wparam, 
         }
         wchar_t caption[96]{};
         GetWindowTextW(draw.hwndItem, caption, 96);
-        RECT label = row;
-        label.left += Px(dialog, 12);
-        mono::Label(draw.hDC, caption, label, enabled ? palette.ink : palette.inkMuted,
-                    panel->theme_->fonts.body,
-                    DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_END_ELLIPSIS);
-        RECT badge_area = row;
-        badge_area.right -= Px(dialog, 10);
-        badge_area.left = badge_area.right - Px(dialog, 72);
-        if (panel->have_site_) {
-          mono::Badge(draw.hDC, badge_area, StateLabel(value), StateTone(value), palette,
-                      panel->theme_->fonts, dpi);
-        }
-        if (focused) {
-          RECT ring = row;
-          InflateRect(&ring, -Px(dialog, 2), -Px(dialog, 2));
-          mono::FocusRing(draw.hDC, ring, Px(dialog, 7), palette);
-        }
+        mono::ChoiceRow(draw.hDC, row, caption, StateLabel(value), StateTone(value), 3,
+                        value, panel->have_site_, enabled, hot, focused, palette,
+                        panel->theme_->fonts, dpi);
         return TRUE;
       }
       if (draw.CtlID == PRV_ROWS) {

@@ -35,5 +35,6 @@ class PrivacyPanel {
   std::uint32_t request_ = 0, mutation_ = 0, stats_ = 0;
   int camera_ = 0, microphone_ = 0, location_ = 0, notifications_ = 0;
   bool have_site_ = false;
+  bool failed_ = false;  // last inventory or act failed: show the way out
   std::function<void()> changed_;
 };

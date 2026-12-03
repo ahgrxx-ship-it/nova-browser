@@ -392,6 +392,14 @@ INT_PTR CALLBACK DownloadManager::DialogProc(HWND w,UINT msg,WPARAM wp,LPARAM lp
       RECT area=draw.rcItem;
       mono::Fill(draw.hDC,area,palette.canvas);
       mono::Card(draw.hDC,area,palette,dpi);
+      InflateRect(&area,-slate::Px(w,16),-slate::Px(w,8));
+      if(!self->error_.empty()){
+        mono::ErrorState(draw.hDC,area,T(L"Transfers are unavailable",L"Las transferencias no est\u00e1n disponibles"),
+            T(L"The local storage worker did not answer. Nothing was written; choose a folder and try again.",
+              L"El almacenamiento local no respondi\u00f3. No se escribi\u00f3 nada; elige una carpeta y reintenta."),
+            palette,self->theme_.fonts,dpi);
+        return TRUE;
+      }
       mono::EmptyState(draw.hDC,area,T(L"No transfers yet",L"Todav\u00eda no hay transferencias"),
           T(L"Files you download appear here with their progress, origin and final state. Nothing is saved until you approve it.",
             L"Los archivos que descargues aparecen aqu\u00ed con su progreso, origen y estado final. Nada se guarda hasta que lo apruebes."),
@@ -408,17 +416,22 @@ INT_PTR CALLBACK DownloadManager::DialogProc(HWND w,UINT msg,WPARAM wp,LPARAM lp
         mono::Fill(draw.hDC,draw.rcItem,palette.surface);
         RECT area=draw.rcItem;
         InflateRect(&area,-slate::Px(w,2),0);
+        const auto glyph = row.permille>=0 ? mono::Icon::Download
+            : row.tone==mono::Tone::Danger ? mono::Icon::Alert
+            : row.tone==mono::Tone::Success ? mono::Icon::Check
+            : row.tone==mono::Tone::Warn ? mono::Icon::Info
+            : mono::Icon::External;
         if(row.permille>=0){
           RECT progress=area;
           progress.bottom-=slate::Px(w,4);
           mono::ListRow(draw.hDC,progress,state,row.name,row.detail,row.badge,row.tone,
-                        std::wstring(),palette,self->theme_.fonts,dpi);
+                        std::wstring(),palette,self->theme_.fonts,dpi,glyph);
           RECT bar=area;
-          bar.left+=slate::Px(w,12);bar.right-=slate::Px(w,12);bar.bottom-=slate::Px(w,2);
+          bar.left+=slate::Px(w,44);bar.right-=slate::Px(w,12);bar.bottom-=slate::Px(w,2);
           mono::Progress(draw.hDC,bar,row.permille,palette,dpi);
         }else{
           mono::ListRow(draw.hDC,area,state,row.name,row.detail,row.badge,row.tone,
-                        std::wstring(),palette,self->theme_.fonts,dpi);
+                        std::wstring(),palette,self->theme_.fonts,dpi,glyph);
         }
       }
     }else self->theme_.Button(draw,kSave);

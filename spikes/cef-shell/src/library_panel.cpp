@@ -517,6 +517,14 @@ INT_PTR CALLBACK LibraryPanel::Dialog(HWND w,UINT m,WPARAM wp,LPARAM lp) {
         InflateRect(&area, -Px(w,16), 0);
         const int offset = std::max<int>(0, (area.bottom-area.top-Px(w,120))/2);
         area.top += offset;
+        if (p->error_ && p->entries_.empty()) {
+          mono::ErrorState(d.hDC, area,
+              NortText(L"Local data is unavailable", L"Los datos locales no est\u00e1n disponibles"),
+              NortText(L"The storage worker did not reply. Your profile is untouched; reopen this panel to read it again.",
+                       L"El almacenamiento local no respondi\u00f3. Tu perfil sigue intacto; vuelve a abrir este panel para leerlo de nuevo."),
+              p->theme_->palette, p->theme_->fonts, static_cast<int>(GetDpiForWindow(w)));
+          return TRUE;
+        }
         p->theme_->Empty(d.hDC, area,
             p->search_.empty() ? NortText(L"Nothing here yet", L"Todav\u00eda no hay nada")
                                : NortText(L"No matches", L"Sin resultados"),
@@ -525,7 +533,8 @@ INT_PTR CALLBACK LibraryPanel::Dialog(HWND w,UINT m,WPARAM wp,LPARAM lp) {
                            L"Las p\u00e1ginas que visitas aparecen aqu\u00ed, agrupadas por d\u00eda y solo en este perfil.")
                 : NortText(L"Try a shorter word, or clear the search to see everything saved in this profile.",
                            L"Prueba una palabra m\u00e1s corta o borra la b\u00fasqueda para ver todo lo guardado en este perfil."),
-            p->history_ ? mono::Icon::History : mono::Icon::Star);
+            p->search_.empty() ? (p->history_ ? mono::Icon::History : mono::Icon::Star)
+                               : mono::Icon::Search);
         return TRUE;
       }
       if(d.CtlID!=LIB_ROWS || d.itemID>=p->display_.size()) return FALSE;
@@ -543,6 +552,7 @@ INT_PTR CALLBACK LibraryPanel::Dialog(HWND w,UINT m,WPARAM wp,LPARAM lp) {
       state.selected=(d.itemState & ODS_SELECTED)!=0;
       state.focused=(d.itemState & ODS_FOCUS)!=0;
       state.hovered=slate::Hot(d.hwndItem);
+      state.chevron=true;
       RECT area=d.rcItem;
       InflateRect(&area,-Px(w,2),0);
       mono::ListRow(d.hDC,area,state,e.title,e.detail,
