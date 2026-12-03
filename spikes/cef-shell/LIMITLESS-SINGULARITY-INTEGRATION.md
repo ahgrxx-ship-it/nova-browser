@@ -142,3 +142,11 @@ Para que Codex no tenga que rebasar a mano, la rama
 Antes de fusionarla, en Windows: `cargo fmt --check && cargo test --locked`,
 `tests/ffi_operations_test.py`, `tests/privacy_panel_contract_test.py`, CTest y
 la medición del arnés `tests/bench/windows_cpu.ps1`.
+
+### Estado de ramas (M0070)
+
+Un `cloud_git push` de la rama de trabajo con la cabeza ya fusionada dejó
+`mission-067/limitless-singularity` apuntando a este mismo árbol (incluye el
+merge de ATLAS). No se ha reescrito el remoto. Para revisar solo el delta de
+LIMITLESS existe `mission-067/limitless-only`, que contiene únicamente esos
+commits sobre `fea149f`; la propuesta completa sigue siendo esta rama.
