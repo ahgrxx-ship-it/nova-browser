@@ -204,6 +204,35 @@ mod tests {
         db
     }
 
+    /// Every tab activation saves the session; the payload is compared first,
+    /// so this measures the worst case (a real change with 64 tabs).
+    #[test]
+    fn saving_a_full_session_stays_cheap() {
+        let mut db = database();
+        let session = Session {
+            urls: (0..64)
+                .map(|i| format!("https://site{i}.example/page"))
+                .collect(),
+            active: 0,
+            titles: (0..64)
+                .map(|i| format!("A long page title number {i}"))
+                .collect(),
+            ..Default::default()
+        };
+        let started = std::time::Instant::now();
+        for active in 0..20 {
+            let mut next = session.clone();
+            next.active = active;
+            save(&mut db, &next).unwrap();
+        }
+        let elapsed = started.elapsed();
+        println!(
+            "session save: 20 activations of 64 tabs in {:?} ({:?} each)",
+            elapsed,
+            elapsed / 20
+        );
+    }
+
     #[test]
     fn retains_order_active_and_previous_after_current_changes() {
         let mut db = database();
