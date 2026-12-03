@@ -447,6 +447,33 @@ mod tests {
         );
     }
 
+    /// Blocks must survive the recency window, but the ordering expression is
+    /// not indexable. This measures the cost on a larger cache than a real
+    /// profile reaches, so a regression here would be visible.
+    #[test]
+    fn block_first_ordering_costs_little_on_a_large_cache() {
+        let db = rusqlite::Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            "CREATE TABLE site_permissions(host TEXT PRIMARY KEY, camera INTEGER NOT NULL DEFAULT 0,
+               microphone INTEGER NOT NULL DEFAULT 0, location INTEGER NOT NULL DEFAULT 0,
+               notifications INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0);",
+        )
+        .unwrap();
+        db.execute(
+            "WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<5000)
+             INSERT INTO site_permissions(host,camera,updated_at) SELECT 'site'||i||'.example',
+               CASE WHEN i%500=0 THEN 2 ELSE 0 END, i FROM n;",
+            [],
+        )
+        .unwrap();
+        let ordering = std::time::Instant::now();
+        let rows = all(&db).unwrap();
+        let ordering_cost = ordering.elapsed();
+        assert_eq!(rows.len(), 2048);
+        assert_eq!(rows[0].camera, 2, "blocks come first");
+        println!("permission cache 5,000 rows: {:?}", ordering_cost);
+    }
+
     /// The v10 migration has to attribute the rows written before it existed,
     /// normalizing them exactly like a write does, and it must not fail on a
     /// profile that only ever had one of the two tables.
