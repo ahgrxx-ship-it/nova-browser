@@ -2,6 +2,8 @@
 
 #include "slate_tokens.h"
 #include "liquid_material.h"
+#include "liquid_paint.h"
+#include "liquid_tokens.h"
 #include <windows.h>
 #include <commctrl.h>
 #include <dwmapi.h>
@@ -163,7 +165,27 @@ struct Theme {
     const auto saved = SaveDC(dc);
     SetDCBrushColor(dc,bg);
     FillRect(dc,&r,static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
-    Rounded(dc,r,fill,contrast ? fg : (focused ? nort::slate::kAccent : (action ? fill : border)),Px(w,16));
+    const float radius = static_cast<float>(Px(w, 14));
+    if (!contrast && enabled) {
+      // Raised glass: a soft drop shadow plus a vertical gradient fill so the
+      // control reads as a physical key, not a flat rectangle.
+      nort::liquid::PaintShadow(dc, r, radius, Px(w, 3), action ? 0.42f : 0.26f);
+      nort::liquid::SurfaceStyle style;
+      COLORREF top_ref = surface;
+      COLORREF bottom_ref = background;
+      if (action) { top_ref = hot ? ink : nort::slate::kAccent; bottom_ref = nort::liquid::kSilverRef; }
+      else if (hot) { top_ref = selected; bottom_ref = surface; }
+      const auto top = nort::liquid::FromColorRef(top_ref);
+      const auto bottom = nort::liquid::FromColorRef(bottom_ref);
+      style.top = top;
+      style.bottom = nort::liquid::Mix(top, bottom, 0.55f);
+      style.border = nort::liquid::Alpha(nort::liquid::kText, action ? 0.30f : 0.10f);
+      style.sheen = nort::liquid::Alpha(nort::liquid::kText, 0.18f);
+      style.radius = radius;
+      nort::liquid::PaintSurface(dc, r, style);
+    } else {
+      Rounded(dc,r,fill,contrast ? fg : (focused ? nort::slate::kAccent : (action ? fill : border)),Px(w,14));
+    }
     wchar_t caption[120]{};
     GetWindowTextW(w,caption,120);
     Text(dc,caption,r,fg,DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
@@ -172,7 +194,8 @@ struct Theme {
       // contrasting ink, drawn just inside the rounded fill (WCAG 2.2).
       RECT ring = r;
       InflateRect(&ring, -Px(w, 3), -Px(w, 3));
-      Rounded(dc, ring, fill, contrast ? fg : (action ? nort::slate::kBackground : nort::slate::kText), Px(w, 12));
+      Rounded(dc, ring, fill, contrast ? fg : (action ? nort::slate::kBackground : nort::slate::kText), Px(w, 11));
+      if (!contrast) nort::liquid::PaintFocusGlow(dc, ring, static_cast<float>(Px(w, 11)), 0.30f);
     }
     RestoreDC(dc,saved);
   }
@@ -190,10 +213,23 @@ struct Theme {
     SetDCBrushColor(dc,contrast ? GetSysColor(COLOR_WINDOW) : surface);
     FillRect(dc,&r,static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
     InflateRect(&r,-Px(w,2),-Px(w,2));
-    Rounded(dc,r,fill,contrast ? fill : (chosen ? border : fill),Px(w,8));
-    if(chosen && !contrast) {
-      RECT indicator{r.left,r.top+Px(w,7),r.left+Px(w,3),r.bottom-Px(w,7)};
-      SetDCBrushColor(dc,nort::slate::kAccent);
+    const float radius = static_cast<float>(Px(w, 11));
+    if (chosen && !contrast) {
+      // Selected row: a raised glass tile with a silver indicator rail.
+      nort::liquid::PaintShadow(dc, r, radius, Px(w, 3), 0.30f);
+      nort::liquid::SurfaceStyle style;
+      style.top = nort::liquid::FromColorRef(selected);
+      style.bottom = nort::liquid::FromColorRef(surface);
+      style.border = nort::liquid::Alpha(nort::liquid::kText, 0.16f);
+      style.sheen = nort::liquid::Alpha(nort::liquid::kText, 0.10f);
+      style.radius = radius;
+      nort::liquid::PaintSurface(dc, r, style);
+    } else {
+      Rounded(dc,r,fill,contrast ? fill : (chosen ? border : fill),Px(w,11));
+    }
+    if(chosen) {
+      RECT indicator{r.left+Px(w,1),r.top+Px(w,8),r.left+Px(w,4),r.bottom-Px(w,8)};
+      SetDCBrushColor(dc,contrast ? fg : (nort::slate::kText));
       FillRect(dc,&indicator,static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
     }
     RECT text = r;
@@ -214,7 +250,12 @@ struct Theme {
       Text(dc,label,upper,fg);
       Text(dc,detail,lower,contrast ? fg : secondary);
     } else Text(dc,label,text,fg);
-    if (draw.itemState & ODS_FOCUS) { InflateRect(&r,-2,-2); DrawFocusRect(dc,&r); }
+    if (draw.itemState & ODS_FOCUS) {
+      RECT ring = r;
+      InflateRect(&ring, -Px(w, 2), -Px(w, 2));
+      Rounded(dc, ring, fill, contrast ? fg : nort::slate::kText, radius);
+      if (!contrast) nort::liquid::PaintFocusGlow(dc, ring, radius, 0.28f);
+    }
     RestoreDC(dc,saved);
   }
 };
