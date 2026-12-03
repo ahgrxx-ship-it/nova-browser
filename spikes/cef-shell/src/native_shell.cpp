@@ -875,6 +875,9 @@ void NativeShell::SetTabs(const std::vector<std::wstring>& titles, const std::ve
   strip_ids_ = ids;
   strip_colors_ = colors;
   strip_titles_.clear();
+  // Rebuild the rows with painting suspended: otherwise the control repaints the
+  // whole strip on the delete and again for every inserted row.
+  SendMessageW(tabs_, WM_SETREDRAW, FALSE, 0);
   TabCtrl_DeleteAllItems(tabs_);
   for (int index = 0; index < static_cast<int>(titles.size()); ++index) {
     TCITEMW item{};
@@ -886,6 +889,8 @@ void NativeShell::SetTabs(const std::vector<std::wstring>& titles, const std::ve
     strip_titles_.push_back(titles[index]);
     SetTabTitle(index, titles[index]);
   }
+  SendMessageW(tabs_, WM_SETREDRAW, TRUE, 0);
+  InvalidateRect(tabs_, nullptr, FALSE);
   Layout();
 }
 
