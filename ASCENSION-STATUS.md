@@ -39,12 +39,12 @@ del navegador NORT.
 | # | Bloque | Estado |
 |---|--------|--------|
 | **M0021 — CORE-X INTEGRATION** | | |
-| A1 | Clasificación de resultados CORE-X (aplicables / tras medir / no recomendados / pendientes) | pendiente |
-| A2 | Release: Thin LTO + codegen-units=1 medido sobre NORT.exe completo | pendiente |
-| A3 | Memoria: with_capacity, buffers, copias, arenas, cachés acotadas | pendiente |
-| A4 | Concurrencia: canales acotados, atómicas, orden de locks (coord. scheduler Codex) | pendiente |
-| A5 | Seguridad SQLite: re-auditoría + pruebas historial/favoritos/sesiones/perfiles/migración | pendiente |
-| A6 | Metodología reproducible de diagnóstico del navegador completo | pendiente |
+| A1 | Clasificación de resultados CORE-X (aplicables / tras medir / no recomendados / pendientes) | IMPLEMENTADO · `docs/ascension/core-x-integration.md` |
+| A2 | Release: Thin LTO + codegen-units=1 medido sobre NORT.exe completo | PROBADO · medición intercalada n=10: tamaño −46,8 % policy / arranque-RAM-CPU paridad; PGO no activado (`release-optimization.md`) |
+| A3 | Memoria: with_capacity, buffers, copias, arenas, cachés acotadas | IMPLEMENTADO · omnibox `with_capacity(+3×)` (bug cubierto por tests FFI+raíz), `storage::list` reserva PAGE_SIZE+1, migration reserva stack, registry Liquid acotado a 4096 |
+| A4 | Concurrencia: canales acotados, atómicas, orden de locks (coord. scheduler Codex) | IMPLEMENTADO · `docs/ascension/concurrency.md` (1 scheduler, sync_channel(128), sin anidamiento de locks, sin segundo scheduler) |
+| A5 | Seguridad SQLite: re-auditoría + pruebas historial/favoritos/sesiones/perfiles/migración | PROBADO · `cargo audit` 0 vulns (BD RustSec 1596 advisories, root+policy), policy 42/42, raíz 24/24; fix rusqlite conservado |
+| A6 | Metodología reproducible de diagnóstico del navegador completo | IMPLEMENTADO · `docs/ascension/diagnostics-methodology.md` (diagnóstico separado de distribución, sin residentes, A/B intercalado) |
 | **M0022 — NORT NATIVE SYSTEMS** | | |
 | B7 | Arquitectura Rust: qué migra de C++ (investigación + implementación selectiva) | pendiente |
 | B8 | FFI profesional: ABI/ownership/lifetimes/errores extendidos | pendiente |
@@ -60,7 +60,7 @@ del navegador NORT.
 | C17 | Objetivos de rendimiento + comparativa Chrome/Edge (perfiles equivalentes) | pendiente |
 | **M0024 — NORT QUALITY ASSURANCE** | | |
 | D18 | Bug visual urgente: home/superpuestos/blanco/sidebar — causa real en native_shell.cpp | pendiente |
-| D19 | Sistema de ventanas: WM_SIZE/MOVE/WINDOWPOSCHANGED/DPICHANGED, reentrada, z-order | pendiente |
+| D19 | Sistema de ventanas: WM_SIZE/MOVE/WINDOWPOSCHANGED/DPICHANGED, reentrada, z-order | AUDITADO · `docs/ascension/window-system-audit.md` (bucle sidebar confirmado en código, DPICHANGED sin manejar) |
 | D20 | Pantalla completa (F11, maximizar/restaurar, monitores, sin huecos) | pendiente |
 | D21 | Sidebar funcional: burbuja compacta, iconos, zonas de clic, DPI | pendiente |
 | D22 | Regresión visual automatizada (capturas del ejecutable real, 15+ escenarios) | pendiente |
@@ -91,3 +91,28 @@ del navegador NORT.
   policy check exit 0 y **42/42 tests verdes** tras la fusión. Declarado
   pendiente: 84 warnings de imports sin usar en los módulos liquid
   (preexistentes de 018). PR #18 de CORE-X permanece abierta sin fusionar.
+- **2026-12-02 · A1 + A2 (commit `84e2650`)** — Clasificación CORE-X
+  publicada (`docs/ascension/core-x-integration.md`). Release optimizado:
+  `lto="thin"` + `codegen-units=1` en `policy/Cargo.toml` e IPO/LTCG en
+  `CMakeLists.txt` (PGO no activado). Build baseline 4,6 min y optimizado
+  1,6 min, CTest 4/4 ambos. Medición intercalada A/B
+  (`measure-ab-startup.ps1`, 10 rondas/config, perfil experimental
+  `NORT.liquid`): arranque 443 vs 458 ms (ruido), WS 147 420 vs 147 176 KB
+  (paridad), CPU 1312 vs 1297 ms (paridad), **policy .lib −46,8 %**
+  (21,3→11,3 MB), NORT.dll −1,5 %. Evidencia JSON con rutas de usuario
+  redactadas. D19 auditado (`window-system-audit.md`): bucle
+  `WM_WINDOWPOSCHANGED→LayoutSidebar→SetWindowPos` confirmado en código,
+  `WM_DPICHANGED` sin manejar, F11/fullscreen ausente en el shell.
+- **2026-12-02 · A3 + A4 + A5 + A6** — Memoria aplicada en rutas reales:
+  omnibox reserva `provider + 3×value` (peor caso percent-encoding; el primer
+  intento olvidó `push_str` y los tests FFI+raíz lo cazaron — regresión
+  corregida antes de commitear), `Store::list` reserva `PAGE_SIZE+1` según el
+  LIMIT, stack de folders de migración con reserva inicial, registry Liquid
+  con `MAX_LIQUID_COMPONENTS = 4096` (id 0 = fallo). Cachés liquid
+  verificados: sin inserts en el camino actual (API sin llamadas C++).
+  Concurrencia documentada (`concurrency.md`): un solo scheduler, canal
+  acotado 128, sin anidamiento de locks. Re-auditoría `cargo audit` limpia en
+  ambos crates con BD actualizada. Metodología de diagnóstico en
+  `diagnostics-methodology.md`. Gates: fmt raíz ✓, clippy raíz+policy ✓,
+  tests 24/24 raíz + 42/42 policy ✓; fmt policy preexisting-018 (módulos
+  liquid, declara pending junto a los 84 warnings).

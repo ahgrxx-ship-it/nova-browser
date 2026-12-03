@@ -187,7 +187,13 @@ impl Store {
                     .join(" / "),
             })
         })?;
-        rows.collect()
+        // LIMIT ?2 = PAGE_SIZE+1, so one reservation covers the whole page
+        // instead of growing from zero across the keyset window.
+        let mut output = Vec::with_capacity(PAGE_SIZE + 1);
+        for row in rows {
+            output.push(row?);
+        }
+        Ok(output)
     }
 
     /// Small offline suggestion window; never scan or return the whole history.
