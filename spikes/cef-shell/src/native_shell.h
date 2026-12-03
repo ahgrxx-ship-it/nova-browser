@@ -45,6 +45,17 @@ class BrowserCommands {
   virtual void ZoomOut() = 0;
   virtual void ZoomReset() = 0;
   virtual void AboutNort() = 0;
+  // M0071 GENESIS: batch tab actions. The tab model decides which tabs they
+  // touch; the shell only forwards the identifier the user right-clicked.
+  virtual void CloseOtherTabs(int tab) = 0;
+  virtual void CloseTabsToRight(int tab) = 0;
+  virtual void MoveTab(int tab, int position) = 0;
+  // Moves the active tab of this window into a new top-level window of the
+  // same process and profile. The command authority (CefHost) owns the
+  // window registry, so the shell never creates a second browser model.
+  virtual void DetachActiveTab() = 0;
+  virtual void NewWindow() = 0;
+  virtual bool OwnsContentFocus() const = 0;
 };
 
 class NativeShell {
@@ -53,6 +64,12 @@ class NativeShell {
   bool Create(HINSTANCE instance);
   HWND Window() const { return window_; }
   RECT ContentBounds() const;
+  // The window that hosts a tab's CEF container. Transferring a tab between
+  // windows only reparents this child; nothing in CEF is recreated.
+  HWND ContentHost() const { return window_; }
+  // The tab strip, which accepts links dragged out of a page.
+  HWND TabStrip() const { return tabs_; }
+  void SetWindowTitle(const std::wstring& text);
   enum class Transport { Unknown, Http, Https };
   void SetTransport(Transport state);
   void SetDownloadActivity(bool active);
@@ -150,6 +167,10 @@ class NativeShell {
   bool loading_ = false;
   bool favorite_saved_ = false;
   int pressed_close_ = -1;
+  int drag_tab_ = -1;
+  bool dragging_ = false;
+  int drop_index_ = -1;
+  POINT drag_origin_{};
   int TabIdAt(int index) const;
   int hover_tab_ = -1;
   bool hover_close_ = false;
