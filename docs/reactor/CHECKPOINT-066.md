@@ -21,9 +21,20 @@ Fecha: 03/12/2026 · Rama `mission-066/core-x-reactor` · Base integración `d93
    - VP9: soportado y `power=true` en1080p; AAC (`mp4a.40.2`) **no soportado**, opus sí.
    - `libcef.dll` sí contiene marcas ffmpeg/H264/vp9/av1 → el empaquetado de códecs está,
      pero la distribución probada no anuncia H.264 (KNOWN-ISSUES M014 lo reconoce).
-   - **Hipótesis principal de picos**: decode AV1/VP9 4K por software en el renderer
-     (coincide con el rol dominante y con que Chrome —con H.264 HW— tenga picos menores).
-5. **Contaminación**: todas las corridas previas tuvieron MSBuild u otros agentes activos
+5. **Codec elegido realmente por YouTube (extensión `yt-codec-ext` + CDP `cdp_codec_probe.py`)**:
+   - **NORT elige AV1**: `video/mp4; codecs="av01.0.01M.08"` → `av01.0.04M.08`, audio opus;
+     ABR sube 640→1080→854→3840x2160 con reproducción verificada (`frames total` avanza).
+   - **Chrome 158 (mismo vídeo, misma máquina) también elige AV1**: `av01.0.05M.08` →
+     `av01.0.04M.08`. → **El códec NO explica la diferencia de picos NORT vs Chrome**;
+     ambos caen a decode AV1 por software (GTX 1650 sin NVDEC AV1).
+   - VP9 está disponible con `power=true` (SÍ hay decode HW VP9 en esta GPU) — YouTube no
+     lo elige porque ambos clientes anuncian AV1.
+6. **Aceleración gráfica intacta en NORT**: trace meta = `ANGLE (NVIDIA GTX 1650) D3D11`,
+   sin `--disable-gpu` ni `--disable-features` de media en el command line del trace;
+   sin inyección de JS/CSS en páginas ajenas (no hay `ExecuteJavaScript` en carga).
+   UI propia nativa (win32 WM_PAINT) + Mica/Acrylic DWM → coste propio solo en invalidaciones,
+   no en reproducción estable.
+7. **Contaminación**: todas las corridas previas tuvieron MSBuild u otros agentes activos
    (ver `conditions-*.json`: cpu_load 12–90 %). La única limpia es `yt-4k-verified`
    (`foreign_builds=''`). Repetir A/B liberado el turno de Fortress.
 
@@ -36,8 +47,14 @@ Fecha: 03/12/2026 · Rama `mission-066/core-x-reactor` · Base integración `d93
 
 ## Siguiente
 
-1. Mediciones A/B liberado el turno: baseline vs fix de picos, condiciones equivalentes.
-2. Decisión de fix candidata: empaquetado/habilitación de H.264+HW decode, o reducción del
-   costo de audio bloqueante del renderer (ScopedBlockingCall ~10 ms) si el códec no es
-   viable por licencia/empaquetado.
+1. Mediciones A/B liberado el turno de Fortress: baseline vs fixes, condiciones
+   equivalentes (misma ventana, misma calidad, reproducción verificada, sin MSBuild).
+2. Candidatos de fix (por orden de promesa real, sin desactivar funcionalidades):
+   a. **Ruta de decode**: confirmar con `thread_sampler` (con reproducción verificada)
+      qué hilo/hilo del renderer quema CPU en los picos (¿dav1d AV1 en renderer?);
+      si el coste es AV1 SW, valorar con el fundador H.264/empaquetado de códecs
+      (KNOWN-ISSUES M014) en vez de desactivar AV1.
+   b. **Audio del renderer**: 3 hilos `AudioOutputDevice` con bloqueos de ~10 ms
+      (wall, no CPU) — verificar con CPU real si hay margen.
+   c. Overhead propio de NORT en la ventana/pestañas durante reproducción.
 3. Entrega Bloque 25: `CORE-X-REACTOR-{STATUS,BENCHMARKS,INTEGRATION,HOTPATHS}.md`.

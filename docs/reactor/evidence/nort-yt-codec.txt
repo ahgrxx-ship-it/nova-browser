@@ -1,0 +1,19 @@
+06:54:13 probe installed ua=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36
+06:54:14 frames dropped=0 total=4 t=0.0
+src=blob: ready=4
+06:54:14 codec addSourceBuffer audio/webm; codecs="opus" [res=? t=0.0] || addSourceBuffer video/mp4; codecs="av01.0.01M.08" [res=? t=0.0]
+06:54:20 frames dropped=0 total=60 t=2.3
+06:54:20 video 640x360 t=2.3 paused=false src=blob: ready=4
+06:54:23 frames dropped=0 total=135 t=5.3
+06:54:23 video 640x360 t=5.3 paused=false src=blob: ready=4
+06:54:26 frames dropped=0 total=53 t=2.0
+06:54:26 video 1080x608 t=2.0 paused=false src=blob: ready=4
+06:54:26 codec addSourceBuffer audio/webm; codecs="opus" [res=? t=0.0] || addSourceBuffer video/mp4; codecs="av01.0.01M.08" [res=? t=0.0] || addSourceBuffer audio/webm; codecs="opus" [res=? t=0.0] || addSourceBuffer video/mp4; codecs="av01.0.04M.08" [res=? t=0.0]
+06:54:29 video 1080x608 t=5.0 paused=false src=blob: ready=4
+06:54:29 frames dropped=0 total=128 t=5.0
+06:54:32 video 1080x608 t=8.0 paused=false src=blob: ready=4
+06:54:32 frames dropped=0 total=203 t=8.0
+06:54:35 video 1080x608 t=11.0 paused=false src=blob: ready=4
+06:54:35 frames dropped=0 total=278 t=11.0
+06:54:38 frames dropped=0 total=353 t=14.0
+06:54:38 video 1080x608 t=14.0 paused=false src=blob: ready=4

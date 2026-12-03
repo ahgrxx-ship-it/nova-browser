@@ -21,8 +21,9 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path == "/save":
             q = urllib.parse.parse_qs(parsed.query)
             data = q.get("d", [""])[0]
+            import time
             with open(RESULT, "a", encoding="utf-8") as f:
-                f.write(data + "\n")
+                f.write(time.strftime("%H:%M:%S") + " " + data + "\n")
             body = b"ok"
             self.send_response(200)
             self.send_header("Content-Length", str(len(body)))
