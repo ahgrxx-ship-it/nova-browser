@@ -84,6 +84,12 @@ Zig 24/24 unidades de src/*.cpp (incluye cef_host.cpp con la caché de zoom)
 |---|---|---|
 | Zoom por navegación a un host ya visto | consulta SQLite + codificación + aviso al hilo UI | 0,105 µs en memoria |
 | Guardado de sesión de 64 pestañas | serialización extra del documento + escritura | escritura directa; 655 µs frente a 883 µs por guardado en la prueba |
+| Apertura de perfil (incluye `quick_check`) | no medido | 23 ms con 50.000 visitas (6 MB); 110 ms con 200.000 (25 MB) |
+
+La apertura del almacén es el coste de arranque medido más alto que queda. Es una
+puerta de integridad deliberada (perfil dañado se rechaza en vez de servir filas
+corruptas) y corre en el worker, no en el hilo de UI; no propongo quitarla sin
+una alternativa que conserve esa garantía.
 
 No son rendimiento global del navegador: son costes del worker y de la ruta C++
 que se repiten por navegación o por cambio de sesión.
