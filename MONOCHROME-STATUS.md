@@ -33,7 +33,7 @@ See `DESIGN_SYSTEM.md` §8. Director: tokens/Home/shell/integration. OpenCode: c
 - Single official build: `nort/build/official/package` (robocopy /MIR, NORT.dll hash verified).
 - `NORT Browser.lnk` → official, maximized.
 - Recovery: branch `mission-084/monochrome-architect` (pushed) + stable `ef663c0`.
-- Final NORT.dll SHA256: _(filled after final build)_.
+- Final NORT.dll SHA256: `1B16C4FD41BC9C71534D006D9405584C3AF198D5ACB94E1CD6DC6CD0CCE9DB30`.
 
 ## 8. Pending
 - Multi-window activation (start-failed) still gated. Full native toolbar/omnibox C++ remodel is component-agent work (OpenCode/Abacus) consuming these tokens. No new CPU campaign.
