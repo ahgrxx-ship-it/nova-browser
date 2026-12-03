@@ -1419,7 +1419,12 @@ class CefHost final : public BrowserCommands,
     if(optimizing_id_==id)optimizing_id_=0;
     if(!optimize || !tabs_.Park(id,next_pending_id_++))tabs_.Remove(id);
     if (container) DestroyWindow(container);
-    if (pending_popups_.empty() && (tabs_.Tabs().empty() || (shutting_down_ && browsers_.empty()))) {
+    // Tear down the shell only when no registered browser survives this close.
+    // Keying solely on tabs_.Tabs() could destroy the top-level (and with it the
+    // tabstrip controls) while sibling browsers were still registered but not
+    // present in the visible tab list, e.g. during a Connected multi-tab close.
+    if (pending_popups_.empty() && browsers_.empty() &&
+        (tabs_.Tabs().empty() || shutting_down_)) {
       shell_.Destroy();
       CefQuitMessageLoop();
       return;
