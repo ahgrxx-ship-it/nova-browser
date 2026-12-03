@@ -38,6 +38,7 @@ public static class NortTabSmoke {
     }
     [DllImport("user32.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]
     public static extern IntPtr GetPropW(IntPtr hwnd, string name);
+    [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr hwnd);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassNameW(IntPtr hwnd, StringBuilder value, int size);
     [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access,bool inherit,int id);
@@ -75,15 +76,22 @@ public static class NortTabSmoke {
 "@
 }
 
-function Wait-TabCount([IntPtr] $Strip, [int] $Expected) {
+function Wait-TabCount([IntPtr] $Strip, [int] $Expected, [string] $Context) {
     $deadline = [DateTime]::UtcNow.AddSeconds(8)
+    $elapsed = [Diagnostics.Stopwatch]::StartNew()
+    $lastCount = 'unavailable'
+    $lastSent = $false
     do {
         $count = [UIntPtr]::Zero
         $sent = [NortTabSmoke]::SendMessageTimeoutW($Strip, 0x1304, [IntPtr]::Zero, [IntPtr]::Zero, 2, 500, [ref]$count)
+        $lastSent = $sent -ne [IntPtr]::Zero
+        $lastCount = if ($lastSent) { $count.ToUInt64().ToString() } else { 'unavailable' }
         if ($sent -ne [IntPtr]::Zero -and $count.ToUInt64() -eq $Expected) { return }
         Start-Sleep -Milliseconds 75
     } while ([DateTime]::UtcNow -lt $deadline)
-    throw "Tab count did not reach $Expected"
+    # Counts and control state are diagnostic only: never record page URLs or titles.
+    $valid = [NortTabSmoke]::IsWindow($Strip)
+    throw "Tab count did not reach $Expected; observed=$lastCount; controlValid=$valid; messageSucceeded=$lastSent; elapsedMs=$($elapsed.ElapsedMilliseconds); $Context"
 }
 
 function Wait-ButtonLabel([IntPtr] $Button, [string] $Label) {
@@ -171,6 +179,7 @@ try {
         if (!$port) { throw 'Loopback fixture did not start.' }
     }
     foreach ($attempt in 1..$Cycles) {
+        $tabContext = "runtime=$(if ($Connected) { 'Connected' } else { 'Alloy' }); cycle=$attempt; persistent=$([bool]$Persistent)"
         # The legacy release supports URL launch. Use it for the old-version seed
         # instead of injecting a navigation while its initial Home is loading.
         $launch = @{}
@@ -190,7 +199,7 @@ try {
                 throw 'Missing native tab controls'
             }
             $initialTabs = if ($attempt -eq 1) { 1 } else { 3 }
-            Wait-TabCount $strip $initialTabs
+            Wait-TabCount $strip $initialTabs "$tabContext; stage=startup"
             # The immutable 0.9 release has no loading-state accessibility label.
             if ($LegacyStartup) { Start-Sleep -Milliseconds 500 }
             $readyDeadline = [datetime]::UtcNow.AddSeconds(15)
@@ -252,17 +261,17 @@ try {
                 if (-not [NortTabSmoke]::PostMessageW($window, 0x0111, [IntPtr]106, $plus)) {
                     throw 'Could not invoke the new-tab button'
                 }
-                Wait-TabCount $strip $count
+                Wait-TabCount $strip $count "$tabContext; stage=new-tab"
                 Wait-WindowTitle $process 'NORT Home'
             }
             if (-not [NortTabSmoke]::PostMessageW($window, 0x8001, [IntPtr]1, [IntPtr]::Zero)) {
                 throw 'Could not invoke the close-tab command'
             }
-            Wait-TabCount $strip ($initialTabs + 1)
+            Wait-TabCount $strip ($initialTabs + 1) "$tabContext; stage=close-tab"
             if (-not [NortTabSmoke]::PostMessageW($window, 0x0111, [IntPtr]106, $plus)) {
                 throw 'Could not reopen a third tab'
             }
-            Wait-TabCount $strip ($initialTabs + 2)
+            Wait-TabCount $strip ($initialTabs + 2) "$tabContext; stage=reopen-tab"
             $profiles = @(Get-ChildItem -LiteralPath $FixtureRoot -Directory -Filter 'nort-cef-*')
             $expectedTemporary = if ($Persistent) { 0 } else { 1 }
             if ($profiles.Count -ne $expectedTemporary) { throw 'Unexpected temporary profile count' }
