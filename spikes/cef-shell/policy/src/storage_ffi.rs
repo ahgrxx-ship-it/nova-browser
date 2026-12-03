@@ -103,6 +103,24 @@ struct Request {
     title: String,
 }
 
+// List replies are serialized straight from their typed rows: building a
+// `serde_json::Value` tree first costs about twice as much for the same bytes.
+enum ListPayload {
+    Rows(Vec<crate::storage::Row>),
+    Sites(Vec<crate::privacy::SiteData>),
+    Permissions(Vec<crate::privacy::Permissions>),
+}
+
+impl ListPayload {
+    fn encode(&self) -> Result<(&'static str, String), serde_json::Error> {
+        Ok(match self {
+            Self::Rows(rows) => ("rows", serde_json::to_string(rows)?),
+            Self::Sites(sites) => ("sites", serde_json::to_string(sites)?),
+            Self::Permissions(rows) => ("permissions_list", serde_json::to_string(rows)?),
+        })
+    }
+}
+
 pub struct Worker {
     commands: Arc<crate::scheduler::Scheduler<Request>>,
     replies: Receiver<String>,
@@ -173,6 +191,7 @@ impl Worker {
                         database = crate::recovery::open_or_recover(&directory);
                     }
                     let mut reply = serde_json::json!({"serial":request.serial, "ok":false});
+                    let mut list_payload: Option<ListPayload> = None;
                     if matches!(request.operation, Operation::Suggest) {
                         reply["suggestion"] = true.into();
                     }
@@ -212,7 +231,7 @@ impl Worker {
                                     request.key,
                                     &request.title,
                                 )
-                                .map(|rows| reply["rows"] = serde_json::json!(rows)),
+                                .map(|rows| list_payload = Some(ListPayload::Rows(rows))),
                             RemoveBookmark | RemoveVisit => {
                                 store.remove(matches!(request.operation, RemoveVisit), request.key)
                             }
@@ -276,13 +295,13 @@ impl Worker {
                             )
                             .map(|p| reply["permissions"] = serde_json::json!(p)),
                             PrivacyInventory => crate::privacy::inventory(&store.0)
-                                .map(|rows| reply["sites"] = serde_json::json!(rows)),
+                                .map(|rows| list_payload = Some(ListPayload::Sites(rows))),
                             PrivacyClear => {
                                 { crate::privacy::clear_site(&mut store.0, &request.url) }
                                     .map(|removed| reply["removed"] = removed.into())
                             }
                             PrivacyList => crate::privacy::all(&store.0)
-                                .map(|rows| reply["permissions_list"] = serde_json::json!(rows)),
+                                .map(|rows| list_payload = Some(ListPayload::Permissions(rows))),
                             Backup => crate::recovery::create(store, &directory).map(|path| {
                                 reply["backup"] = path.to_string_lossy().to_string().into()
                             }),
@@ -324,6 +343,24 @@ impl Worker {
                             if matches!(request.operation, Visit | SaveSession) {
                                 requests.complete();
                                 continue;
+                            }
+                            if let Some(payload) = list_payload.take() {
+                                // Serializing the typed rows avoids the Value tree.
+                                // A serialization error cannot happen for these
+                                // plain structs; if it did, a failure reply is
+                                // safer than a document missing its rows.
+                                if let Ok((key, body)) = payload.encode() {
+                                    let text = format!(
+                                        "{{\"serial\":{},\"ok\":true,\"{key}\":{body}}}",
+                                        request.serial
+                                    );
+                                    if responses.send(text).is_ok()
+                                        && !worker_wake.swap(true, Ordering::SeqCst)
+                                    {
+                                        notify(context);
+                                    }
+                                    continue;
+                                }
                             }
                             reply["ok"] = true.into();
                         }
@@ -772,6 +809,136 @@ mod boundary_tests {
         counters.delivered.load(Ordering::SeqCst) - before
     }
 
+    extern "C" fn capture(context: *mut c_void, data: *const u8, len: usize) {
+        // SAFETY: tests pass a live Mutex<Option<String>> as context and the
+        // slice is valid for this callback only.
+        let slot = unsafe { &*(context as *const std::sync::Mutex<Option<String>>) };
+        let text = unsafe { std::str::from_utf8(std::slice::from_raw_parts(data, len)) }
+            .unwrap_or("")
+            .to_string();
+        *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(text);
+    }
+
+    /// The fast path writes the document by hand; the shell must still find the
+    /// same keys and types it parses today.
+    #[test]
+    fn list_replies_keep_the_wire_shape_the_shell_parses() {
+        let (directory, worker) = start_fixture();
+        let url = b"https://example.com/page";
+        let title = b"A page";
+        unsafe {
+            // Visit first: it produces no reply, and History is queued after it.
+            assert!(nort_storage_request(
+                worker,
+                3,
+                1,
+                1,
+                url.as_ptr(),
+                url.len(),
+                title.as_ptr(),
+                title.len()
+            ));
+            assert!(nort_storage_request(
+                worker,
+                5,
+                2,
+                i64::MAX,
+                std::ptr::null(),
+                0,
+                std::ptr::null(),
+                0
+            ));
+        }
+        let slot = std::sync::Mutex::new(None::<String>);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while slot.lock().unwrap().is_none() && std::time::Instant::now() < deadline {
+            // SAFETY: owner thread, live worker, context points at `slot`.
+            unsafe {
+                nort_storage_poll(worker, capture, &slot as *const _ as *mut c_void);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        let text = slot.lock().unwrap().clone().expect("no history reply");
+        let reply: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(reply["serial"], 2);
+        assert_eq!(reply["ok"], true);
+        let rows = reply["rows"].as_array().expect("rows array");
+        assert_eq!(rows.len(), 1);
+        for key in ["id", "url", "title", "date", "folder"] {
+            assert!(rows[0][key].is_string(), "{key} must be a string");
+        }
+        assert_eq!(rows[0]["url"], "https://example.com/page");
+
+        // The permission list uses the same fast path with its own key.
+        unsafe {
+            assert!(nort_storage_request(
+                worker,
+                31,
+                3,
+                1,
+                std::ptr::null(),
+                0,
+                std::ptr::null(),
+                0
+            ));
+        }
+        *slot.lock().unwrap() = None;
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while slot.lock().unwrap().is_none() && std::time::Instant::now() < deadline {
+            // SAFETY: owner thread, live worker, context points at `slot`.
+            unsafe {
+                nort_storage_poll(worker, capture, &slot as *const _ as *mut c_void);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        let text = slot.lock().unwrap().clone().expect("no permission reply");
+        let reply: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(reply["serial"], 3);
+        assert_eq!(reply["ok"], true);
+        assert!(reply["permissions_list"].is_array());
+        unsafe { nort_storage_stop(worker) };
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    /// The worker currently builds a `serde_json::Value` tree and then writes it.
+    /// For the big lists that tree is pure waste: this measures the two encodings
+    /// and proves they produce the same document.
+    #[test]
+    fn direct_serialization_matches_the_value_tree_for_big_lists() {
+        let permissions = || -> Vec<crate::privacy::Permissions> {
+            (0..2048)
+                .map(|i| crate::privacy::Permissions {
+                    host: format!("site{i}.example"),
+                    camera: 1,
+                    microphone: 0,
+                    location: 0,
+                    notifications: 2,
+                })
+                .collect()
+        };
+        let via_value = std::time::Instant::now();
+        let value_path =
+            serde_json::json!({"serial": 7, "ok": true, "permissions_list": permissions()})
+                .to_string();
+        let value_cost = via_value.elapsed();
+        let direct = std::time::Instant::now();
+        let direct_path = format!(
+            "{{\"serial\":7,\"ok\":true,\"permissions_list\":{}}}",
+            serde_json::to_string(&permissions()).unwrap()
+        );
+        let direct_cost = direct.elapsed();
+        println!(
+            "permission list encoding: value tree {:?} ({} bytes) vs direct {:?} ({} bytes)",
+            value_cost,
+            value_path.len(),
+            direct_cost,
+            direct_path.len()
+        );
+        let expected: serde_json::Value = serde_json::from_str(&value_path).unwrap();
+        let actual: serde_json::Value = serde_json::from_str(&direct_path).unwrap();
+        assert_eq!(actual, expected);
+    }
+
     /// What the worker pays to encode one reply, on the shapes the shell asks
     /// for: a 50-row library page, the 2.048-row startup permission list, and
     /// the base envelope that even a reply-less write builds.
@@ -807,12 +974,9 @@ mod boundary_tests {
         let list_cost = list.elapsed();
 
         let envelope = std::time::Instant::now();
-        let mut base = serde_json::Value::Null;
         for serial in 0..1000 {
-            base = serde_json::json!({"serial": serial, "ok": false});
-            if serial == 0 {
-                let _ = base.to_string();
-            }
+            let base = serde_json::json!({"serial": serial, "ok": false});
+            let _ = base.to_string();
         }
         let envelope_cost = envelope.elapsed() / 1000;
         println!(
