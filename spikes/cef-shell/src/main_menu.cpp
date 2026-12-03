@@ -4,6 +4,7 @@
 #include "liquid_paint.h"
 #include "liquid_tokens.h"
 #include "menu_layout.h"
+#include "monochrome.h"
 #include "profiles.h"
 #include "vector_icons.h"
 
@@ -25,6 +26,7 @@
 namespace {
 
 using namespace nort::liquid;
+namespace mono = ::nort::mono;
 
 // Diagnostic trace, enabled only when NORT_LIQUID_TRACE names a file. Keeps
 // the shipping path free of logging while making flyout failures observable.
@@ -68,6 +70,7 @@ struct Panel {
   HWND owner = nullptr;
   UINT dpi = 96;
   bool dark = true;
+  mono::Palette palette = mono::Obsidian();
   bool running = true;
   bool keyboard = false;
   int active = -1;
@@ -177,19 +180,25 @@ void Paint(Panel& panel) {
   if (panel.dark) {
     PaintSurface(dc, client, PanelSurface(static_cast<float>(panel.Px(14))));
   } else {
-    FillRect(dc, &client, static_cast<HBRUSH>(GetStockObject(WHITE_BRUSH)));
+    FillRect(dc, &client, mono::Brush(panel.palette.canvas));
+    RECT edge = client;
+    InflateRect(&edge, -1, -1);
+    if (!panel.palette.contrast) {
+      mono::Rounded(dc, edge, panel.palette.canvas, panel.palette.line,
+                    panel.Px(14));
+    }
   }
 
   // Header: brand mark, title, hint.
   RECT icon{panel.Px(18), panel.Px(18), panel.Px(44), panel.Px(44)};
-  nort::DrawGlyphEx(dc, icon, nort::Glyph::Feather, panel.dark ? kAccentRef : RGB(40, 60, 160), 1.8f);
+  nort::DrawGlyphEx(dc, icon, nort::Glyph::Feather, panel.palette.accent, 1.8f);
   RECT title{panel.Px(52), panel.Px(14), client.right - panel.Px(16), panel.Px(38)};
-  Text(dc, L"NORT", title, panel.dark ? kTextRef : RGB(20, 22, 30), panel.heading);
+  Text(dc, L"NORT", title, panel.palette.ink, panel.heading);
   RECT subtitle{panel.Px(52), panel.Px(36), client.right - panel.Px(16), panel.Px(58)};
-  Text(dc, NortText(L"Liquid command panel", L"Panel de mandos Liquid"), subtitle,
-       panel.dark ? kMutedRef : RGB(90, 94, 110), panel.caption);
+  Text(dc, NortText(L"Command panel", L"Panel de mandos"), subtitle,
+       panel.palette.inkSoft, panel.caption);
   RECT divider{panel.Px(14), panel.Px(64), client.right - panel.Px(14), panel.Px(66)};
-  PaintDivider(dc, divider, panel.dark ? kHairline : D2D1::ColorF(0, 0, 0, 0.08f));
+  PaintDivider(dc, divider, FromColorRef(panel.palette.line));
 
   POINT cursor{};
   GetCursorPos(&cursor);
@@ -206,7 +215,7 @@ void Paint(Panel& panel) {
       RECT label = bounds;
       label.left += panel.Px(14);
       label.top += panel.Px(8);
-      Text(dc, row.label, label, panel.dark ? kMutedRef : RGB(96, 100, 118), panel.caption,
+      Text(dc, row.label, label, panel.palette.inkMuted, panel.caption,
            DT_SINGLELINE | DT_TOP | DT_LEFT);
       continue;
     }
@@ -216,23 +225,30 @@ void Paint(Panel& panel) {
     if (hot || hovered) {
       RECT pill = bounds;
       InflateRect(&pill, -panel.Px(2), -panel.Px(1));
-      const auto radius = static_cast<float>(panel.Px(10));
-      SurfaceStyle style = hot ? AccentSurface(radius) : CrystalSurface(radius);
-      if (!panel.dark) {
-        style.top = FromColorRef(RGB(238, 240, 248));
-        style.bottom = FromColorRef(RGB(228, 231, 242));
-        style.border = FromColorRef(RGB(206, 210, 226));
+      const int radius = panel.Px(10);
+      if (panel.palette.contrast) {
+        if (hot) FillRect(dc, &pill, GetSysColorBrush(COLOR_HIGHLIGHT));
+      } else {
+        mono::Rounded(dc, pill, hot ? panel.palette.selected : panel.palette.hover,
+                      hot ? panel.palette.selected : panel.palette.hover, radius);
+        if (hot) {
+          RECT rail{pill.left + panel.Px(3), pill.top + panel.Px(9),
+                    pill.left + panel.Px(3) + panel.Px(2), pill.bottom - panel.Px(9)};
+          mono::Rounded(dc, rail, panel.palette.accent, panel.palette.accent,
+                        panel.Px(2));
+        }
       }
-      PaintSurface(dc, pill, style);
-      RECT rail{pill.left + panel.Px(3), pill.top + panel.Px(9), pill.left + panel.Px(5),
-                pill.bottom - panel.Px(9)};
-      const auto previous = SetDCBrushColor(dc, kAccentRef);
-      FillRect(dc, &rail, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
-      SetDCBrushColor(dc, previous);
     }
-    const COLORREF ink = !row.enabled
-                             ? (panel.dark ? RGB(96, 99, 112) : RGB(150, 152, 164))
-                             : (panel.dark ? kTextRef : RGB(24, 26, 34));
+    COLORREF ink = panel.palette.ink;
+    COLORREF quiet = panel.palette.inkMuted;
+    if (panel.palette.contrast) {
+      // The row background is the system highlight, so its text must be too.
+      ink = GetSysColor(hot ? COLOR_HIGHLIGHTTEXT : COLOR_WINDOWTEXT);
+      quiet = ink;
+      if (!row.enabled) ink = quiet = GetSysColor(COLOR_GRAYTEXT);
+    } else if (!row.enabled) {
+      ink = quiet = panel.palette.inkMuted;
+    }
     RECT glyph{bounds.left + panel.Px(12), (bounds.top + bounds.bottom) / 2 - panel.Px(10),
                bounds.left + panel.Px(12) + panel.Px(20),
                (bounds.top + bounds.bottom) / 2 + panel.Px(10)};
@@ -242,7 +258,7 @@ void Paint(Panel& panel) {
     if (!row.hint.empty()) {
       RECT hint = text;
       hint.left = hint.right - panel.Px(96);
-      Text(dc, row.hint, hint, panel.dark ? RGB(126, 130, 148) : RGB(120, 124, 140),
+      Text(dc, row.hint, hint, quiet,
            panel.caption, DT_SINGLELINE | DT_VCENTER | DT_RIGHT | DT_END_ELLIPSIS);
       text.right = hint.left - panel.Px(8);
     }
@@ -261,8 +277,7 @@ void Paint(Panel& panel) {
     const int thumb_top =
         track.top + (track_height - thumb_height) * panel.scroll / panel.scroll_max;
     RECT thumb{track.left, thumb_top, track.right, thumb_top + thumb_height};
-    const auto previous =
-        SetDCBrushColor(dc, panel.dark ? RGB(110, 114, 130) : RGB(168, 172, 188));
+    const auto previous = SetDCBrushColor(dc, panel.palette.smoke);
     FillRect(dc, &thumb, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
     SetDCBrushColor(dc, previous);
   }
@@ -270,11 +285,11 @@ void Paint(Panel& panel) {
   // Footer.
   RECT footer_line{panel.Px(14), panel.footer.top, client.right - panel.Px(14),
                    panel.footer.top + panel.Px(2)};
-  PaintDivider(dc, footer_line, panel.dark ? kHairline : D2D1::ColorF(0, 0, 0, 0.08f));
+  PaintDivider(dc, footer_line, FromColorRef(panel.palette.line));
   RECT footer_text{panel.Px(18), panel.footer.top + panel.Px(8),
                    client.right - panel.Px(18), panel.footer.bottom - panel.Px(4)};
   Text(dc, NortText(L"Esc closes \u00b7 arrows navigate", L"Esc cierra \u00b7 flechas navegan"),
-       footer_text, panel.dark ? RGB(110, 114, 132) : RGB(120, 124, 140), panel.caption);
+       footer_text, panel.palette.inkMuted, panel.caption);
 
   RestoreDC(dc, saved);
   EndPaint(panel.window, &paint);
@@ -431,7 +446,8 @@ LRESULT CALLBACK Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
     }
     case WM_SETTINGCHANGE:
     case WM_DWMCOMPOSITIONCHANGED:
-      panel->dark = !HighContrast();
+      panel->palette = mono::Resolve();
+      panel->dark = !panel->palette.contrast && panel->palette.dark;
       ApplyFlyout(window);
       InvalidateRect(window, nullptr, FALSE);
       return 0;
@@ -485,7 +501,8 @@ int ShowNortMenu(HWND owner, bool previous_restored, bool restore_at_start, bool
   panel.owner = owner;
   panel.dpi = GetDpiForWindow(owner);
   if (!panel.dpi) panel.dpi = 96;
-  panel.dark = !HighContrast();
+  panel.palette = mono::Resolve();
+  panel.dark = !panel.palette.contrast && panel.palette.dark;
   MONITORINFO monitor{sizeof(monitor)};
   if (GetMonitorInfoW(MonitorFromWindow(owner, MONITOR_DEFAULTTONEAREST), &monitor)) {
     panel.max_height = std::max(

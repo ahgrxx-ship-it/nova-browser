@@ -40,6 +40,7 @@ INT_PTR CALLBACK PreviewDialog(HWND dlg, UINT message, WPARAM wp, LPARAM lp) {
     review->theme.Init(dlg,131);
     SetWindowTextW(dlg,NortText(L"NORT · Import",L"NORT · Importación"));
     SetDlgItemTextW(dlg,131,NortText(L"Import favorites",L"Importar favoritos"));
+    SendDlgItemMessageW(dlg,122,LB_SETITEMHEIGHT,0,slate::Px(dlg,40));
     SetDlgItemTextW(dlg,IDOK,NortText(L"Import selected",L"Importar selección"));
     SetDlgItemTextW(dlg,IDCANCEL,NortText(L"Cancel",L"Cancelar"));
     SendDlgItemMessageW(dlg,122,LB_SETITEMHEIGHT,0,slate::Px(dlg,34));

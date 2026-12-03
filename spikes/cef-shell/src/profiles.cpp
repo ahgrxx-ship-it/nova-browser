@@ -183,6 +183,7 @@ INT_PTR CALLBACK ProfileDialog(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
     return FALSE;
   }
   if (!picker) return FALSE;
+  if (msg==WM_SETTINGCHANGE) { picker->theme.Init(dlg,131); InvalidateRect(dlg,nullptr,TRUE); return TRUE; }
   if (const auto color=picker->theme.Colors(msg,wp,lp,131)) return color;
   if (msg==WM_DRAWITEM) {
     const auto& d=*reinterpret_cast<DRAWITEMSTRUCT*>(lp);
@@ -267,8 +268,9 @@ void PaintWelcome(const DRAWITEMSTRUCT& d,const Welcome& w) {
   const HWND ctl=d.hwndItem;
   const bool rail=d.CtlID==141;
   const bool hc=w.theme.contrast;
-  const auto bg=hc ? GetSysColor(COLOR_WINDOW) : (rail ? slate::surface : slate::background);
-  const auto fg=hc ? GetSysColor(COLOR_WINDOWTEXT) : slate::ink;
+  const auto& palette=w.theme.palette;
+  const auto bg=hc ? GetSysColor(COLOR_WINDOW) : (rail ? palette.surface : palette.canvas);
+  const auto fg=hc ? GetSysColor(COLOR_WINDOWTEXT) : palette.ink;
   SetDCBrushColor(dc,bg);
   FillRect(dc,&d.rcItem,static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
   const int width=d.rcItem.right, height=d.rcItem.bottom;
@@ -285,10 +287,10 @@ void PaintWelcome(const DRAWITEMSTRUCT& d,const Welcome& w) {
       RECT box{slate::Px(ctl,8),2*pad+size+row*i,width-slate::Px(ctl,8),2*pad+size+row*(i+1)-slate::Px(ctl,3)};
       COLORREF color=fg;
       if (i==w.page) {
-        const auto fill=hc ? GetSysColor(COLOR_HIGHLIGHT) : slate::selected;
+        const auto fill=hc ? GetSysColor(COLOR_HIGHLIGHT) : palette.selected;
         slate::Rounded(dc,box,fill,fill,slate::Px(ctl,10));
         if (hc) color=GetSysColor(COLOR_HIGHLIGHTTEXT);
-      } else if (!hc) color=slate::secondary;
+      } else if (!hc) color=palette.inkSoft;
       const int cx=box.left+pad, cy=(box.bottom+box.top)/2, radius=slate::Px(ctl,3);
       const auto previous=SelectObject(dc,GetStockObject(DC_PEN));
       const auto brush=SelectObject(dc,GetStockObject(DC_BRUSH));
@@ -434,16 +436,16 @@ void SettingsPage(HWND dlg,Settings& s) {
     if (page==s.page) selected_page=static_cast<int>(nav.size());
     nav.emplace_back(categories[page].Get(es));
   }
-  Choices(dlg,161,nav,selected_page,32);
+  Choices(dlg,161,nav,selected_page,34);
   Visible(dlg,162,s.page==0 || s.page==3 || s.page==7);
   Visible(dlg,164,s.page==2 || s.page==5 || s.page==6 || s.page==8);
   if (s.page==6) Label(dlg,164,es ? L"Abrir Feather Control Center" : L"Open Feather Control Center");
   if (s.page==5) Label(dlg,164,es ? L"Elegir carpeta de descargas" : L"Choose download folder");
   if (s.page==8) Label(dlg,164,es ? L"Aplicaciones predeterminadas de Windows" : L"Windows default apps");
   if (s.page==0)
-    Choices(dlg,162,{es ? L"Restaurar pestañas" : L"Restore tabs",L"NORT Home"},s.restore ? 0 : 1,30);
-  if (s.page==3) Choices(dlg,162,{L"DuckDuckGo",L"Google"},s.use_google ? 1 : 0,30);
-  if (s.page==7) Choices(dlg,162,{L"English",L"Español"},s.es ? 1 : 0,30);
+    Choices(dlg,162,{es ? L"Restaurar pestañas" : L"Restore tabs",L"NORT Home"},s.restore ? 0 : 1,34);
+  if (s.page==3) Choices(dlg,162,{L"DuckDuckGo",L"Google"},s.use_google ? 1 : 0,34);
+  if (s.page==7) Choices(dlg,162,{L"English",L"Español"},s.es ? 1 : 0,34);
 }
 INT_PTR CALLBACK SettingsDialog(HWND dlg,UINT msg,WPARAM wp,LPARAM lp) {
   auto* s=reinterpret_cast<Settings*>(GetWindowLongPtrW(dlg,DWLP_USER));
@@ -456,6 +458,7 @@ INT_PTR CALLBACK SettingsDialog(HWND dlg,UINT msg,WPARAM wp,LPARAM lp) {
     return FALSE;
   }
   if (!s) return FALSE;
+  if (msg==WM_SETTINGCHANGE) { s->theme.Init(dlg,131); InvalidateRect(dlg,nullptr,TRUE); return TRUE; }
   if (const auto color=s->theme.Colors(msg,wp,lp,131,163)) return color;
   if (msg==WM_DRAWITEM) {
     const auto& d=*reinterpret_cast<DRAWITEMSTRUCT*>(lp);

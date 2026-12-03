@@ -144,6 +144,10 @@ add_executable(zoom_cache_test tests/zoom_cache_test.cpp)
 target_compile_features(zoom_cache_test PRIVATE cxx_std_20)
 target_include_directories(zoom_cache_test PRIVATE src)
 add_test(NAME zoom_cache COMMAND zoom_cache_test)
+
+add_executable(monochrome_tokens_test tests/monochrome_tokens_test.cpp)
+target_include_directories(monochrome_tokens_test PRIVATE src)
+add_test(NAME monochrome_tokens COMMAND monochrome_tokens_test)
 set_tests_properties(zoom_cache PROPERTIES TIMEOUT 15)
 
 add_executable(extension_folders_test tests/extension_folders_test.cpp src/extension_folders.cpp)

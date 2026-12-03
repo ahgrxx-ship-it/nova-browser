@@ -17,6 +17,8 @@
 //    motion. Nothing here runs a timer or animates forever.
 //  * These are the official tokens. Do not add a second palette.
 
+#include "monochrome_tokens.h"
+
 #include <windows.h>
 #include <commctrl.h>
 
@@ -67,49 +69,47 @@ struct Palette {
 // The official token values. Both schemes are declared here once; the palette
 // builders and the compile-time mirrors in slate_tokens.h read from this block.
 namespace tokens {
-// Pearl
-inline constexpr COLORREF kPearlCanvas = RGB(246, 246, 244);   // #F6F6F4
-inline constexpr COLORREF kPearlSurface = RGB(255, 255, 255);
-inline constexpr COLORREF kPearlRaised = RGB(251, 251, 250);
-inline constexpr COLORREF kPearlSunken = RGB(239, 239, 236);
-inline constexpr COLORREF kPearlSmoke = RGB(220, 220, 214);
-inline constexpr COLORREF kPearlLine = RGB(230, 230, 225);
-inline constexpr COLORREF kPearlInk = RGB(20, 20, 22);         // #141416
-inline constexpr COLORREF kPearlInkSoft = RGB(90, 90, 95);     // 6.8:1
-inline constexpr COLORREF kPearlInkMuted = RGB(118, 118, 123); // 4.6:1
-inline constexpr COLORREF kPearlAccent = RGB(28, 28, 31);
-inline constexpr COLORREF kPearlOnAccent = RGB(250, 250, 248);
-inline constexpr COLORREF kPearlHover = RGB(240, 240, 237);
-inline constexpr COLORREF kPearlSelected = RGB(231, 231, 226);
-inline constexpr COLORREF kPearlFocus = RGB(110, 110, 115);
-inline constexpr COLORREF kPearlSuccess = RGB(61, 107, 82);
-inline constexpr COLORREF kPearlWarn = RGB(122, 90, 40);
-inline constexpr COLORREF kPearlDanger = RGB(140, 48, 51);
-inline constexpr COLORREF kPearlSuccessSoft = RGB(235, 241, 236);
-inline constexpr COLORREF kPearlWarnSoft = RGB(245, 240, 231);
-inline constexpr COLORREF kPearlDangerSoft = RGB(245, 235, 235);
-
-// Obsidian
-inline constexpr COLORREF kObsidianCanvas = RGB(10, 10, 11);     // #0A0A0B
-inline constexpr COLORREF kObsidianSurface = RGB(17, 17, 18);    // #111112
-inline constexpr COLORREF kObsidianRaised = RGB(23, 23, 26);
-inline constexpr COLORREF kObsidianSunken = RGB(13, 13, 15);
-inline constexpr COLORREF kObsidianSmoke = RGB(42, 42, 46);
-inline constexpr COLORREF kObsidianLine = RGB(38, 38, 42);
-inline constexpr COLORREF kObsidianInk = RGB(244, 244, 242);     // #F4F4F2
-inline constexpr COLORREF kObsidianInkSoft = RGB(168, 168, 172); // 8.4:1
-inline constexpr COLORREF kObsidianInkMuted = RGB(140, 140, 146);// 5.9:1
-inline constexpr COLORREF kObsidianAccent = RGB(216, 216, 214);  // silver
-inline constexpr COLORREF kObsidianOnAccent = RGB(11, 11, 12);
-inline constexpr COLORREF kObsidianHover = RGB(27, 27, 30);
-inline constexpr COLORREF kObsidianSelected = RGB(35, 35, 39);
-inline constexpr COLORREF kObsidianFocus = RGB(216, 216, 214);
-inline constexpr COLORREF kObsidianSuccess = RGB(142, 186, 158);
-inline constexpr COLORREF kObsidianWarn = RGB(196, 168, 118);
-inline constexpr COLORREF kObsidianDanger = RGB(214, 138, 140);
-inline constexpr COLORREF kObsidianSuccessSoft = RGB(24, 32, 27);
-inline constexpr COLORREF kObsidianWarnSoft = RGB(33, 29, 22);
-inline constexpr COLORREF kObsidianDangerSoft = RGB(36, 24, 25);
+// COLORREF mirrors of the single source in monochrome_tokens.h.
+inline constexpr COLORREF kPearlCanvas = ColorRef(ink::kPearlCanvas);
+inline constexpr COLORREF kPearlSurface = ColorRef(ink::kPearlSurface);
+inline constexpr COLORREF kPearlRaised = ColorRef(ink::kPearlRaised);
+inline constexpr COLORREF kPearlSunken = ColorRef(ink::kPearlSunken);
+inline constexpr COLORREF kPearlSmoke = ColorRef(ink::kPearlSmoke);
+inline constexpr COLORREF kPearlLine = ColorRef(ink::kPearlLine);
+inline constexpr COLORREF kPearlInk = ColorRef(ink::kPearlInk);
+inline constexpr COLORREF kPearlInkSoft = ColorRef(ink::kPearlInkSoft);
+inline constexpr COLORREF kPearlInkMuted = ColorRef(ink::kPearlInkMuted);
+inline constexpr COLORREF kPearlAccent = ColorRef(ink::kPearlAccent);
+inline constexpr COLORREF kPearlOnAccent = ColorRef(ink::kPearlOnAccent);
+inline constexpr COLORREF kPearlHover = ColorRef(ink::kPearlHover);
+inline constexpr COLORREF kPearlSelected = ColorRef(ink::kPearlSelected);
+inline constexpr COLORREF kPearlFocus = ColorRef(ink::kPearlFocus);
+inline constexpr COLORREF kPearlSuccess = ColorRef(ink::kPearlSuccess);
+inline constexpr COLORREF kPearlWarn = ColorRef(ink::kPearlWarn);
+inline constexpr COLORREF kPearlDanger = ColorRef(ink::kPearlDanger);
+inline constexpr COLORREF kPearlSuccessSoft = ColorRef(ink::kPearlSuccessSoft);
+inline constexpr COLORREF kPearlWarnSoft = ColorRef(ink::kPearlWarnSoft);
+inline constexpr COLORREF kPearlDangerSoft = ColorRef(ink::kPearlDangerSoft);
+inline constexpr COLORREF kObsidianCanvas = ColorRef(ink::kObsidianCanvas);
+inline constexpr COLORREF kObsidianSurface = ColorRef(ink::kObsidianSurface);
+inline constexpr COLORREF kObsidianRaised = ColorRef(ink::kObsidianRaised);
+inline constexpr COLORREF kObsidianSunken = ColorRef(ink::kObsidianSunken);
+inline constexpr COLORREF kObsidianSmoke = ColorRef(ink::kObsidianSmoke);
+inline constexpr COLORREF kObsidianLine = ColorRef(ink::kObsidianLine);
+inline constexpr COLORREF kObsidianInk = ColorRef(ink::kObsidianInk);
+inline constexpr COLORREF kObsidianInkSoft = ColorRef(ink::kObsidianInkSoft);
+inline constexpr COLORREF kObsidianInkMuted = ColorRef(ink::kObsidianInkMuted);
+inline constexpr COLORREF kObsidianAccent = ColorRef(ink::kObsidianAccent);
+inline constexpr COLORREF kObsidianOnAccent = ColorRef(ink::kObsidianOnAccent);
+inline constexpr COLORREF kObsidianHover = ColorRef(ink::kObsidianHover);
+inline constexpr COLORREF kObsidianSelected = ColorRef(ink::kObsidianSelected);
+inline constexpr COLORREF kObsidianFocus = ColorRef(ink::kObsidianFocus);
+inline constexpr COLORREF kObsidianSuccess = ColorRef(ink::kObsidianSuccess);
+inline constexpr COLORREF kObsidianWarn = ColorRef(ink::kObsidianWarn);
+inline constexpr COLORREF kObsidianDanger = ColorRef(ink::kObsidianDanger);
+inline constexpr COLORREF kObsidianSuccessSoft = ColorRef(ink::kObsidianSuccessSoft);
+inline constexpr COLORREF kObsidianWarnSoft = ColorRef(ink::kObsidianWarnSoft);
+inline constexpr COLORREF kObsidianDangerSoft = ColorRef(ink::kObsidianDangerSoft);
 }  // namespace tokens
 
 inline Palette Pearl() {
