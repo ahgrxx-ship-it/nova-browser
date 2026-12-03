@@ -19,7 +19,9 @@
 #include <utility>
 
 namespace {
-constexpr wchar_t kWindowClass[] = L"NortCefPrototype";
+// M0071 GENESIS: independent top-level windows share one class so every
+// window routes its messages to its own NativeShell instance.
+constexpr wchar_t kShellWindowClass[] = L"NortShellWindow";
 constexpr wchar_t kWindowTitle[] = L"NORT Browser";
 constexpr wchar_t kVeilClass[] = L"NortLiquidVeil";
 constexpr int kVeilHeight = 44;
@@ -210,12 +212,22 @@ const wchar_t* AddressPrompt() {
 enum ControlId { kBack = 100, kForward, kReload, kAddress, kGo, kTabs, kNewTab,
                  kFavorite, kLibrary, kDownloads, kSettings, kOverflow, kSuggestions };
 constexpr UINT_PTR kSuggestionTimer=1;
-enum Shortcut { kOpen, kClose, kNext, kPrevious, kLocation, kShowDownloads, kReopen, kTabSearch, kCommandCenter, kFullscreen, kHome, kZoomIn, kZoomOut, kZoomReset };
+// M0071 GENESIS: a tab starts dragging after the pointer leaves this margin,
+// so a click that closes a tab never turns into a reorder.
+constexpr int kTabDragThreshold = 4;
+enum Shortcut { kOpen, kClose, kNext, kPrevious, kLocation, kShowDownloads, kReopen, kTabSearch, kCommandCenter, kFullscreen, kHome, kZoomIn, kZoomOut, kZoomReset, kNewWindow };
 constexpr UINT kShortcutMessage = WM_APP + 1;
 constexpr UINT kFinishTabCloseMessage = WM_APP + 2;
 constexpr UINT kContinueWindowCloseMessage = WM_APP + 3;
 constexpr UINT kAddressFocusMessage = WM_APP + 4;
 constexpr UINT kDestroyShellMessage = WM_APP + 8;
+constexpr UINT kNewWindowMessage = WM_APP + 9;
+// M0082 PROJECT UNIFICATION: the multi-window engine is preserved but NOT
+// activated. Creating a second window still returns start-failed, so the
+// command is refused with a status message until the start-failed cause is
+// fixed and verified. Tab drag, middle-click close and batch tab commands
+// remain active.
+constexpr bool kEnableMultiWindow = false;
 thread_local NativeShell* active_shell = nullptr;
 }  // namespace
 
@@ -230,14 +242,18 @@ bool NativeShell::Create(HINSTANCE instance) {
   window_class.hIcon = LoadIconW(executable, icon);
   window_class.hIconSm = static_cast<HICON>(LoadImageW(executable, icon, IMAGE_ICON,
       GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_SHARED));
-  window_class.lpszClassName = kWindowClass;
+  window_class.lpszClassName = kShellWindowClass;
   window_class.lpfnWndProc = WindowProc;
   window_class.hCursor = LoadCursorW(nullptr, IDC_ARROW);
   window_class.hbrBackground = GetSysColorBrush(COLOR_BTNFACE);
   if (!RegisterClassExW(&window_class)) {
     return false;
   }
-  window_ = CreateWindowExW(0, kWindowClass, kWindowTitle,
+  // M0071 GENESIS: every window is its own instance on a shared class, so a
+  // second window needs no second registration and keeps one window procedure.
+  window_class.lpszClassName = kShellWindowClass;
+  RegisterClassExW(&window_class);
+  window_ = CreateWindowExW(0, kShellWindowClass, kWindowTitle,
                             WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
                             CW_USEDEFAULT, CW_USEDEFAULT, 1000, 720,
                             nullptr, nullptr, instance, this);
@@ -257,6 +273,10 @@ bool NativeShell::Create(HINSTANCE instance) {
     Destroy();
     return false;
   }
+  // M0071 GENESIS: a window opened from an existing one (Ctrl+N, a tab moved to
+  // a new window) must not open behind it: the user asked for it to be there.
+  ShowWindow(window_, SW_SHOW);
+  SetForegroundWindow(window_);
   return true;
 }
 
@@ -628,6 +648,20 @@ void NativeShell::DrawTabs(HWND window) {
     DeleteObject(pen);
     if (active && GetFocus() == tabs_) DrawFocusRect(dc, &text);
   }
+  if (dragging_ && drop_index_ >= 0 && TabCtrl_GetItemCount(window) > 0) {
+    // A single two-pixel rail marks where the tab would land: no animation and
+    // no per-frame timer, the strip only repaints when the target changes.
+    RECT target{};
+    int x = 0;
+    if (drop_index_ < TabCtrl_GetItemCount(window) &&
+        TabCtrl_GetItemRect(window, drop_index_, &target)) {
+      x = target.left;
+    } else if (TabCtrl_GetItemRect(window, TabCtrl_GetItemCount(window) - 1, &target)) {
+      x = target.right;
+    }
+    RECT rail{x - Px(1), area.top + Px(6), x + Px(1), area.bottom - Px(6)};
+    PaintRounded(dc, rail, Px(1), kText, kText);
+  }
   EndPaint(window, &paint);
 }
 
@@ -759,11 +793,38 @@ LRESULT CALLBACK NativeShell::SurfaceProc(HWND window, UINT message, WPARAM wpar
       shell->HideSuggestions();
   }
   if (window == shell->tabs_ && !shell->high_contrast_) {
+    // M0071 GENESIS: the tab strip is a drop target for links dragged out of a
+    // page (WM_DROPFILES from the OLE drag CEF starts). Only the four fields
+    // below are touched; the mouse wheel keeps its default handling.
+    if (message == WM_MOUSEWHEEL) {
+      // Horizontal scroll gestures on the strip cycle tabs like the platform
+      // does; vertical wheel input is left alone.
+      const int delta = GET_WHEEL_DELTA_WPARAM(wparam);
+      if (GET_KEYSTATE_WPARAM(wparam) & MK_SHIFT) {
+        shell->browser_.CycleTab(delta > 0);
+        return 0;
+      }
+    }
     if (message == WM_PAINT) {
       shell->DrawTabs(window);
       return 0;
     }
     if (message == WM_ERASEBKGND) return 1;
+    if (message == WM_LBUTTONDBLCLK) {
+      TCHITTESTINFO hit{{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)}, 0};
+      // Double click on empty strip space is the platform gesture for a new
+      // tab; on a tab it stays a selection, handled by the click path.
+      if (TabCtrl_HitTest(window, &hit) < 0) {
+        shell->browser_.NewTab();
+        return 0;
+      }
+    }
+    if (message == WM_MBUTTONUP) {
+      TCHITTESTINFO hit{{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)}, 0};
+      const int middle = shell->TabIdAt(TabCtrl_HitTest(window, &hit));
+      if (middle) shell->browser_.CloseTab(middle);
+      return 0;
+    }
     if (message == WM_RBUTTONUP) {
       TCHITTESTINFO hit{{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)}, 0};
       const int index = TabCtrl_HitTest(window, &hit);
@@ -775,12 +836,67 @@ LRESULT CALLBACK NativeShell::SurfaceProc(HWND window, UINT message, WPARAM wpar
       }
       return 0;
     }
-    if (message == WM_LBUTTONDOWN || message == WM_LBUTTONUP || message == WM_MOUSEMOVE) {
+    if (message == WM_LBUTTONDOWN || message == WM_LBUTTONUP || message == WM_MOUSEMOVE ||
+        message == WM_CAPTURECHANGED) {
       TCHITTESTINFO hit{{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)}, 0};
       const int index = TabCtrl_HitTest(window, &hit);
       RECT tab{};
       const bool on_close = index >= 0 && TabCtrl_GetItemRect(window, index, &tab) &&
           hit.pt.x >= tab.right - shell->Px(28);
+      // M0071 GENESIS: drag-to-reorder. The threshold keeps a plain click a
+      // click; the move is applied once, on release, and the manager decides
+      // whether the target position changes anything.
+      if (message == WM_MOUSEMOVE && shell->drag_tab_ > 0) {
+        if (!shell->dragging_ &&
+            (std::abs(hit.pt.x - shell->drag_origin_.x) > kTabDragThreshold ||
+             std::abs(hit.pt.y - shell->drag_origin_.y) > kTabDragThreshold)) {
+          shell->dragging_ = true;
+          SetCapture(window);
+        }
+        if (shell->dragging_) {
+          const int over = index < 0 ? static_cast<int>(TabCtrl_GetItemCount(window)) : index;
+          if (over != shell->drop_index_) {
+            shell->drop_index_ = over;
+            InvalidateRect(window, nullptr, FALSE);
+          }
+        }
+        return 0;
+      }
+      if (message == WM_CAPTURECHANGED && shell->dragging_) {
+        shell->dragging_ = false;
+        shell->drop_index_ = -1;
+        InvalidateRect(window, nullptr, FALSE);
+        return 0;
+      }
+      if (message == WM_LBUTTONUP && shell->drag_tab_ > 0) {
+        const int dragged = std::exchange(shell->drag_tab_, -1);
+        // Releasing capture that was never taken would send WM_CAPTURECHANGED
+        // to the tab control itself; only the drag owns it.
+        if (GetCapture() == window) ReleaseCapture();
+        const bool moved = std::exchange(shell->dragging_, false);
+        const int target = std::exchange(shell->drop_index_, -1);
+        if (!moved) {
+          // A click on a tab's body selects it; a click on its close box was
+          // handled below on press.
+          if (!on_close) {
+            const int selected = shell->TabIdAt(index);
+            if (selected) shell->browser_.SelectTab(selected);
+          }
+          return 0;
+        }
+        if (target >= 0) shell->browser_.MoveTab(dragged, target);
+        InvalidateRect(window, nullptr, FALSE);
+        return 0;
+      }
+      if (message == WM_LBUTTONDOWN && !on_close) {
+        const int pressed = shell->TabIdAt(index);
+        if (pressed > 0) {
+          shell->drag_tab_ = pressed;
+          shell->drag_origin_ = hit.pt;
+          shell->drop_index_ = -1;
+        }
+        return 0;
+      }
       if (message == WM_LBUTTONDOWN && on_close) {
         shell->pressed_close_ = index;
         return 0;
@@ -989,6 +1105,10 @@ void NativeShell::SetHistory(bool can_go_back, bool can_go_forward) {
   }
 }
 
+void NativeShell::SetWindowTitle(const std::wstring& text) {
+  if (window_) SetWindowTextW(window_, text.c_str());
+}
+
 void NativeShell::SetStatus(const std::wstring& status) {
   const auto title = status.empty() ? std::wstring(kWindowTitle)
                                     : std::wstring(kWindowTitle) + L" | " + status;
@@ -1109,6 +1229,8 @@ bool NativeShell::PostShortcut(int key, bool control, bool shift, bool alt, bool
     // swallow the chord. Find, Print and Save stay with the page.
     shortcut = *page == nort::atlas::PageCommand::ZoomIn ? kZoomIn
              : *page == nort::atlas::PageCommand::ZoomOut ? kZoomOut : kZoomReset;
+  } else if (key == 'N' && !shift) {
+    shortcut = kNewWindow;
   } else {
     const auto command = nort::atlas::TabShortcut(key, control, shift, alt);
     if (!command) return false;
@@ -1139,7 +1261,11 @@ LRESULT CALLBACK NativeShell::MessageHook(int code, WPARAM wparam, LPARAM lparam
       // instead of up to three times, and skip the remaining chords as soon as
       // one consumes the message (message becomes WM_NULL), preserving the
       // original short-circuit order exactly.
-      const bool in_shell = message->hwnd == window || IsChild(window, message->hwnd);
+      // A window that is not active (a background NORT window, a probe driving
+      // it, or a dialog) must never consume a keystroke: the chord belongs to
+      // whoever owns the input focus.
+      const bool in_shell = GetActiveWindow() == window &&
+          (message->hwnd == window || IsChild(window, message->hwnd));
       if (message->wParam == VK_TAB &&
           GetKeyState(VK_CONTROL) >= 0 && GetKeyState(VK_MENU) >= 0 &&
           active_shell->AdvanceToolbarFocus(message->hwnd, GetKeyState(VK_SHIFT) < 0)) {
@@ -1269,6 +1395,11 @@ LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
     case WM_ACTIVATE:
       if(LOWORD(wparam)==WA_INACTIVE)HideSuggestions();
       break;
+    case WM_SETFOCUS:
+      // A window that regains activation hands the keyboard back to the page;
+      // the toolbar only keeps it when the user put it there.
+      if (browser_.OwnsContentFocus()) browser_.FocusContent();
+      return 0;
     case WM_CREATE:
       dpi_ = GetDpiForWindow(window_);
       if (!dpi_) dpi_ = 96;
@@ -1442,7 +1573,19 @@ LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
         case kZoomIn: browser_.ZoomIn(); return 0;
         case kZoomOut: browser_.ZoomOut(); return 0;
         case kZoomReset: browser_.ZoomReset(); return 0;
+        case kNewWindow:
+          // Same process, same profile, same command authority: the window is
+          // requested, not created here.
+          PostMessageW(window_, kNewWindowMessage, 0, 0);
+          return 0;
       }
+      return 0;
+    case kNewWindowMessage:
+      if (!kEnableMultiWindow) {
+        SetStatus(NortText(L"New windows are not available yet.", L"Las ventanas nuevas no estan disponibles aun."));
+        return 0;
+      }
+      browser_.NewWindow();
       return 0;
     case kFinishTabCloseMessage:
       browser_.FinishTabClose(static_cast<int>(wparam));

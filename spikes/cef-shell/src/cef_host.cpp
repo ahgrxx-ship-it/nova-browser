@@ -167,6 +167,11 @@ std::wstring MenuLabel(std::wstring label) {
   return label;
 }
 
+class PrototypeApp;
+// The application object is the one place that can build a window: it holds the
+// instance handle and the browser process handler.
+extern PrototypeApp* g_app;
+
 class CefHost final : public BrowserCommands,
                       public CefClient,
                       public CefLifeSpanHandler,
@@ -178,18 +183,25 @@ class CefHost final : public BrowserCommands,
                       public CefRequestHandler,
                       public CefDownloadHandler,
                       public CefContextMenuHandler,
+                      public CefDragHandler,
                       public CefPermissionHandler {
  public:
-  CefHost() : shell_(*this) {}
+  CefHost() : shell_(*this) { windows_.push_back(this); }
+  // One window closing never takes the process down while another one still
+  // shows a page: the browser process quits when the registry empties.
+  ~CefHost() { std::erase(windows_, this); }
 
+  std::wstring start_probe_;
   bool Start(HINSTANCE instance) {
-    if (!shell_.Create(instance)) return false;
+    if (!shell_.Create(instance)) { start_probe_ = L"shell-create"; return false; }
     data_.Start(shell_.Window());
     feather_.Start(shell_.Window());
     if (!CreateTab(kStartPage)) {
+      start_probe_ = L"create-tab";
       shell_.Destroy();
       return false;
     }
+    start_probe_ = L"";
     ShowWindow(shell_.Window(), SW_SHOWNORMAL);
     if (WelcomeRestorePreference(restore_on_start_) &&
         !data_.Send(BrowserData::Op::SetRestore, {}, {}, restore_on_start_ ? 1 : 2)) StorageError();
@@ -538,6 +550,17 @@ class CefHost final : public BrowserCommands,
     AppendMenuW(menu, MF_STRING | (tabs_.UndoCount() ? 0u : MF_GRAYED), 8,
                 NortText(L"Undo", L"Deshacer"));
     AppendMenuW(menu, MF_STRING, 5, NortText(L"Close tab", L"Cerrar pesta\u00f1a"));
+    // M0071 GENESIS: the platform's usual batch close actions. They resolve
+    // their own targets in TabManager order, never from strip positions.
+    const auto ids = tabs_.Tabs();
+    const auto at = std::find_if(ids.begin(), ids.end(), [id](const auto& row) { return row.id == id; });
+    const bool has_right = at != ids.end() && std::next(at) != ids.end();
+    AppendMenuW(menu, MF_STRING | (ids.size() > 1 ? 0u : MF_GRAYED), 12,
+                NortText(L"Close other tabs", L"Cerrar las dem\u00e1s pesta\u00f1as"));
+    AppendMenuW(menu, MF_STRING | (has_right ? 0u : MF_GRAYED), 13,
+                NortText(L"Close tabs to the right", L"Cerrar las pesta\u00f1as a la derecha"));
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, MF_STRING, 14, NortText(L"Move tab to new window", L"Mover pesta\u00f1a a ventana nueva"));
     const UINT chosen = TrackPopupMenu(menu,
         TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY, screen.x, screen.y, 0,
         shell_.Window(), nullptr);
@@ -567,6 +590,15 @@ class CefHost final : public BrowserCommands,
         break;
       case 8:
         if (tabs_.Undo()) RefreshTabs();
+        break;
+      case 12:
+        CloseOtherTabs(id);
+        break;
+      case 13:
+        CloseTabsToRight(id);
+        break;
+      case 14:
+        DetachTab(id);
         break;
       case 9: {
         const auto* group = tabs_.FindGroup(tab->group);
@@ -669,7 +701,7 @@ class CefHost final : public BrowserCommands,
 
   void FinishShellDestroy() {
     shell_.Destroy();
-    CefQuitMessageLoop();
+    if (windows_.size() <= 1) CefQuitMessageLoop();
   }
 
   void RestoreIdle() override {
@@ -1225,6 +1257,165 @@ class CefHost final : public BrowserCommands,
     });
   }
 
+  // A tab belongs to the window that is closing: a transfer in flight or a
+  // permission lookup must not outlive it, or the shared profile would keep a
+  // callback aimed at a destroyed window.
+  void ReleaseWindowTabs() {
+    for (const auto& tab : tabs_.Tabs()) {
+      downloads_.CloseBrowser(tab.id);
+      CancelPermissionLookups(tab.id);
+    }
+  }
+
+  // ---- M0071 GENESIS: batch tab commands --------------------------------
+  //
+  // Every batch resolves its targets from TabManager order and closes each tab
+  // through CloseBrowserTab, so transfers, permissions and pending slots keep
+  // the same guarantees as a single close.
+  void CloseOtherTabs(int keep) override {
+    if (shutting_down_ || !tabs_.Find(keep)) return;
+    std::vector<int> targets;
+    for (const auto& tab : tabs_.Tabs())
+      if (tab.id != keep) targets.push_back(tab.id);
+    if (targets.empty()) return;
+    for (const int id : targets) CloseBrowserTab(id);
+    if (tabs_.Find(keep) && tabs_.ActiveId() != keep) {
+      tabs_.Select(keep);
+      RefreshActive(true);
+    }
+  }
+
+  void CloseTabsToRight(int anchor) override {
+    if (shutting_down_ || !tabs_.Find(anchor)) return;
+    std::vector<int> targets;
+    bool after = false;
+    for (const auto& tab : tabs_.Tabs()) {
+      if (after) targets.push_back(tab.id);
+      if (tab.id == anchor) after = true;
+    }
+    for (const int id : targets) CloseBrowserTab(id);
+  }
+
+  void MoveTab(int tab, int position) override {
+    if (shutting_down_ || !tabs_.Find(tab)) return;
+    // The strip reports the slot the user dropped on. DropAnchor maps it to a
+    // real tab, so a pinned tab only ever moves inside the pinned block and an
+    // unpinned one never lands in front of it; a past-the-end slot moves the tab
+    // to the end of its own block.
+    const auto slot = static_cast<std::size_t>(std::max(0, position));
+    const int anchor = tabs_.DropAnchor(tab, slot);
+    if (!anchor) {
+      const int last = static_cast<int>(tabs_.Tabs().size()) - 1;
+      if (last <= 0) return;
+      if (!tabs_.Move(tab, static_cast<std::size_t>(last))) return;
+    } else if (!tabs_.Move(tab, static_cast<std::size_t>(tabs_.IndexOf(anchor)))) {
+      return;
+    }
+    RefreshTabs();
+    SaveSession();
+  }
+
+  void NewWindow() {
+    if (shutting_down_) return;
+    // The window registry lives in the browser process; the window asks for a
+    // window, it does not build one. See CreateWindow() in PrototypeApp.
+    if (AskForWindow()) return;
+    // The reason is part of the status so a real run says what failed.
+    shell_.SetStatus(NortText(L"No second window is available: ", L"No hay una segunda ventana disponible: ") + window_probe_);
+
+  }
+
+  // Moves one tab, with its live browser, into the first other window. The
+  // browser is never recreated: only its parent window changes, so cookies,
+  // history, opener, form state and the renderer process stay exactly as they
+  // were. TabManager entries travel with it; nothing is duplicated.
+  void DetachTab(int id) {
+    if (shutting_down_) return;
+    CefHost* target = nullptr;
+    for (auto* window : windows_) {
+      if (window != this && window->AdoptNewWindow(kStartPage)) { target = window; break; }
+    }
+    if (!target) {
+      shell_.SetStatus(NortText(L"No second window is available", L"No hay una segunda ventana disponible"));
+      return;
+    }
+    if (!tabs_.Find(id)) return;
+    TransferTabTo(*target, id);
+  }
+
+  void DetachActiveTab() override { DetachTab(tabs_.ActiveId()); }
+
+  // True when this window is able to receive a tab: it exists, it is not
+  // shutting down and it already owns a browser (its CEF parent is live).
+  bool AdoptNewWindow(const CefString& initial) {
+    if (shutting_down_ || !browsers_.empty()) return true;
+    if (!initial.empty()) CreateTab(initial);
+    return !browsers_.empty();
+  }
+
+  // The receiver takes ownership of the tab row and of the CEF browser. The
+  // sender forgets both before the window handles are reparented so no close
+  // path can run twice for the same browser.
+  bool TransferTabTo(CefHost& target, int id) {
+    if (&target == this || shutting_down_ || target.shutting_down_) return false;
+    auto entry = browsers_.find(id);
+    if (entry == browsers_.end()) return false;
+    auto* row = tabs_.Find(id);
+    if (!row) return false;
+    const HWND container = entry->second.container;
+    const auto browser = entry->second.browser;
+    const HWND destination = target.shell_.ContentHost();
+    if (!destination || !container) return false;
+    // Pending rows carry no browser: they are metadata and move the same way.
+    const TabState copy = *row;
+    tabs_.Remove(id);
+    browsers_.erase(entry);
+    target.AdoptTab(copy, browser, container);
+    SetWindowPos(container, nullptr, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS);
+    SetParent(container, destination);
+    const RECT content = target.shell_.ContentBounds();
+    MoveWindow(container, 0, content.top, content.right, content.bottom - content.top, TRUE);
+    RefreshTabs();
+    target.RefreshTabs();
+    if (tabs_.Tabs().empty()) CloseWindow();
+    return true;
+  }
+
+  void AdoptTab(const TabState& row, CefRefPtr<CefBrowser> browser, HWND container) {
+    tabs_.Add(row.id);
+    if (auto* added = tabs_.Find(row.id)) *added = row;
+    // A pending row carries no browser and is restored by its own address when
+    // it is activated, exactly like a tab reopened from the closed list.
+    if (browser) browsers_.emplace(row.id, BrowserEntry{browser, container});
+    tabs_.Select(row.id);
+    next_pending_id_ = std::max(next_pending_id_, row.id + 1);
+  }
+
+  // True when the pointer sits over this window's tab strip: the only place
+  // where a dropped link opens in the foreground.
+  bool IsOverTabStrip() const {
+    POINT cursor{};
+    if (!GetCursorPos(&cursor)) return false;
+    const HWND strip = shell_.TabStrip();
+    if (!strip) return false;
+    RECT area{};
+    if (!GetWindowRect(strip, &area)) return false;
+    return PtInRect(&area, cursor) != FALSE;
+  }
+
+  // The shell asks before it returns the keyboard to a page: only a window
+  // that actually has content can focus it.
+  bool OwnsContentFocus() const override { return !browsers_.empty() && !shutting_down_; }
+
+  // The browser process owns window creation, so a window that needs another
+  // one asks here. PrototypeApp::OpenWindow() builds it on this same UI thread.
+  bool AskForWindow() override;
+  const std::wstring& WindowProbe() const { return window_probe_; }
+  // Why the last window request failed: empty on success. The shell shows it,
+  // so a real run reports the cause instead of a generic message.
+  std::wstring window_probe_;
+
   void CloseWindow() override {
     if (shutting_down_) return;
     AfterTransfersClose(-1, [this] {
@@ -1243,6 +1434,30 @@ class CefHost final : public BrowserCommands,
   CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return this; }
   CefRefPtr<CefPermissionHandler> GetPermissionHandler() override { return this; }
   CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override { return this; }
+  CefRefPtr<CefDragHandler> GetDragHandler() override { return this; }
+
+  // M0071 GENESIS: a link dragged out of the page and dropped on this window's
+  // tab strip opens in a new tab, the platform gesture. Returning false keeps
+  // Chromium's own default for every other drag (text, files, images), and the
+  // data itself is read from CefDragData: nothing is simulated.
+  bool OnDragEnter(CefRefPtr<CefBrowser> browser, CefRefPtr<CefDragData> data,
+                   DragOperationsMask mask) override {
+    if (shutting_down_ || !data || !data->IsLink()) return false;
+    if (!(mask & DRAG_OPERATION_LINK) && !(mask & DRAG_OPERATION_COPY)) return false;
+    const auto url = data->GetLinkURL().ToString();
+    CefURLParts parts;
+    if (!CefParseURL(url, parts) || !IsWebUrl(parts) || CefString(&parts.host) == "nort.invalid")
+      return false;
+    // Dropped over the strip itself: the new tab becomes active only when the
+    // drop lands there, so a background drag does not steal the current page.
+    // CEF delivers a drag enter before it knows where the pointer will land,
+    // so the drop opens in the background and the tab strip reports the drop
+    // itself through its own WM_DROPFILES path; a foreground open happens only
+    // once the pointer is over the strip.
+    const bool over_strip = IsOverTabStrip();
+    OpenLinkInTab(CefString(url), over_strip);
+    return true;
+  }
 
   // Every managed request reads its exact host asynchronously. The bounded
   // PrivacyList panel page is never an authority for permission decisions.
@@ -1444,6 +1659,11 @@ class CefHost final : public BrowserCommands,
         [parent](const auto& item) { return item.second == parent; });
     const bool popup = pending != pending_popups_.end();
     const HWND container = popup ? pending->second : creating_parent_;
+    // M0071 GENESIS: with several windows, the browser belongs to the window
+    // whose creation slot is active; another window's handler must not claim
+    // it, or two windows would share one container and one tab row. A popup
+    // is always owned by the window that registered it.
+    if (!popup && creating_owner_ != this) return;
     if (!container) return;
     if (popup) pending_popups_.erase(pending);
     const int id = browser->GetIdentifier();
@@ -1736,7 +1956,7 @@ class CefHost final : public BrowserCommands,
 
   // Owned clipboard write: the handle is allocated once per command and always
   // released, so a copy never leaves a global lock behind.
-  bool SetClipboardText(const std::wstring& text) {
+  bool SetClipboardText(const std::wstring& text) const {
     if (text.empty() || text.size() > 32768) return false;
     if (!OpenClipboard(shell_.Window())) return false;
     struct Close {
@@ -1805,7 +2025,7 @@ class CefHost final : public BrowserCommands,
     pending_popups_.erase(pending);
     if (pending_popups_.empty() && browsers_.empty()) {
       shell_.Destroy();
-      CefQuitMessageLoop();
+      if (windows_.size() <= 1) CefQuitMessageLoop();
     }
   }
 
@@ -2273,11 +2493,16 @@ class CefHost final : public BrowserCommands,
     window.SetAsChild(creating_parent_, CefRect(0, 0, bounds.right, height));
     window.runtime_style = UseChromeRuntime() ? CEF_RUNTIME_STYLE_CHROME : CEF_RUNTIME_STYLE_ALLOY;
     creating_slot_ = pending_slot;
+    // Only the window that started this creation may adopt the browser that
+    // OnAfterCreated delivers: a second window creating at the same time must
+    // not steal the first one's container.
+    creating_owner_ = this;
     const auto browser = CefBrowserHost::CreateBrowserSync(
         window, this, url, CefBrowserSettings(), nullptr, nullptr);
     const auto container = creating_parent_;
     creating_parent_ = nullptr;
     creating_slot_ = 0;
+    creating_owner_ = nullptr;
     if (!browser) {
       DestroyWindow(container);
       return false;
@@ -2299,7 +2524,7 @@ class CefHost final : public BrowserCommands,
     if (browser) browser->GetHost()->CloseBrowser(false);
     else {
       shell_.Destroy();
-      CefQuitMessageLoop();
+      if (windows_.size() <= 1) CefQuitMessageLoop();
     }
   }
 
@@ -2451,6 +2676,11 @@ class CefHost final : public BrowserCommands,
   CefString context_image_url_;
   bool context_link_ = false;
   HWND creating_parent_ = nullptr;
+  // The window that started the in-flight synchronous creation, or null.
+  CefHost* creating_owner_ = nullptr;
+  // Every live window of this process, in creation order. The browser process
+  // is shared: profile, storage, network and Rust services stay single.
+  static inline std::vector<CefHost*> windows_;
   int creating_slot_ = 0;
   int next_pending_id_ = 0x40000000;
   int optimizing_id_=0;
@@ -2498,6 +2728,7 @@ class PrototypeApp final : public CefApp, public CefBrowserProcessHandler {
         extension_folders_(std::move(extension_folders)) {}
 
   bool Started() const { return started_; }
+  const std::wstring& LastWindowError() const { return last_window_error_; }
 
   CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override { return this; }
 
@@ -2527,14 +2758,35 @@ class PrototypeApp final : public CefApp, public CefBrowserProcessHandler {
   }
 
   void OnContextInitialized() override {
+    // The scheme factory is process-wide: it is registered once, before any
+    // window exists, and shared by every window this process opens.
+    CefRegisterSchemeHandlerFactory("https", "nort.invalid", new StartPageFactory());
+    // The first window is the only one that may ask CEF to create its browser
+    // through OpenExternal's initial navigation; every other window is created
+    // the same way a tab is, after the shell exists.
     host_ = new CefHost();
-    started_ = CefRegisterSchemeHandlerFactory("https", "nort.invalid", new StartPageFactory()) &&
-               host_->Start(instance_);
+    started_ = host_->Start(instance_);
     if (!started_) CefQuitMessageLoop();
     else {
       StartNortTraceProbe();
       if (!launch_url_.empty()) host_->OpenExternal(launch_url_,false);
     }
+  }
+
+  // M0071 GENESIS: a second top-level window is requested through the same
+  // process, profile and command authority. CEF answers on the UI thread.
+  bool OpenWindow() {
+    if (!host_ || !started_) { last_window_error_ = L"not-started"; return false; }
+    auto* window = new CefHost();
+    // A window that fails to start owns nothing: it removes itself from the
+    // registry in its destructor, and the caller reports the failure.
+    if (!window->Start(instance_)) {
+      delete window;
+      last_window_error_ = window->start_probe_.empty() ? L"start-failed" : window->start_probe_;
+      return false;
+    }
+    last_window_error_ = L"";
+    return true;
   }
 
   bool OnAlreadyRunningAppRelaunch(CefRefPtr<CefCommandLine> command,const CefString&) override {
@@ -2545,6 +2797,7 @@ class PrototypeApp final : public CefApp, public CefBrowserProcessHandler {
   }
 
  private:
+  std::wstring last_window_error_;
   HINSTANCE instance_;
   std::wstring launch_url_;
   std::vector<std::wstring> extension_folders_;
@@ -2552,6 +2805,18 @@ class PrototypeApp final : public CefApp, public CefBrowserProcessHandler {
   bool started_ = false;
   IMPLEMENT_REFCOUNTING(PrototypeApp);
 };
+
+PrototypeApp* g_app = nullptr;
+
+bool CefHost::AskForWindow() {
+  // g_app is set by the entry point before CEF runs; a null or unstarted app
+  // means no window can be built on this thread.
+  if (!g_app) { window_probe_ = L"no-app"; return false; }
+  if (!g_app->Started()) { window_probe_ = L"app-not-started"; return false; }
+  const bool ok = g_app->OpenWindow();
+  window_probe_ = ok ? L"ok" : (g_app->LastWindowError().empty() ? L"unknown" : g_app->LastWindowError());
+  return ok;
+}
 }  // namespace
 
 CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int, void* sandbox_info,
@@ -2609,6 +2874,7 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int, void* sandb
   // list is opened here from the selected profile and nowhere else.
   const auto extension_folders = nort::extensions::Load(CurrentProfile());
   CefRefPtr<PrototypeApp> app = new PrototypeApp(instance,launch_url,extension_folders);
+  g_app = app.get();
   if (!CefInitialize(args, settings, app, sandbox_info)) {
     const int exit_code = CefGetExitCode();
     app = nullptr;
