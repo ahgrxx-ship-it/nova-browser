@@ -22,6 +22,7 @@
 #include "internal_navigation.h"
 #include "permission_policy.h"
 #include "session_shape.h"
+#include "zoom_cache.h"
 
 #include <shellapi.h>
 #include <algorithm>
@@ -1025,7 +1026,12 @@ class CefHost final : public BrowserCommands,
     const auto scheme = CefString(&parts.scheme).ToString();
     const auto host = CefString(&parts.host).ToWString();
     if (host.empty() || (scheme != "http" && scheme != "https")) return;
-    data_.Send(BrowserData::Op::ZoomSet, CefString(host).ToString(), std::to_string(level));
+    // The shell already applied this level; keep it so returning to the host
+    // does not need a worker round trip. A failed write leaves the profile as
+    // it was, which is the same visible state this session started from.
+    if (data_.Send(BrowserData::Op::ZoomSet, CefString(host).ToString(), std::to_string(level))) {
+      zoom_cache_.Record(host, level);
+    }
   }
 
   void RequestZoom(CefRefPtr<CefBrowser> browser, const std::wstring& address) {
@@ -1035,6 +1041,12 @@ class CefHost final : public BrowserCommands,
     const auto scheme = CefString(&parts.scheme).ToString();
     const auto host = CefString(&parts.host).ToWString();
     if (host.empty() || (scheme != "http" && scheme != "https")) return;
+    // Repeated loads of a host this session already resolved are answered here.
+    double cached = 0.0;
+    if (zoom_cache_.Lookup(host, &cached)) {
+      browser->GetHost()->SetZoomLevel(cached);
+      return;
+    }
     if (!data_.Send(BrowserData::Op::ZoomGet, CefString(host).ToString())) return;
     zoom_lookup_browser_ = browser->GetIdentifier();
     zoom_lookup_host_ = host;
@@ -1044,6 +1056,9 @@ class CefHost final : public BrowserCommands,
     const int id = zoom_lookup_browser_;
     zoom_lookup_browser_ = 0;
     if (!id || reply->GetType("zoom") != VTYPE_DOUBLE) return true;
+    // Remember the stored level for this host, even if the user already moved
+    // to another page: the next visit can then skip the lookup.
+    zoom_cache_.Record(zoom_lookup_host_, reply->GetDouble("zoom"));
     const auto entry = browsers_.find(id);
     if (entry == browsers_.end() || !entry->second.browser) return true;
     const auto frame = entry->second.browser->GetMainFrame();
@@ -2256,6 +2271,7 @@ class CefHost final : public BrowserCommands,
   std::uint32_t previous_session_request_ = 0;
   int zoom_lookup_browser_ = 0;
   std::wstring zoom_lookup_host_;
+  nort::zoom::Cache zoom_cache_;
   std::string saved_session_;
   nort::session::Shape saved_shape_;
   std::vector<int> recent_commands_;

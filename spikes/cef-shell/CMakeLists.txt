@@ -126,6 +126,12 @@ target_include_directories(session_shape_test PRIVATE src)
 add_test(NAME session_shape COMMAND session_shape_test)
 set_tests_properties(session_shape PROPERTIES TIMEOUT 30)
 
+add_executable(zoom_cache_test tests/zoom_cache_test.cpp)
+target_compile_features(zoom_cache_test PRIVATE cxx_std_20)
+target_include_directories(zoom_cache_test PRIVATE src)
+add_test(NAME zoom_cache COMMAND zoom_cache_test)
+set_tests_properties(zoom_cache PROPERTIES TIMEOUT 15)
+
 add_executable(extension_folders_test tests/extension_folders_test.cpp src/extension_folders.cpp)
 target_compile_features(extension_folders_test PRIVATE cxx_std_20)
 target_include_directories(extension_folders_test PRIVATE src)
