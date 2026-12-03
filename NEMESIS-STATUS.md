@@ -1,53 +1,52 @@
 # PHANTOM NEMESIS — Estado M0064
 
-Rama: `mission-064/phantom-nemesis` (desde `mission-063/cpu-oblivion` `b97bde1`).
+Rama: `mission-064/phantom-nemesis`.
 Directorio: `Desktop\nort\worktrees\oblivion`.
 Build: `Desktop\nort\build\oblivion-candidate\package`.
 
-## FASE A — Profilerado real (herramienta nueva)
+## Revisión Codex (e12d204) — correcciones
 
-`tests/profile_tree.py`: lanza NORT, muestrea el árbol completo dos veces,
-calcula CPU por PID y **identifica el tipo de proceso Chromium** por command
-line (`--type=renderer|gpu-process|utility|...`). Salida JSON por proceso y
-por tipo. Sin perfil personal, sin GPU/vídeo.
+1. **BUG Opt 3 revertido**: `++tick` quedaba dentro de `if(tick%4==0||ids.empty())`,
+   por lo que tras el primer tick no volvía a enumerar hijos; además 20–120 s
+   omitía renderers nuevos y producía métricas aparentemente válidas. **Revertido
+   a snapshot por tick** (original REBIRTH). `feather_engine.cpp` queda
+   byte-idéntico a `b97bde1` (verificado con `git diff`). Rediscovery inherente
+   al enumerar cada tick. No se afirma ahorro global sin A/B.
+2. **`profile_tree.py` eliminado**: era una autoridad de medición competidora.
+   Se reutilizará `cpu_tree_probe.py` canónico (Codex lo corrige en atlas-nemesis).
+   No edito archivos compartidos de Codex.
 
-Medición idle home (12 s, 1 pestaña) — distribución por tipo:
-- browser (shell+CEF): 1,5–2,9% máquina (9–18% un core), 85–91 hilos.
-- renderer: 1,0–1,5% máquina (7,9% un core).
-- gpu-process: 0,24–0,48% máquina, 49 hilos.
-- utility: 0,07–0,41% máquina.
+## FASE A — Profilerado (real, antes de la revisión)
 
-**Demostrado**: el proceso browser (mayor consumidor propio) es CEF/Chromium
-(85–91 hilos); nuestro shell solo añade **2 hilos event-driven** (feather
-observer + storage worker bloqueante `recv()`), sin polling ni busy-wait.
-Los `sleep(5ms)`/`thread::spawn` de `storage_ffi.rs` están en `#[test]`, no en
-producción.
+Medición idle home (12 s) por tipo Chromium: browser(shell+CEF) 1,5–2,9% máquina
+/ 85–91 hilos, renderer 1,0–1,5%, gpu 0,24–0,48%, utility 0,07–0,41%.
+**Demostrado**: el shell solo añade 2 hilos event-driven (feather observer +
+storage worker `recv()` bloqueante); 85–91 hilos = CEF/Chromium. `sleep(5ms)` en
+`#[test]`, no producción. (Medición con herramienta no canónica; no reutilizar.)
 
-## FASE B/C — Arquitectura y recuperación
+## FASE B/C — Auditoría de rutas críticas (todas event-driven)
 
-- **Opt 3 perdida en REBIRTH**: `CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS)`
-  se ejecutaba en CADA tick del feather observer. Restaurada: snapshot, mapa
-  de padres e ids se refrescan **cada 4 ticks** (20–120 s), reutilizando la
-  caché entre medias. Elimina ~75% de la enumeración system-wide del proceso
-  browser. Impacto CPU ~0,03% máquina (bajo el ruido de medición).
-- Confirmadas presentes: Opt 1 (caché `known_own`), Opt 2 (backoff idle 30 s),
-  scheduler Condvar, storage worker bloqueante, omnibox debounce 150 ms.
+- Message loop: `CefRunMessageLoop()` bloqueante (cef_host.cpp:2343).
+- Storage worker: `requests.recv()` bloqueante; la UI sondea por `Notify`→
+  `PostMessageW(kReplyMessage)`→`Poll()` (browser_data.cpp:22-24,69-73), no timer.
+- Scheduler: Condvar, `recv()` espera en `wake.wait` sin trabajo (scheduler.rs:50-82).
+- Feather observer: `wake_.wait_for(lock, seconds, pred)` (feather_engine.cpp).
 - Home sin animación continua (solo `island-in` 220 ms one-shot).
+- NORT acepta URL como `argv[1]` (cef_host.cpp:2329), no `--url`.
 
 ## FASE D — Validación
 
-- Build Release OK · ctest 15/15 · Rust 67/67 · arranque real OK.
-- El micro-opt Opt 3 no es medible por encima del ruido de arranque (muestras
-  cortas + carga del sistema). No se inventan resultados.
+- `feather_engine.cpp` idéntico a `b97bde1` (build ya verificado: ctest 15/15,
+  Rust 67/67). Rebuild diferido por turnos (MSBuild/Codex activos al revisar).
+- No se inventan resultados ni se afirma ahorro sin A/B.
 
 ## Realidad del 30,1% en YouTube
 
-- La captura (19% + 6,9% + 2,3% + 1,8%) corresponde al pipeline de vídeo de
-  Chromium: renderer (decode) + gpu-process (composición) + browser. Reducirlo
-  exigiría bajar FPS/resolución/JS o ralentizar páginas — prohibido.
-- El shell propio contribuye ~1–3% máquina en reposo; ya minimizado.
+- Falta perfilado real por hilo/función. No concluir que reducir CPU de Chromium
+  exige bajar calidad. El shell propio está minimizado y event-driven.
 
 ## Pendiente
 
-- Perfilado ETW/WPR por hilo/función (requiere sesión interactiva).
+- Reusar `cpu_tree_probe.py` canónico para A/B con `NORT_TEST_STORAGE_ROOT`.
+- Perfilado ETW/WPR por hilo/función (sesión interactiva).
 - No se toca diseño, acceso directo, main ni carpetas dispersas.
