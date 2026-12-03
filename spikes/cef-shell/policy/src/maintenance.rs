@@ -146,6 +146,44 @@ mod tests {
         }
     }
 
+    /// Weekly maintenance runs on the worker; if the prune forces a full file
+    /// rewrite on every profile above the keep window, that is a predictable
+    /// stall for no size benefit (the freed pages are reused by later writes).
+    #[test]
+    fn weekly_maintenance_cost_on_a_large_profile() {
+        let fixture = Fixture::new();
+        let store = Store::open(&fixture.0).unwrap();
+        store
+            .0
+            .execute_batch(
+                "BEGIN;
+                 WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<100000)
+                 INSERT INTO visits(url,title,host) SELECT
+                   'https://example.com/visit/'||i,'Synthetic visit '||i,'example.com' FROM n;
+                 COMMIT;",
+            )
+            .unwrap();
+        let before = super::stats(&store.0, &fixture.0).unwrap();
+        let prune = std::time::Instant::now();
+        let pruned = super::prune_visits(&store.0, super::AUTO_KEEP_VISITS).unwrap();
+        let prune_elapsed = prune.elapsed();
+        let after = super::stats(&store.0, &fixture.0).unwrap();
+        let compact = std::time::Instant::now();
+        let compacted =
+            super::compact_if_wasteful(&store.0, &fixture.0, super::AUTO_MAX_BYTES).unwrap();
+        let compact_elapsed = compact.elapsed();
+        println!(
+            "maintenance: pruned {} rows in {:?} ({} -> {} bytes, freelist {}); compacted={} in {:?}",
+            pruned,
+            prune_elapsed,
+            before.file_bytes,
+            after.file_bytes,
+            after.freelist_count,
+            compacted,
+            compact_elapsed
+        );
+    }
+
     #[test]
     fn url_lookup_uses_the_index_not_a_full_scan() {
         let fixture = Fixture::new();

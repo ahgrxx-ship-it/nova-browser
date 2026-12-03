@@ -80,6 +80,13 @@ Validación específica en Windows (además de ctest, que ejecuta
 
 ## Qué NO debe mergearse sin decisión
 
+- Política de `maintenance::auto`: medido con 100.000 visitas, la poda semanal
+  tarda 143 ms y el `VACUUM` inmediato otros 73 ms sobre 14,7 MB, sin reducir el
+  archivo (las páginas liberadas se reutilizan). En perfiles de un millón de
+  visitas ese `VACUUM` sería de segundos en el worker. No se cambió la política
+  porque es una decisión de producto (espacio en disco frente a una pausa
+  semanal); la alternativa medida es compactar solo por tamaño, no por
+  proporción de páginas libres justo después de podar.
 - `policy/src/liquid/` sigue con avisos de clippy y tres stubs
   (`get_key_state`, `star(_, filled)`, grosor de `menu`). Limpiarlos requiere
   revisión visual; no se tocaron.
