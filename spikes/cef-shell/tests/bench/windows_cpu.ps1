@@ -7,6 +7,7 @@
 # Usage (PowerShell, from spikes\cef-shell):
 #   .\tests\bench\windows_cpu.ps1 -Exe .\build\Release\nort.exe -Scenario youtube -Seconds 90
 #   .\tests\bench\windows_cpu.ps1 -Scenario idle -Seconds 120
+#   .\tests\bench\windows_cpu.ps1 -Scenario tabs -Seconds 60   # tab-switch cost
 #   .\tests\bench\windows_cpu.ps1 -Scenario startup
 #
 # Requires Windows 11 + PowerShell 7 (or 5.1). No modules, no paid tools.
@@ -16,7 +17,7 @@
 [CmdletBinding()]
 param(
   [string]$Exe = ".\build\Release\nort.exe",
-  [ValidateSet("idle", "youtube", "startup")]
+  [ValidateSet("idle", "youtube", "startup", "tabs")]
   [string]$Scenario = "youtube",
   [int]$Seconds = 90,
   [string]$OutDir = ".\tests\bench\results"
@@ -80,6 +81,9 @@ $runtime = Split-Path $Exe
 $url = switch ($Scenario) {
   "youtube" { "https://www.youtube.com/watch?v=aqz-KE-bpKQ" }  # Big Buck Bunny, 1080p
   "idle"    { "about:blank" }
+  # Eight identical light pages, so switching between tabs isolates the shell's
+  # own per-switch work (relayout, strip repaint, state sync) from page cost.
+  "tabs"    { "https://example.com/" }
   default   { $null }
 }
 
@@ -109,11 +113,27 @@ $rows = New-Object System.Collections.Generic.List[object]
 $warmup = if ($Scenario -eq "startup") { 3 } else { 10 }
 Start-Sleep -Seconds $warmup
 
+if ($Scenario -eq "tabs") {
+  # Ctrl+T and a typed URL are the only way to add tabs without test hooks; the
+  # same eight pages keep every iteration comparable.
+  Add-Type -AssemblyName System.Windows.Forms
+  $null = (New-Object -ComObject WScript.Shell).AppActivate($root.Id)
+  for ($i = 2; $i -le 8; $i++) {
+    [System.Windows.Forms.SendKeys]::SendWait("^t")
+    Start-Sleep -Milliseconds 300
+    [System.Windows.Forms.SendKeys]::SendWait("https://example.com/?n=$i")
+    [System.Windows.Forms.SendKeys]::SendWait("{ENTER}")
+    Start-Sleep -Milliseconds 700
+  }
+  Start-Sleep -Seconds 3
+}
+
 $t0 = Get-Sample $tree
 $prevStamp = [System.Diagnostics.Stopwatch]::GetTimestamp()
 $clock = [System.Diagnostics.Stopwatch]::StartNew()
 while ($clock.Elapsed.TotalSeconds -lt $Seconds) {
   Start-Sleep -Seconds 1
+  if ($Scenario -eq "tabs") { [System.Windows.Forms.SendKeys]::SendWait("^{TAB}") }
   $now = Get-Sample $tree
   if ($now.Processes -eq 0) { break }
   # CPU deltas come from PerfCounter-style totals; scale by the real interval
