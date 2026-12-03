@@ -158,7 +158,7 @@ struct Theme {
     const auto fill = contrast ? GetSysColor(hot ? COLOR_HIGHLIGHT : COLOR_BTNFACE) :
         (action && enabled ? (hot ? ink : nort::slate::kAccent) : (hot ? selected : surface));
     const auto fg = contrast ? GetSysColor(enabled ? (hot ? COLOR_HIGHLIGHTTEXT : COLOR_BTNTEXT) : COLOR_GRAYTEXT) :
-        (enabled ? (action ? nort::slate::kText : ink) : secondary);
+        (enabled ? (action ? nort::slate::kBackground : ink) : secondary);
     auto dc = draw.hDC;
     const auto saved = SaveDC(dc);
     SetDCBrushColor(dc,bg);
@@ -168,8 +168,11 @@ struct Theme {
     GetWindowTextW(w,caption,120);
     Text(dc,caption,r,fg,DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
     if (focused) {
-      InflateRect(&r,-Px(w,4),-Px(w,4));
-      DrawFocusRect(dc,&r);
+      // Visible focus ring distinct from hover: a solid 1px outline in the
+      // contrasting ink, drawn just inside the rounded fill (WCAG 2.2).
+      RECT ring = r;
+      InflateRect(&ring, -Px(w, 3), -Px(w, 3));
+      Rounded(dc, ring, fill, contrast ? fg : (action ? nort::slate::kBackground : nort::slate::kText), Px(w, 12));
     }
     RestoreDC(dc,saved);
   }
