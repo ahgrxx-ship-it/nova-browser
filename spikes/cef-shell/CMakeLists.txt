@@ -77,7 +77,7 @@ set(nort_icon_script "${nort_resources}/set-bootstrap-icon.ps1")
 add_custom_command(
   OUTPUT "${nort_executable}"
   COMMAND "${CMAKE_COMMAND}" -E copy "${CEF_BINARY_DIR}/bootstrap.exe" "${nort_executable}"
-  COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -File "${nort_icon_script}"
+  COMMAND powershell.exe -NoProfile -ExecutionPolicy Bypass -File "${nort_icon_script}"
     -Executable "${nort_executable}" -Icon "${nort_icon}"
   DEPENDS nort-spike "${CEF_BINARY_DIR}/bootstrap.exe" "${nort_icon}" "${nort_icon_script}"
   VERBATIM)
