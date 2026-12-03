@@ -54,6 +54,23 @@ else()
   message(WARNING "IPO/LTCG unavailable: ${nort_ipo_msg}")
 endif()
 
+# The build stamps the commit it was made from into the binary, so "About NORT"
+# can never describe a different build than the one on screen. Configure-time is
+# enough: a new commit means a new configure, which is how the build is driven.
+execute_process(COMMAND git rev-parse --short HEAD
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+  OUTPUT_VARIABLE NORT_BUILD_COMMIT OUTPUT_STRIP_TRAILING_WHITESPACE
+  ERROR_QUIET RESULT_VARIABLE nort_commit_result)
+if(NOT nort_commit_result EQUAL 0 OR NORT_BUILD_COMMIT STREQUAL "")
+  set(NORT_BUILD_COMMIT "unknown")
+endif()
+execute_process(COMMAND git rev-parse --abbrev-ref HEAD
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+  OUTPUT_VARIABLE NORT_BUILD_BRANCH OUTPUT_STRIP_TRAILING_WHITESPACE
+  ERROR_QUIET)
+string(TIMESTAMP NORT_BUILD_TIME "%Y-%m-%d %H:%M" UTC)
+message(STATUS "NORT build: ${NORT_BUILD_BRANCH} @ ${NORT_BUILD_COMMIT} (${NORT_BUILD_TIME} UTC)")
+
 add_library(nort-spike SHARED src/cef_host.cpp src/cef_page_commands.cpp src/native_shell.cpp src/site_icons.cpp src/tab_manager.cpp src/find_bar.cpp
   src/temporary_profile.cpp src/browser_data.cpp src/profiles.cpp src/package_access.cpp src/bookmark_import.cpp
   src/extension_folders.cpp src/text_prompt.cpp
@@ -63,7 +80,10 @@ SET_LIBRARY_TARGET_PROPERTIES(nort-spike)
 target_compile_features(nort-spike PRIVATE cxx_std_20)
 set_target_properties(nort-spike PROPERTIES
   OUTPUT_NAME NORT RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CEF_TARGET_OUT_DIR}")
-target_compile_definitions(nort-spike PRIVATE NOMINMAX)
+target_compile_definitions(nort-spike PRIVATE NOMINMAX
+  NORT_BUILD_COMMIT=L"${NORT_BUILD_COMMIT}"
+  NORT_BUILD_BRANCH=L"${NORT_BUILD_BRANCH}"
+  NORT_BUILD_TIME=L"${NORT_BUILD_TIME}")
 target_include_directories(nort-spike PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 add_dependencies(nort-spike nort_policy libcef_dll_wrapper)
 target_link_libraries(nort-spike PRIVATE

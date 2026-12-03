@@ -91,10 +91,13 @@ TabGeometry GeometryFor(const RECT& slot, int scale, bool active, bool pinned) {
   // The plate floats inside its slot: 3px at 100% keeps two plates from ever
   // touching, which is what removes the need for borders between tabs.
   geometry.plate_inset = std::max(2, unit * 3);
-  // An active plate is a hair taller than an idle one; idle tabs keep the same
-  // footprint so nothing shifts when the selection moves.
-  geometry.plate_top = active ? unit * 1 : unit * 2;
-  geometry.plate_bottom = height - unit * 1;
+  // A plate that fills its slot is a rectangle with rounded corners, not an
+  // object: the four corners have to float above the band for the eye to read a
+  // lifted surface. Measured on a real capture, a 1 px top gap made the active
+  // tab read as flat text on the strip. Active and idle differ by one unit, and
+  // both stay inside the slot, so nothing shifts when the selection moves.
+  geometry.plate_top = active ? unit * 2 : unit * 3;
+  geometry.plate_bottom = height - (active ? unit * 2 : unit * 3);
   geometry.radius = std::max(6, unit * 10);
   geometry.glyph_size = std::max(12, unit * 16);
   const int glyph_gap = std::max(6, unit * 12);

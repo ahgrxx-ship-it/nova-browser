@@ -2,6 +2,9 @@
 
 #include "slate_tokens.h"
 #include "liquid_material.h"
+// The theme exposes the resolved palette so the internal surfaces can paint
+// from the same tokens the dialogs use.
+#include "monochrome.h"
 #include <windows.h>
 #include <commctrl.h>
 #include <dwmapi.h>
@@ -16,6 +19,10 @@ inline constexpr COLORREF selected = nort::slate::kSelection;
 inline constexpr COLORREF ink = nort::slate::kText;
 inline constexpr COLORREF secondary = nort::slate::kMuted;
 inline constexpr COLORREF border = nort::slate::kBorder;
+
+// A button is under the pointer. The subclass sets this property; the panels
+// and the dialogs both read it, so hover has one meaning in the whole shell.
+inline bool Hot(HWND window) { return GetPropW(window, L"NortSlateHover") != nullptr; }
 
 inline bool Contrast() {
   HIGHCONTRASTW contrast{sizeof(HIGHCONTRASTW), 0, nullptr};
@@ -101,12 +108,23 @@ inline LRESULT CALLBACK FieldFrame(HWND window, UINT msg, WPARAM wp, LPARAM lp,
 
 struct Theme {
   bool contrast = false;
+  // The resolved palette for this dialog. M0085's redesign painted from the
+  // flat slate tokens, but the internal surfaces (library, privacy, downloads,
+  // profiles, feather) already ask the theme for a full palette — the two
+  // designs were merged, so the theme must expose both. Same values, one ramp.
+  nort::mono::Palette palette = nort::mono::Obsidian();
+  // The font set belongs to the theme: the internal surfaces ask for it, and a
+  // second font set would drift from this one.
+  nort::mono::Fonts fonts;
+  bool dark = true;
   HFONT heading = nullptr;
   ~Theme() { if (heading) DeleteObject(heading); }
   void Init(HWND dialog, int heading_id) {
     contrast = Contrast();
-    const BOOL dark = !contrast;
-    DwmSetWindowAttribute(dialog, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof(dark));
+    palette = nort::mono::Resolve();
+    dark = palette.dark;
+    const BOOL immersive = dark ? TRUE : FALSE;
+    DwmSetWindowAttribute(dialog, DWMWA_USE_IMMERSIVE_DARK_MODE, &immersive, sizeof(immersive));
     if (!contrast) {
       DwmSetWindowAttribute(dialog, DWMWA_CAPTION_COLOR, &background, sizeof(background));
       DwmSetWindowAttribute(dialog, DWMWA_TEXT_COLOR, &ink, sizeof(ink));
@@ -118,10 +136,17 @@ struct Theme {
       SendMessageW(dialog, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(icon));
       SendMessageW(dialog, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(icon));
     }
-    heading = CreateFontW(-Px(dialog, 25), 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
-        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
-        DEFAULT_PITCH, L"Segoe UI Variable Display");
+    // One font set for every dialog: display, title, body and caption come from
+    // the tokens, so a heading here and a heading in a panel cannot differ.
+    fonts.Init(dialog);
+    heading = fonts.display;
     if (heading) SendDlgItemMessageW(dialog, heading_id, WM_SETFONT, reinterpret_cast<WPARAM>(heading), TRUE);
+    for (auto child = GetWindow(dialog, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT)) {
+      wchar_t cls[32]{};
+      GetClassNameW(child, cls, 32);
+      if (lstrcmpiW(cls, L"Button") == 0) SendMessageW(child, WM_SETFONT,
+          reinterpret_cast<WPARAM>(fonts.caption), TRUE);
+    }
     for (auto child = GetWindow(dialog, GW_CHILD); child; child = GetWindow(child,GW_HWNDNEXT)) {
       wchar_t cls[32]{};
       GetClassNameW(child, cls, 32);
@@ -216,6 +241,16 @@ struct Theme {
     } else Text(dc,label,text,fg);
     if (draw.itemState & ODS_FOCUS) { InflateRect(&r,-2,-2); DrawFocusRect(dc,&r); }
     RestoreDC(dc,saved);
+  }
+
+  // The empty state of a surface, drawn from the same palette and fonts the
+  // surface itself uses. The panels ask the theme rather than calling
+  // mono::EmptyState directly, so a panel and a dialog can never disagree about
+  // what "nothing here" looks like.
+  void Empty(HDC dc, RECT bounds, const std::wstring& title,
+             const std::wstring& hint, nort::mono::Icon icon = nort::mono::Icon::None) const {
+    nort::mono::EmptyState(dc, bounds, title, hint, palette, fonts,
+                           static_cast<int>(GetDpiForWindow(WindowFromDC(dc))), icon);
   }
 };
 

@@ -675,6 +675,26 @@ void NativeShell::TickMotion() {
   if (moving && tabs_) InvalidateRect(tabs_, nullptr, FALSE);
 }
 
+// One place that answers "where is tab N on the strip", in the strip's own
+// coordinates. TabCtrl_GetItemRect on a control without an image list returns an
+// EMPTY rect for some themes, so every caller that trusted it silently got a
+// zero-width slot: the active plate painted nothing and a click on a tab landed
+// nowhere. The slot width is ours (the layout computed it), so the geometry is
+// ours too.
+RECT NativeShell::TabSlotRect(HWND window, int index) const {
+  const int count = TabCtrl_GetItemCount(window);
+  if (index < 0 || index >= count) return RECT{};
+  const int slot_width = layout_slot_width_ > 0 ? layout_slot_width_ : Px(180);
+  RECT item{};
+  if (TabCtrl_GetItemRect(window, index, &item) && item.right > item.left &&
+      item.right - item.left <= slot_width + Px(4)) {
+    // The control knows the x it laid the tab out at; the width is ours.
+    return RECT{item.left, 0, item.left + slot_width, Px(Control::kButton)};
+  }
+  const int left = Px(40) + index * slot_width;
+  return RECT{left, 0, left + slot_width, Px(Control::kButton)};
+}
+
 void NativeShell::DrawTabs(HWND window) {
   PAINTSTRUCT paint{};
   const auto dc = BeginPaint(window, &paint);
@@ -687,20 +707,26 @@ void NativeShell::DrawTabs(HWND window) {
   // hit-test and scroll owner whose position depends on the toolbar layout, so
   // its client rect is never used as a paint origin.
   const int strip_count = TabCtrl_GetItemCount(window);
-  const RECT strip_client{0, 0, area.right, Px(kTabRowHeight)};
+  // The row's height comes from the control's own item size, not from its item
+  // rectangles. TabCtrl_GetItemRect on a control with no image list returns an
+  // EMPTY rect (left == right == top == bottom == 0), which is what made the
+  // active plate a zero-width surface painted at x=0: nothing to see, and a
+  // pixel at the strip's left edge that nobody could explain. The common control
+  // reports the width and x correctly; the height is ours, from the item size
+  // the layout set.
   std::vector<RECT> rows(static_cast<std::size_t>(std::max(0, strip_count)));
   for (int index = 0; index < static_cast<int>(rows.size()); ++index) {
-    TabCtrl_GetItemRect(window, index, &rows[static_cast<std::size_t>(index)]);
-    rows[static_cast<std::size_t>(index)].top = strip_client.top;
-    rows[static_cast<std::size_t>(index)].bottom = strip_client.bottom;
+    rows[static_cast<std::size_t>(index)] = TabSlotRect(window, index);
   }
   // M0088 MONOCHROME: the strip is its own surface, not a slice of the toolbar
   // gradient. A flat obsidian band reads as a machined edge and lets the active
-  // plate be the only raised thing on the row. It is the only place the canvas
-  // colour is painted, so the plate is guaranteed to be lighter than its field.
-  // The strip's band is its own surface (kStripRef), so the plate is the only
-  // raised object on the row. The shell paints the same band behind the control,
-  // so the two never disagree at the edges.
+  // plate be the only raised thing on the row.
+  //
+  // This control is a plain child window: its own DC, its own bitmap, and no
+  // alpha channel to composite against the frame. A transparent-coloured D2D
+  // fill therefore arrives as a fully transparent BITMAPINFO pixel — invisible.
+  // The band has to be laid down opaquely, which is why kStripRef is solid and
+  // the plate's edges are painted as opaque blends instead of true alpha.
   PaintRect(dc, area,
             high_contrast_ ? GetSysColor(COLOR_BTNFACE) : nort::liquid::kStripRef);
   {
@@ -772,7 +798,12 @@ void NativeShell::DrawTabs(HWND window) {
     // M0088 MONOCHROME: the plate, its radius and every hit box come from one
     // geometry function, so paint and input can never disagree about where the
     // tab is.
-    auto geometry = nort::monochrome::GeometryFor(tab, Px(1), active, pinned);
+    // The unit is one pixel at the window's own scale, not Px(1): the slot is
+    // already measured in physical pixels by the common control, so passing the
+    // scaled unit here multiplied every inset twice (a 13px radius on a 27px
+    // plate, and a 5px gap at the top that read as a border).
+    const int unit = std::max(1, static_cast<int>(dpi_) / 96);
+    auto geometry = nort::monochrome::GeometryFor(tab, unit, active, pinned);
     const bool close_hover = hover && nort::monochrome::HitsClose(geometry, cursor);
     // The plate is drawn in the tab's own row, not in slot coordinates.
     geometry.plate_top += tab.top;
@@ -803,6 +834,21 @@ void NativeShell::DrawTabs(HWND window) {
         plate_style.border = BlendOver(plate_style.border, field, alpha);
       }
       nort::liquid::PaintSurface(dc, plate, plate_style);
+      // PaintSurface's own border and inner highlight are alpha colours, and a
+      // child control has no alpha channel: on its own bitmap they arrive as
+      // transparent pixels, i.e. invisible. Both edges are laid down here as
+      // opaque blends over the plate, which is the whole reason they can be
+      // seen at all.
+      const auto plate_ink = nort::liquid::ToColorRef(plate_style.top);
+      const auto plate_foot = nort::liquid::ToColorRef(plate_style.bottom);
+      RECT lip{plate.left + Px(geometry.radius), plate.top,
+               plate.right - Px(geometry.radius), plate.top + 1};
+      PaintRect(dc, lip, nort::liquid::ToColorRef(
+          BlendOver(D2D1::ColorF(1.0f, 1.0f, 1.0f, 1.0f), plate_ink, 0.22f)));
+      RECT foot{plate.left + Px(geometry.radius), plate.bottom - 1,
+                plate.right - Px(geometry.radius), plate.bottom};
+      PaintRect(dc, foot, nort::liquid::ToColorRef(
+          BlendOver(D2D1::ColorF(0.0f, 0.0f, 0.0f, 1.0f), plate_foot, 0.35f)));
     } else if (hover) {
       // Hover is a whisper of light, never a second plate: the strip must not
       // look like it has two active tabs.
@@ -928,11 +974,10 @@ void NativeShell::DrawTabs(HWND window) {
     // no per-frame timer, the strip only repaints when the target changes.
     RECT target{};
     int x = 0;
-    if (drop_index_ < TabCtrl_GetItemCount(window) &&
-        TabCtrl_GetItemRect(window, drop_index_, &target)) {
-      x = target.left;
-    } else if (TabCtrl_GetItemRect(window, TabCtrl_GetItemCount(window) - 1, &target)) {
-      x = target.right;
+    if (drop_index_ < TabCtrl_GetItemCount(window)) {
+      x = TabSlotRect(window, drop_index_).left;
+    } else if (TabCtrl_GetItemCount(window) > 0) {
+      x = TabSlotRect(window, TabCtrl_GetItemCount(window) - 1).right;
     }
     // The rail fades in where the tab would land, and its tip is rounded so it
     // reads as an insertion point rather than a cursor.

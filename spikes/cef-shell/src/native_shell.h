@@ -128,6 +128,9 @@ class NativeShell {
   void UpdateTheme();
   void UpdateFont();
   void DrawTabs(HWND window);
+  // Where tab N sits on the strip, in the strip's own coordinates. One answer
+  // for paint, hit testing and the drop rail, so they cannot disagree.
+  RECT TabSlotRect(HWND window, int index) const;
   void DrawButton(const DRAWITEMSTRUCT& item);
   void SubmitAddress();
   void HideSuggestions();

@@ -1037,10 +1037,21 @@ class CefHost final : public BrowserCommands,
   void ZoomReset() override { ApplyZoom(nort::atlas::PageCommand::ZoomReset); }
 
   void AboutNort() override {
-    ShellAboutW(shell_.Window(), L"NORT Browser",
-                NortText(L"More speed. Less waste.\nCEF/Chromium engine",
-                         L"More speed. Less waste.\nMotor CEF/Chromium"),
-                nullptr);
+    // The commit, branch and build time are stamped by CMake from the tree the
+    // binary was actually compiled in. Without them there is no way to tell a
+    // new build from an old one, which is exactly the mistake this prevents.
+#ifndef NORT_BUILD_COMMIT
+#define NORT_BUILD_COMMIT L"unknown"
+#define NORT_BUILD_BRANCH L"unknown"
+#define NORT_BUILD_TIME L"unknown"
+#endif
+    const std::wstring about =
+        std::wstring(NortText(L"More speed. Less waste.\nCEF/Chromium engine\n\n",
+                              L"M\u00e1s velocidad. Menos desperdicio.\nMotor CEF/Chromium\n\n")) +
+        L"Build  " + NORT_BUILD_COMMIT + L"\n" +
+        L"Branch " + NORT_BUILD_BRANCH + L"\n" +
+        L"Built  " + NORT_BUILD_TIME + L" UTC";
+    ShellAboutW(shell_.Window(), L"NORT Browser", about.c_str(), nullptr);
   }
 
   bool ApplyZoom(nort::atlas::PageCommand command) {
