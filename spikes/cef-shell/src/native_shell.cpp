@@ -1262,6 +1262,13 @@ LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
       }
       break;
     case WM_SIZE:
+      // A minimized frame must also tell CEF, or the active page keeps its
+      // compositor and timers running while nothing is on screen.
+      if (wparam == SIZE_MINIMIZED) {
+        browser_.WindowVisibilityChanged(false);
+      } else if (wparam == SIZE_RESTORED || wparam == SIZE_MAXIMIZED) {
+        browser_.WindowVisibilityChanged(true);
+      }
       if (address_) Layout();
       return 0;
     case WM_MOVE:

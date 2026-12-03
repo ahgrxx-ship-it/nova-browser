@@ -31,6 +31,9 @@ class BrowserCommands {
   virtual void Reload() = 0;
   virtual void FocusContent() = 0;
   virtual void Resize(const RECT& bounds) = 0;
+  // Minimizing or hiding the frame is not the same as hiding a tab: the host
+  // must stop rendering the active page too.
+  virtual void WindowVisibilityChanged(bool visible) = 0;
   virtual void CloseWindow() = 0;
   virtual void ToggleFavorite() = 0;
   virtual void OpenLibrary() = 0;

@@ -810,6 +810,23 @@ class CefHost final : public BrowserCommands,
     if (const auto browser = ActiveBrowser()) browser->Reload();
   }
 
+  void WindowVisibilityChanged(bool visible) override {
+    window_visible_ = visible;
+    ApplyBrowserVisibility();
+  }
+
+  // Hiding the container window is not enough: a CEF browser keeps its
+  // compositor, animation frames and timers alive until the host says it is
+  // hidden. Without this, every background tab in a session costs CPU while
+  // the user watches video in the foreground one.
+  void ApplyBrowserVisibility() {
+    const int active = tabs_.ActiveId();
+    for (const auto& [browser_id, entry] : browsers_) {
+      if (!entry.browser || !entry.browser->GetHost()) continue;
+      entry.browser->GetHost()->WasHidden(!window_visible_ || browser_id != active);
+    }
+  }
+
   void Resize(const RECT& bounds) override {
     const int height = bounds.bottom - bounds.top;
     for (const auto& item : browsers_) {
@@ -1393,6 +1410,8 @@ class CefHost final : public BrowserCommands,
       if (!initial_browser_id_) initial_browser_id_ = id;
       browsers_.emplace(id, BrowserEntry{browser, container});
       tabs_.Find(id)->last_interaction = GetTickCount64();
+      // A new tab that opens in the background must not composite a frame.
+      ApplyBrowserVisibility();
     }
     if (popup) {
       RefreshTabs();
@@ -2081,6 +2100,7 @@ class CefHost final : public BrowserCommands,
       if (entry.container && (IsWindowVisible(entry.container) != (browser_id == id)))
         ShowWindow(entry.container, browser_id == id ? SW_SHOWNA : SW_HIDE);
     }
+    ApplyBrowserVisibility();
     if (const auto* tab = tabs_.Find(id)) {
       const auto visible = tabs_.VisibleTabs();
       const auto at = std::find(visible.begin(), visible.end(), id);
@@ -2201,6 +2221,7 @@ class CefHost final : public BrowserCommands,
   bool external_launch_ = false;
   bool session_ready_ = false;
   int displayed_tab_id_ = 0;
+  bool window_visible_ = true;
   bool restore_on_start_ = true;
   bool restored_previous_ = false;
   bool restore_neighbor_started_ = false;
