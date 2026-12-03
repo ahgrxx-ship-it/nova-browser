@@ -91,6 +91,10 @@ jobs:
         if: steps.reuse.outputs.result != 'true'
         shell: pwsh
         run: ./spikes/cef-shell/tests/smoke.ps1 -Persistent -Package "${{ runner.temp }}/nort-cef/build/package" -FixtureRoot "${{ runner.temp }}/nort-permanent"
+      - name: Enforce an old stored BLOCK outside the management window
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: python ./spikes/cef-shell/tests/permission_lookup.py --exe "${{ runner.temp }}/nort-cef/build/package/NORT.exe" --root "${{ runner.temp }}/nort-old-permission-block"
       - name: Check Connected runtime and permanent profile separately
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: pwsh
