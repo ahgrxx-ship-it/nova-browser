@@ -346,3 +346,51 @@
   applyWallpaper(wpSettings);
   render();
 })();
+
+// MONOCHROME (M0084): minimalist clock + light/dark theme toggle.
+// Additive and self-contained; storage logic above is untouched.
+(() => {
+  if (typeof document === "undefined") return;
+  const root = document.documentElement;
+  const themeKey = "nort.home.theme.v1";
+  const mq = window.matchMedia ? window.matchMedia("(prefers-color-scheme: light)") : null;
+  function applyTheme(mode) {
+    const resolved = mode === "light" || mode === "dark" ? mode : (mq && mq.matches ? "light" : "dark");
+    root.dataset.theme = resolved;
+    const btn = document.getElementById("theme-toggle");
+    if (!btn) return;
+    const use = btn.querySelector("use");
+    if (use) use.setAttribute("href", resolved === "light" ? "#moon" : "#sun");
+    const es = root.lang === "es";
+    btn.setAttribute("aria-label", resolved === "light"
+      ? (es ? "Cambiar a tema oscuro" : "Switch to dark theme")
+      : (es ? "Cambiar a tema claro" : "Switch to light theme"));
+  }
+  let stored = null;
+  try { stored = localStorage.getItem(themeKey); } catch { }
+  applyTheme(stored);
+  const btn = document.getElementById("theme-toggle");
+  if (btn) btn.onclick = () => {
+    const next = root.dataset.theme === "light" ? "dark" : "light";
+    applyTheme(next);
+    try { localStorage.setItem(themeKey, next); } catch { }
+  };
+  const timeEl = document.getElementById("clock-time");
+  const zoneEl = document.getElementById("clock-zone");
+  if (timeEl) {
+    let fmt;
+    try { fmt = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hour12: false }); } catch { fmt = null; }
+    const tick = () => {
+      try { timeEl.textContent = fmt ? fmt.format(new Date()) : new Date().toTimeString().slice(0, 5); }
+      catch { timeEl.textContent = ""; }
+    };
+    tick();
+    setInterval(tick, 15000);
+    if (zoneEl) {
+      try {
+        const part = new Intl.DateTimeFormat("en", { timeZoneName: "short" }).formatToParts(new Date()).find(p => p.type === "timeZoneName");
+        zoneEl.textContent = part ? part.value : "";
+      } catch { zoneEl.textContent = ""; }
+    }
+  }
+})();

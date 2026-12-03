@@ -84,8 +84,8 @@ class StartPageFactory final : public CefSchemeHandlerFactory {
         request->GetResourceType() == RT_SCRIPT && request->GetURL() == "https://nort.invalid/home.js";
     const bool google = UseGoogleSearch();
     const bool es = NortSpanish();
-    char* home = es ? (google ? kEsGoogleTabHtml : kEsTabHtml) : (google ? kGoogleTabHtml : kNewTabHtml);
-    char* body = allowed ? home : (script ? kHomeScript : not_found);
+    char* home = es ? (google ? reinterpret_cast<char*>(kEsGoogleTabHtml) : reinterpret_cast<char*>(kEsTabHtml)) : (google ? reinterpret_cast<char*>(kGoogleTabHtml) : reinterpret_cast<char*>(kNewTabHtml));
+    char* body = allowed ? home : (script ? reinterpret_cast<char*>(kHomeScript) : not_found);
     CefResponse::HeaderMap headers;
     headers.emplace("Content-Security-Policy",
         "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; "

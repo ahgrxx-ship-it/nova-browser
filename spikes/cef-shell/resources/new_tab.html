@@ -6,114 +6,139 @@
 <style>
 :root {
   color-scheme: dark;
-  font: 15px/1.5 "Segoe UI Variable", "Segoe UI", sans-serif;
-  /* Palette - Liquid Signature */
-  --obsidian: #09090B;
-  --carbon: #111113;
-  --graphite: #1B1B1E;
-  --smoke: #303034;
-  --silver: #D6D6D8;
-  --text: #F5F5F5;
-  --muted: #A7A7AB;
+  font: 15px/1.5 "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  /* MONOCHROME palette (M0084) — pearl / silver / smoke / graphite / obsidian / deep black */
+  --pearl: #F7F7F7;
+  --silver: #D8D8D8;
+  --smoke: #A0A0A0;
+  --graphite: #252525;
+  --obsidian: #101113;
+  --deep: #08090A;
+  /* Semantic roles */
+  --text: var(--pearl);
+  --muted: var(--smoke);
   --accent: var(--silver);
-  --surface: var(--graphite);
-  --border: var(--smoke);
+  --bg: var(--deep);
+  --surface: var(--obsidian);
+  --card: #17181A;
+  --line: #2C2C2E;
+  --line-strong: var(--silver);
+  --danger: #E0555C;
+  /* Spacing rhythm: 4 / 8 / 12 / 16 / 24 / 32 */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px;
+  /* Radii */
+  --r-control: 10px; --r-field: 14px; --r-card: 18px; --r-sheet: 22px; --r-pill: 999px;
+  /* Motion */
+  --dur-fast: 120ms; --dur-base: 180ms; --dur-slow: 280ms;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+[data-theme="light"] {
+  color-scheme: light;
+  --text: #08090A;
+  --muted: #6E6E70;
+  --accent: #252525;
+  --bg: #F7F7F7;
+  --surface: #FFFFFF;
+  --card: #FFFFFF;
+  --line: #D8D8D8;
+  --line-strong: #A0A0A0;
 }
 * { box-sizing: border-box }
-body { margin: 0; min-height: 100vh; background: var(--obsidian); color: var(--text); }
-main { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: clamp(24px, 5vh, 64px) 20px; text-align: center; background: var(--wallpaper, radial-gradient(ellipse at 50% 60%, var(--graphite) 0%, var(--obsidian) 70%)); }
-.hero { display: flex; flex-direction: column; align-items: center; gap: 16px; width: 100%; max-width: 560px; }
-.mark { width: 72px; height: 72px; margin: 0 auto 4px; }
+body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased; }
+main { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: clamp(24px, 6vh, 72px) 20px; text-align: center; background: var(--wallpaper, radial-gradient(ellipse 90% 70% at 50% 62%, var(--surface) 0%, var(--bg) 72%)); background-size: var(--wp-fit, cover); background-position: var(--wp-pos, center); }
+.hero { display: flex; flex-direction: column; align-items: center; gap: var(--s4); width: 100%; max-width: 600px; animation: hero-in var(--dur-slow) var(--ease); }
+@keyframes hero-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+
+/* Minimalist clock */
+.clock { font-size: clamp(28px, 4.4vw, 44px); font-weight: 200; letter-spacing: 0.04em; color: var(--text); font-variant-numeric: tabular-nums; line-height: 1; opacity: 0.92; }
+.clock .zone { display: block; font-size: 12px; font-weight: 400; letter-spacing: 0.22em; text-transform: uppercase; color: var(--muted); margin-top: var(--s2); }
+
+.mark { width: 64px; height: 64px; margin: var(--s2) auto 0; opacity: 0.95; }
 .mark svg { width: 100%; height: 100%; }
-h1 { font-size: clamp(36px, 7vw, 64px); letter-spacing: 0.28em; text-indent: 0.28em; line-height: 1.1; margin: 0; font-weight: 200; }
-.motto { margin: 0; color: var(--muted); letter-spacing: 0.18em; font-size: 13px; text-transform: uppercase; }
-.search { width: 100%; max-width: 520px; margin: 20px auto 0; display: flex; align-items: center; gap: 12px; padding: 6px 8px 6px 18px; border: 1px solid var(--border); border-radius: 30px; background: linear-gradient(180deg, var(--carbon) 0%, var(--obsidian) 100%); box-shadow: 0 2px 8px -2px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.03); transition: border-color 150ms, box-shadow 150ms; }
-.search:focus-within { border-color: var(--silver); box-shadow: 0 4px 16px -4px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.05), 0 0 0 2px var(--silver); }
-.search input { background: none; border: 0; min-width: 0; flex: 1; outline: 0; color: var(--text); }
+h1 { font-size: clamp(40px, 8vw, 76px); letter-spacing: 0.34em; text-indent: 0.34em; line-height: 1; margin: 0; font-weight: 200; }
+.motto { margin: 0; color: var(--muted); letter-spacing: 0.26em; font-size: 12px; text-transform: uppercase; }
+
+/* Premium search */
+.search { width: 100%; max-width: 540px; margin: var(--s5) auto 0; display: flex; align-items: center; gap: var(--s3); padding: var(--s2) var(--s2) var(--s2) var(--s5); border: 1px solid var(--line); border-radius: var(--r-pill); background: linear-gradient(180deg, var(--card) 0%, var(--surface) 100%); box-shadow: 0 10px 30px -12px rgba(0,0,0,0.7), inset 0 1px 0 rgba(255,255,255,0.05); transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-base) var(--ease), transform var(--dur-fast) var(--ease); }
+.search:hover { border-color: var(--line-strong); }
+.search:focus-within { border-color: var(--line-strong); box-shadow: 0 14px 40px -12px rgba(0,0,0,0.75), inset 0 1px 0 rgba(255,255,255,0.07), 0 0 0 3px rgba(216,216,216,0.18); }
+.search input { background: none; border: 0; min-width: 0; flex: 1; outline: 0; color: var(--text); font-size: 16px; }
 .search input::placeholder { color: var(--muted); }
 .search svg.icon { width: 22px; height: 22px; color: var(--muted); flex-shrink: 0; }
-.iconbtn { display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; transition: background 120ms, color 120ms; }
-.iconbtn:hover, .iconbtn:focus-visible { background: var(--smoke); color: var(--text); }
-.iconbtn:focus-visible { outline: 2px solid var(--silver); outline-offset: 2px; }
+.iconbtn { display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--muted); cursor: pointer; transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.iconbtn:hover, .iconbtn:focus-visible { background: var(--line); color: var(--text); }
+.iconbtn:focus-visible { outline: 2px solid var(--line-strong); outline-offset: 2px; }
 .iconbtn svg { width: 20px; height: 20px; }
+.search .iconbtn { background: var(--silver); color: var(--deep); }
+.search .iconbtn:hover { background: var(--pearl); color: var(--deep); }
+[data-theme="light"] .search .iconbtn { background: var(--graphite); color: var(--pearl); }
+[data-theme="light"] .search .iconbtn:hover { background: var(--deep); }
 
 /* Floating shortcuts island */
-.shortcuts-island { margin-top: 28px; padding: 12px 20px; display: inline-flex; align-items: center; gap: 8px; background: linear-gradient(180deg, rgba(255,255,255,0.06) 0%, rgba(255,255,255,0.02) 100%); border: 1px solid var(--border); border-radius: 999px; box-shadow: 0 8px 32px -8px rgba(0,0,0,0.7), inset 0 1px 0 rgba(255,255,255,0.04); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); animation: island-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.shortcuts-island { margin-top: var(--s6); padding: var(--s3) var(--s5); display: inline-flex; flex-wrap: wrap; justify-content: center; max-width: 100%; align-items: center; gap: var(--s2); background: linear-gradient(180deg, rgba(255,255,255,0.06) 0%, rgba(255,255,255,0.02) 100%); border: 1px solid var(--line); border-radius: var(--r-pill); box-shadow: 0 18px 48px -16px rgba(0,0,0,0.75), inset 0 1px 0 rgba(255,255,255,0.05); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); animation: island-in var(--dur-base) var(--ease); }
+[data-theme="light"] .shortcuts-island { background: linear-gradient(180deg, rgba(0,0,0,0.04) 0%, rgba(0,0,0,0.02) 100%); box-shadow: 0 18px 48px -20px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.6); }
 @keyframes island-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-.shortcuts-island .tile { display: grid; grid-auto-flow: column; align-items: center; gap: 8px; padding: 0 10px; height: 36px; min-width: 36px; border: 0; border-radius: 18px; background: transparent; color: var(--text); text-decoration: none; font-size: 13px; font-weight: 500; cursor: pointer; transition: background 120ms, transform 100ms; white-space: nowrap; }
-.shortcuts-island .tile:hover { background: var(--smoke); transform: scale(1.04); }
+.shortcuts-island .tile { display: grid; grid-auto-flow: column; align-items: center; gap: var(--s2); padding: 0 var(--s3); height: 40px; min-width: 40px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text); text-decoration: none; font-size: 13px; font-weight: 500; cursor: pointer; transition: background var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); white-space: nowrap; }
+.shortcuts-island .tile:hover { background: var(--line); transform: scale(1.04); }
 .shortcuts-island .tile:active { transform: scale(0.98); }
-.shortcuts-island .tile:focus-visible { outline: 2px solid var(--silver); outline-offset: 2px; }
-.shortcuts-island .glyph { width: 32px; height: 32px; border-radius: 10px; border: 1px solid var(--border); background: linear-gradient(180deg, var(--carbon) 0%, var(--graphite) 100%); display: grid; place-items: center; flex-shrink: 0; transition: border-color 120ms, transform 100ms; }
-.shortcuts-island .tile:hover .glyph { border-color: var(--silver); transform: scale(1.06); }
+.shortcuts-island .tile:focus-visible { outline: 2px solid var(--line-strong); outline-offset: 2px; }
+.shortcuts-island .glyph { width: 34px; height: 34px; border-radius: var(--r-control); border: 1px solid var(--line); background: linear-gradient(180deg, var(--card) 0%, var(--surface) 100%); display: grid; place-items: center; flex-shrink: 0; transition: border-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
+.shortcuts-island .tile:hover .glyph { border-color: var(--line-strong); transform: scale(1.06); }
 .shortcuts-island .tile svg.icon { width: 18px; height: 18px; stroke-width: 1.7; }
 .shortcuts-island .add-tile { color: var(--muted); font-weight: 500; }
-.shortcuts-island .add-tile:hover { color: var(--text); background: var(--smoke); }
-.shortcuts-island .add-tile .glyph { background: linear-gradient(180deg, var(--smoke) 0%, var(--carbon) 100%); }
+.shortcuts-island .add-tile:hover { color: var(--text); background: var(--line); }
+.shortcuts-island .add-tile .glyph { background: linear-gradient(180deg, var(--line) 0%, var(--card) 100%); }
 
-/* Wallpaper button */
-.wallpaper-btn { position: fixed; bottom: 24px; right: 24px; z-index: 10; }
-.wallpaper-btn .iconbtn { background: linear-gradient(180deg, var(--carbon) 0%, var(--graphite) 100%); border: 1px solid var(--border); box-shadow: 0 4px 16px -4px rgba(0,0,0,0.5); }
+/* Theme toggle + wallpaper button */
+.theme-btn { position: fixed; top: var(--s5); right: var(--s5); z-index: 10; }
+.theme-btn .iconbtn, .wallpaper-btn .iconbtn { background: linear-gradient(180deg, var(--card) 0%, var(--surface) 100%); border: 1px solid var(--line); box-shadow: 0 6px 20px -8px rgba(0,0,0,0.6); }
+.theme-btn .iconbtn:hover, .wallpaper-btn .iconbtn:hover { border-color: var(--line-strong); }
+.wallpaper-btn { position: fixed; bottom: var(--s5); right: var(--s5); z-index: 10; }
 
-/* Wallpaper dialog */
-dialog { width: min(480px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; overscroll-behavior: contain; background: var(--carbon); color: var(--text); border: 1px solid var(--border); border-radius: 20px; padding: 24px; box-shadow: 0 24px 64px -16px rgba(0,0,0,0.8); }
-dialog::backdrop { background: rgba(9,9,11,0.85); }
-dialog header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+/* Dialogs */
+dialog { width: min(480px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; overscroll-behavior: contain; background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-sheet); padding: var(--s5); box-shadow: 0 32px 80px -20px rgba(0,0,0,0.85); }
+dialog::backdrop { background: rgba(8,9,10,0.82); backdrop-filter: blur(2px); }
+dialog header { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); margin-bottom: var(--s2); }
 dialog h2 { font-size: 20px; font-weight: 400; margin: 0; letter-spacing: 0.02em; }
-dialog form { display: grid; gap: 14px; margin-top: 18px; }
+dialog form { display: grid; gap: var(--s4); margin-top: var(--s4); }
 label { text-align: left; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
-label input, label select { display: block; width: 100%; padding: 10px 14px; margin-top: 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--obsidian); color: var(--text); font: inherit; outline: none; transition: border-color 120ms, box-shadow 120ms; }
-label input:focus, label select:focus { border-color: var(--silver); box-shadow: 0 0 0 2px var(--silver); }
-.action { border: 0; background: var(--silver); color: var(--obsidian); padding: 12px; border-radius: 14px; font-weight: 600; font-size: 14px; cursor: pointer; transition: background 120ms, transform 80ms; }
-.action:hover { background: var(--text); }
+label input, label select { display: block; width: 100%; padding: var(--s3) var(--s4); margin-top: var(--s2); border: 1px solid var(--line); border-radius: var(--r-field); background: var(--bg); color: var(--text); font: inherit; text-transform: none; letter-spacing: normal; outline: none; transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease); }
+label input:focus, label select:focus { border-color: var(--line-strong); box-shadow: 0 0 0 3px rgba(216,216,216,0.18); }
+.action { border: 0; background: var(--silver); color: var(--deep); padding: var(--s3); border-radius: var(--r-field); font-weight: 600; font-size: 14px; cursor: pointer; transition: background var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
+.action:hover { background: var(--pearl); }
 .action:active { transform: scale(0.98); }
 .action:disabled { opacity: 0.4; cursor: not-allowed; }
-.action.secondary { background: var(--smoke); color: var(--text); }
-.action.secondary:hover { background: var(--border); }
-dialog .actions {
-  display: flex;
-  gap: 8px;
-  justify-content: flex-end;
-  position: sticky;
-  bottom: 0;
-  margin-top: 8px;
-  padding: 10px 0 2px;
-  background: linear-gradient(180deg, transparent 0%, var(--carbon) 35%);
-}
+.action.secondary { background: var(--line); color: var(--text); }
+.action.secondary:hover { background: var(--graphite); }
+dialog .actions { display: flex; gap: var(--s2); justify-content: flex-end; position: sticky; bottom: 0; margin-top: var(--s2); padding: var(--s3) 0 2px; background: linear-gradient(180deg, transparent 0%, var(--surface) 40%); }
 
 /* Wallpaper preview */
-.wallpaper-preview { position: relative; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--obsidian); }
+.wallpaper-preview { position: relative; border: 1px solid var(--line); border-radius: var(--r-field); overflow: hidden; background: var(--bg); }
 .wallpaper-preview img { width: 100%; height: 120px; object-fit: var(--wp-fit, cover); object-position: var(--wp-pos, center); opacity: var(--wp-opacity, 1); filter: brightness(var(--wp-brightness, 1)) contrast(var(--wp-contrast, 1)); }
 .wallpaper-preview .wp-overlay { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,var(--wp-darken-top,0)) 0%, rgba(0,0,0,var(--wp-darken-bottom,0)) 100%); pointer-events: none; }
 
-/* Shortcuts editor dialog */
-.saved { border-bottom: 1px solid var(--border); padding-bottom: 10px; font-size: 14px; }
-.saved .iconbtn { width: 32px; height: 32px; border-radius: 10px; }
-#rows { max-height: 30vh; overflow: auto; margin-top: 10px; padding-right: 4px; }
-#rows .saved-row { display: flex; align-items: center; justify-content: space-between; padding: 8px 4px; gap: 10px; }
-#rows .saved-row .iconbtn:hover, #rows .saved-row .iconbtn.armed { background: rgba(237,96,104,0.15); color: #ED6068; }
-#rows .saved-row .iconbtn.armed { background: rgba(237,96,104,0.28); }
+/* Shortcuts editor */
+.saved { border-bottom: 1px solid var(--line); padding-bottom: var(--s3); font-size: 14px; }
+.saved .iconbtn { width: 32px; height: 32px; border-radius: var(--r-control); }
+#rows { max-height: 30vh; overflow: auto; margin-top: var(--s3); padding-right: var(--s1); }
+#rows .saved-row { display: flex; align-items: center; justify-content: space-between; padding: var(--s2) var(--s1); gap: var(--s3); }
+#rows .saved-row .iconbtn:hover, #rows .saved-row .iconbtn.armed { background: rgba(224,85,92,0.15); color: var(--danger); }
+#rows .saved-row .iconbtn.armed { background: rgba(224,85,92,0.28); }
 #feedback { font-size: 12px; color: var(--muted); min-height: 16px; }
 
 svg.icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
 
+@media (max-height: 560px) { .clock { display: none } .mark { display: none } }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
-  .shortcuts-island { animation: none; }
-  .shortcuts-island .tile:hover, .shortcuts-island .tile:active,
-  .shortcuts-island .tile:hover .glyph, .action:active { transform: none; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+  .shortcuts-island, .hero { animation: none; }
+  .shortcuts-island .tile:hover, .shortcuts-island .tile:active, .shortcuts-island .tile:hover .glyph, .action:active { transform: none; }
 }
-
 @media (forced-colors: active) {
   .search, .glyph, .shortcuts-island { border: 1px solid CanvasText; }
   .shortcuts-island { background: Canvas; }
   .action { background: CanvasText; color: Canvas; }
-  .wallpaper-btn .iconbtn { background: Canvas; border: 1px solid CanvasText; }
+  .wallpaper-btn .iconbtn, .theme-btn .iconbtn { background: Canvas; border: 1px solid CanvasText; }
 }
 </style>
 <svg id="defs" xmlns="http://www.w3.org/2000/svg" style="display:none"><defs>
@@ -127,11 +152,14 @@ svg.icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-w
 <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
 <symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
 <symbol id="image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 17"/></symbol>
+<symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/></symbol>
+<symbol id="moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></symbol>
 <symbol id="rotate" viewBox="0 0 24 24"><path d="M2 12a10 10 0 1 1 20 0M22 12l-4 4M22 12l-4-4"/></symbol>
 <symbol id="reset" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M21 12a9 9 0 1 1-9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/></symbol>
 </defs></svg>
 <main>
 <section class="hero">
+<div class="clock" id="clock" aria-hidden="true"><span id="clock-time">--:--</span><span class="zone" id="clock-zone"></span></div>
 <div class="mark">@NORT_COMPASS@</div>
 <h1>NORT</h1>
 <p class="motto">More speed. Less waste.</p>
@@ -143,6 +171,7 @@ svg.icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-w
 <div class="shortcuts-island" id="shortcuts-island" aria-label="Quick shortcuts"></div>
 </section>
 </main>
+<button class="theme-btn iconbtn" id="theme-toggle" aria-label="Toggle theme"><svg class="icon"><use href="#moon"/></svg></button>
 <button class="wallpaper-btn iconbtn" id="wp-btn" aria-label="Wallpaper settings"><svg class="icon"><use href="#image"/></svg></button>
 <dialog id="wp-dialog"><header><h2>Wallpaper</h2><button class="iconbtn" id="wp-close" aria-label="Close"><svg class="icon"><use href="#x"/></svg></button></header>
 <form id="wp-form">

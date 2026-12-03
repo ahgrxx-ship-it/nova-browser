@@ -42,6 +42,22 @@ string(CONFIGURE "${NORT_NEW_TAB_TEMPLATE}" NORT_NEW_TAB_HTML @ONLY)
 string(REPLACE "action=\"https://duckduckgo.com/\"" "action=\"https://www.google.com/search\"" NORT_GOOGLE_TAB_HTML "${NORT_NEW_TAB_HTML}")
 string(REPLACE "<html lang=\"en\">" "<html lang=\"es\">" NORT_ES_TAB_HTML "${NORT_NEW_TAB_HTML}")
 string(REPLACE "<html lang=\"en\">" "<html lang=\"es\">" NORT_ES_GOOGLE_TAB_HTML "${NORT_GOOGLE_TAB_HTML}")
+# MSVC caps a single string literal near 16 KiB (C2026) and rejects adjacent raw
+# string chunks, so embed each Home resource as a comma-separated byte array with
+# an explicit NUL terminator instead.
+function(nort_embed_bytes var)
+  set(_tmp "${CMAKE_CURRENT_BINARY_DIR}/nort_embed_${var}.bin")
+  file(WRITE "${_tmp}" "${${var}}")
+  file(READ "${_tmp}" _hex HEX)
+  string(REGEX REPLACE "(..)" "0x\\1," _bytes "${_hex}")
+  string(REGEX REPLACE ",$" "" _bytes "${_bytes}")
+  set(${var} "${_bytes},0" PARENT_SCOPE)
+endfunction()
+nort_embed_bytes(NORT_NEW_TAB_HTML)
+nort_embed_bytes(NORT_GOOGLE_TAB_HTML)
+nort_embed_bytes(NORT_ES_TAB_HTML)
+nort_embed_bytes(NORT_ES_GOOGLE_TAB_HTML)
+nort_embed_bytes(NORT_HOME_SCRIPT)
 configure_file(resources/new_tab.h.in "${CMAKE_CURRENT_BINARY_DIR}/new_tab_html.h" @ONLY)
 # M0021/A2: interprocedural optimization for the C++ shell (the C++ analogue
 # of Rust thin LTO). Measured A/B; reverted here only if the measurement

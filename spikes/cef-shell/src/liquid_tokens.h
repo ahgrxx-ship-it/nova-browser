@@ -17,20 +17,25 @@
 namespace nort::liquid {
 
 // ---------------------------------------------------------------------------
-// Palette (Obsidian #09090B, Carbon #111113, Graphite #1B1B1E, Smoke #303034,
-//          Silver #D6D6D8, Text #F5F5F5, Muted #A7A7AB)
+// MONOCHROME palette (M0084). Founder art direction: pearl white, silver,
+// smoke grey, graphite, obsidian, deep black. No blue, no neon.
+//   Deep black  #08090A · Obsidian #101113 · Graphite #252525
+//   Smoke grey  #A0A0A0 · Silver   #D8D8D8 · Pearl    #F7F7F7
+// The historical Liquid names are kept as aliases so every existing call site
+// keeps compiling while the whole shell shifts to the MONOCHROME hues.
 // ---------------------------------------------------------------------------
-inline constexpr D2D1_COLOR_F kObsidian{0.035294f, 0.035294f, 0.043137f, 1.0f};   // #09090B
-inline constexpr D2D1_COLOR_F kCarbon{0.066667f, 0.066667f, 0.074510f, 1.0f};     // #111113
-inline constexpr D2D1_COLOR_F kGraphite{0.105882f, 0.105882f, 0.117647f, 1.0f};   // #1B1B1E
-inline constexpr D2D1_COLOR_F kSmoke{0.188235f, 0.188235f, 0.203922f, 1.0f};      // #303034
-inline constexpr D2D1_COLOR_F kSilver{0.839216f, 0.839216f, 0.847059f, 1.0f};     // #D6D6D8
-inline constexpr D2D1_COLOR_F kText{0.960784f, 0.960784f, 0.960784f, 1.0f};       // #F5F5F5
-inline constexpr D2D1_COLOR_F kMuted{0.654902f, 0.654902f, 0.670588f, 1.0f};      // #A7A7AB
+inline constexpr D2D1_COLOR_F kDeepBlack{0.031373f, 0.035294f, 0.039216f, 1.0f};  // #08090A
+inline constexpr D2D1_COLOR_F kObsidian{0.062745f, 0.066667f, 0.074510f, 1.0f};   // #101113
+inline constexpr D2D1_COLOR_F kCarbon{0.090196f, 0.094118f, 0.101961f, 1.0f};     // #17181A (derived)
+inline constexpr D2D1_COLOR_F kGraphite{0.145098f, 0.145098f, 0.145098f, 1.0f};   // #252525
+inline constexpr D2D1_COLOR_F kSmoke{0.172549f, 0.172549f, 0.180392f, 1.0f};      // #2C2C2E (elevated)
+inline constexpr D2D1_COLOR_F kSilver{0.847059f, 0.847059f, 0.847059f, 1.0f};     // #D8D8D8
+inline constexpr D2D1_COLOR_F kText{0.968627f, 0.968627f, 0.968627f, 1.0f};       // #F7F7F7
+inline constexpr D2D1_COLOR_F kMuted{0.627451f, 0.627451f, 0.627451f, 1.0f};      // #A0A0A0
 
 // Aliases for backward compatibility with existing code paths.
-inline constexpr D2D1_COLOR_F kCanvas = kObsidian;
-inline constexpr D2D1_COLOR_F kSurface = kCarbon;
+inline constexpr D2D1_COLOR_F kCanvas = kDeepBlack;
+inline constexpr D2D1_COLOR_F kSurface = kObsidian;
 inline constexpr D2D1_COLOR_F kCrystal = kGraphite;
 
 // Derived material layers.
@@ -56,6 +61,7 @@ inline constexpr COLORREF kSmokeRef = ToColorRef(kSmoke);
 inline constexpr COLORREF kSilverRef = ToColorRef(kSilver);
 inline constexpr COLORREF kTextRef = ToColorRef(kText);
 inline constexpr COLORREF kMutedRef = ToColorRef(kMuted);
+inline constexpr COLORREF kDeepBlackRef = ToColorRef(kDeepBlack);
 
 // Backward compatibility aliases.
 inline constexpr COLORREF kCanvasRef = kObsidianRef;
@@ -88,6 +94,39 @@ struct Metrics {
   static constexpr int kIslandIconSize = 20;
   static constexpr int kIslandGap = 8;
 };
+
+// ---------------------------------------------------------------------------
+// MONOCHROME scale (M0084). One coherent rhythm for every agent.
+// Spacing 4/8/12/16/24/32 · radii · motion durations · type.
+// ---------------------------------------------------------------------------
+struct Scale {
+  // Spacing (DIP @96): 4, 8, 12, 16, 24, 32.
+  static constexpr int kSpace1 = 4;
+  static constexpr int kSpace2 = 8;
+  static constexpr int kSpace3 = 12;
+  static constexpr int kSpace4 = 16;
+  static constexpr int kSpace5 = 24;
+  static constexpr int kSpace6 = 32;
+  // Radii.
+  static constexpr int kRadiusControl = 10;
+  static constexpr int kRadiusField = 12;
+  static constexpr int kRadiusCard = 16;
+  static constexpr int kRadiusSheet = 20;
+  static constexpr int kRadiusPill = 999;
+  // Motion (ms).
+  static constexpr int kDurInstant = 80;
+  static constexpr int kDurFast = 120;
+  static constexpr int kDurBase = 180;
+  static constexpr int kDurSlow = 280;
+  // Type scale (px @96).
+  static constexpr int kTypeCaption = 12;
+  static constexpr int kTypeBody = 15;
+  static constexpr int kTypeTitle = 20;
+  static constexpr int kTypeDisplay = 64;
+};
+
+// Windows-native modern type stack preferred by the MONOCHROME direction.
+inline constexpr wchar_t kFontFamily[] = L"\"Segoe UI Variable Display\", \"Segoe UI\", system-ui, sans-serif";
 
 // Material switches. A user can force the light material for low-end
 // machines with NORT_LIQUID=performance; the default is the full glass look.

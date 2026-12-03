@@ -1,6 +1,6 @@
 #pragma once
-inline char kNewTabHtml[] = R"NORT_HTML(@NORT_NEW_TAB_HTML@)NORT_HTML";
-inline char kGoogleTabHtml[] = R"NORT_HTML(@NORT_GOOGLE_TAB_HTML@)NORT_HTML";
-inline char kEsTabHtml[] = R"NORT_HTML(@NORT_ES_TAB_HTML@)NORT_HTML";
-inline char kEsGoogleTabHtml[] = R"NORT_HTML(@NORT_ES_GOOGLE_TAB_HTML@)NORT_HTML";
-inline char kHomeScript[] = R"NORT_SCRIPT(@NORT_HOME_SCRIPT@)NORT_SCRIPT";
+inline unsigned char kNewTabHtml[] = {@NORT_NEW_TAB_HTML@};
+inline unsigned char kGoogleTabHtml[] = {@NORT_GOOGLE_TAB_HTML@};
+inline unsigned char kEsTabHtml[] = {@NORT_ES_TAB_HTML@};
+inline unsigned char kEsGoogleTabHtml[] = {@NORT_ES_GOOGLE_TAB_HTML@};
+inline unsigned char kHomeScript[] = {@NORT_HOME_SCRIPT@};
