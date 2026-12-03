@@ -1,3 +1,6 @@
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include "liquid_paint.h"
 
 #include "liquid_tokens.h"

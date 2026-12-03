@@ -58,7 +58,7 @@ add_library(nort-spike SHARED src/cef_host.cpp src/cef_page_commands.cpp src/nat
   src/temporary_profile.cpp src/browser_data.cpp src/profiles.cpp src/package_access.cpp src/bookmark_import.cpp
   src/extension_folders.cpp src/text_prompt.cpp
   src/download_manager.cpp src/feather_engine.cpp src/trace_probe.cpp src/library_panel.cpp src/main_menu.cpp src/link_context_menu.cpp
-  src/privacy_panel.cpp src/liquid_paint.cpp src/liquid_material.cpp src/monochrome_tab.cpp src/monochrome_motion.cpp resources/main_menu.rc resources/library.rc resources/downloads.rc resources/profiles.rc resources/feather.rc resources/privacy.rc resources/prompt.rc)
+  src/privacy_panel.cpp src/liquid_paint.cpp src/liquid_material.cpp src/monochrome_tab.cpp src/monochrome_motion.cpp src/monochrome_control.cpp resources/main_menu.rc resources/library.rc resources/downloads.rc resources/profiles.rc resources/feather.rc resources/privacy.rc resources/prompt.rc)
 SET_LIBRARY_TARGET_PROPERTIES(nort-spike)
 target_compile_features(nort-spike PRIVATE cxx_std_20)
 set_target_properties(nort-spike PROPERTIES
@@ -169,6 +169,14 @@ target_include_directories(monochrome_motion_test PRIVATE src)
 target_link_libraries(monochrome_motion_test PRIVATE user32)
 add_test(NAME monochrome_motion COMMAND monochrome_motion_test)
 set_tests_properties(monochrome_motion PROPERTIES TIMEOUT 15)
+
+add_executable(monochrome_control_test tests/monochrome_control_test.cpp
+               src/monochrome_control.cpp src/liquid_paint.cpp)
+target_compile_features(monochrome_control_test PRIVATE cxx_std_20)
+target_include_directories(monochrome_control_test PRIVATE src)
+target_link_libraries(monochrome_control_test PRIVATE user32 d2d1 dwrite ole32)
+add_test(NAME monochrome_control COMMAND monochrome_control_test)
+set_tests_properties(monochrome_control PROPERTIES TIMEOUT 15)
 
 add_executable(extension_folders_test tests/extension_folders_test.cpp src/extension_folders.cpp)
 target_compile_features(extension_folders_test PRIVATE cxx_std_20)

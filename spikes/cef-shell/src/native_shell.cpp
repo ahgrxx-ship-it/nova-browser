@@ -10,6 +10,7 @@
 #include "liquid_tokens.h"
 #include "liquid_precision.h"
 #include "monochrome_motion.h"
+#include "monochrome_control.h"
 #include "monochrome_tab.h"
 
 #include <commctrl.h>
@@ -933,29 +934,46 @@ void NativeShell::DrawButton(const DRAWITEMSTRUCT& item) {
   const bool disabled = (item.itemState & ODS_DISABLED) != 0;
   const auto dc = item.hDC;
   const bool active = (item.itemState & ODS_SELECTED) != 0;
-  const COLORREF ink = high_contrast_ ? GetSysColor(disabled ? COLOR_GRAYTEXT :
-      active ? COLOR_HIGHLIGHTTEXT : COLOR_BTNTEXT) :
-      disabled ? kMuted : kText;
+  // M0088: one material for every control. The role decides how present the
+  // control is at rest; the state decides how much light it takes.
+  nort::monochrome::ControlState state;
+  state.role = (item.CtlID == kNewTab || item.CtlID == kLibrary)
+                   ? nort::monochrome::ControlRole::Capsule
+                   : nort::monochrome::ControlRole::Ghost;
+  state.hover = hover;
+  state.pressed = active;
+  state.disabled = disabled;
+  state.focused = (item.itemState & ODS_FOCUS) != 0;
+  state.active = item.CtlID == kFavorite && favorite_saved_;
+  const COLORREF ink = high_contrast_
+                           ? GetSysColor(disabled ? COLOR_GRAYTEXT
+                                          : active ? COLOR_HIGHLIGHTTEXT
+                                                   : COLOR_BTNTEXT)
+                           : nort::monochrome::ControlInk(state, false);
   if (high_contrast_) {
     PaintRect(dc, item.rcItem, GetSysColor(active ? COLOR_HIGHLIGHT : COLOR_BTNFACE));
   } else {
-    const bool in_field = item.CtlID == kFavorite || item.CtlID == kGo;
     RECT parent = item.rcItem;
     MapWindowPoints(item.hwndItem, window_, reinterpret_cast<POINT*>(&parent), 2);
     PaintChromeSlice(dc, item.rcItem, static_cast<float>(parent.top),
                      static_cast<float>(parent.bottom), dpi_);
-    if (hover || active || in_field) {
-      const auto radius = static_cast<float>(Px(10));
-      nort::liquid::SurfaceStyle style = in_field
-                                             ? nort::liquid::InsetSurface(radius)
-                                             : nort::liquid::CrystalSurface(radius);
-      if (!in_field && !active) {
-        style.top = D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.07f);
-        style.bottom = D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.03f);
-        style.border = D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.07f);
-      }
-      if (active && !in_field) style = nort::liquid::AccentSurface(radius);
-      nort::liquid::PaintSurface(dc, item.rcItem, style);
+    // The field's own actions sit on the field, so they use a ghost's light
+    // and never repaint the sunken surface underneath them.
+    RECT plate = item.rcItem;
+    InflateRect(&plate, -Px(2), -Px(3));
+    if (nort::monochrome::PaintsPlate(state)) {
+      nort::liquid::PaintSurface(
+          dc, plate,
+          nort::monochrome::ControlSurface(plate, state, cursor, Px(1)));
+    }
+    const float glow = nort::monochrome::FocusOpacity(state);
+    if (glow > 0.0f) {
+      RECT ring = item.rcItem;
+      InflateRect(&ring, -Px(1), -Px(2));
+      nort::liquid::PaintFocusGlow(
+          dc, ring,
+          static_cast<float>(nort::monochrome::ControlRadius(state.role, Px(1))),
+          glow);
     }
   }
   const auto glyph = [&] {
