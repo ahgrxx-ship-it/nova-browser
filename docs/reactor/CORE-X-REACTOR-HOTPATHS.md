@@ -39,8 +39,14 @@ Evidencia: `docs/reactor/evidence/` (ver `CHECKPOINT-066.md`).
    caliente → H2 confirmado.
 2. **Decisión de fix H2** (en orden, sin desactivar funcionalidades):
    a. H.264/empaquetado de códecs (KNOWN-ISSUES M014) → YouTube sirve H.264 con decode
-      HW D3D → el mayor salto posible. Requiere CEF con `proprietary_codecs` (evaluar
-      coste de build vs presupuesto; decisión del fundador si excede el alcance).
+      HW D3D → el mayor salto posible. **Viabilidad (research externo, Bloque 21)**:
+      las distribuciones binarias oficiales de CEF NO incluyen codecs propietarios;
+      exige rebuild de CEF con `is_official_build=true proprietary_codecs=true
+      ffmpeg_branding=Chrome` (godot-cef, cefpython#471, cef#3559). Build completo de
+      Chromium en esta máquina compartida (6 lógicas, lease de Fortress) = fuera de
+      presupuesto ahora; alternativas: prebuilt de terceros con la versión exacta
+      `156.0.32+g3d1f4ab+chromium-156.0.8078.109` (riesgo de cadena de suministro,
+      validar SHA-256) o escalado al fundador. **No usar sin aprobación.**
    b. Si (a) no es viable: investigar por qué `D3DVideoDecoder` no se usa para AV1 en
       esta GPU (correcto: sin NVDEC AV1) y si YouTube puede servir VP9 HW preferente
       sin desactivar AV1 (p. ej. capacidad declarada honesta según plataforma).
