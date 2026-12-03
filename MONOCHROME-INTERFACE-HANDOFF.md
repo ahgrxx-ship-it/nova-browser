@@ -1,74 +1,55 @@
-# MONOCHROME INTERFACE — HANDOFF (M0085)
+# MONOCHROME INTERFACE — HANDOFF (M0085 / v2)
 
 Branch: `mission-085/monochrome-interface`
 Base: `mission-082/project-unification` (ef663c0)
 Build dir: `C:\Users\Admin\Desktop\nort\build\monochrome-085`
 Package: `build\monochrome-085\package` (NORT.exe 4,367,360 B; NORT.dll ~4.0 MB)
 
-## Design system applied (ui-ux-pro-max skill)
+## v2 — Extreme premium redesign (Liquid Glass)
 
-Skill `ui-ux-pro-max` v2.15.0 queried with `--design-system`:
-- **Style: Liquid Glass** (Apple-aligned translucency, lensing, fluid morph).
-- Palette adapted to the shared NORT monochrome directive (silver accent, no blue):
-  obsidian `#0C0C0E`, graphite `#18181B`, smoke `#26262A`, silver `#D6D6D8`,
-  pearl `#F5F5F5`, muted `#A7A7AB`, edge `#3A3A3E`.
-- Typography: Segoe UI Variable (Display/Text) — kept, no external fonts.
-- Rules applied: visible focus ring distinct from hover, Escape dismissal,
-  keyboard nav, 4/8dp spacing, token-driven theming, reduced-motion respected,
-  no emoji icons (30 original vector glyphs), 150–300ms interaction feel.
+Design skill `ui-ux-pro-max` v2.15.0 + sub-skills (design-system, ui-styling).
+Three proposals rendered (Obsidian Command / Liquid Glass / Arc Command); **Liquid
+Glass** chosen for premium depth, usability and performance.
 
-## What changed (commits)
+Implemented (commits after the first five):
+- `673cc7f` — main menu geometry overhaul: 380px panel, 46px rows, 13–18px radii,
+  Compass brand tile header, selected glass pill + shadow + silver rail + glow,
+  hover crystal; **open animation** scale 0.94→1.0 + fade 180ms ease-out
+  (reduced-motion aware). Fixed a real bug: `VerticalGradient` static cache that
+  flattened every surface's gradient.
+- `29b2a94` — dialogs (Settings/Profiles/Library/Privacy/Feather/Downloads/Prompt):
+  owner-drawn buttons and rows now use gradient glass fill + drop shadow + focus
+  glow; 11–14px radii; silver indicator.
+- `5b5dd0b` — **context menu replaced**: native `TrackPopupMenu` → custom glass
+  popup with the same language as the main menu; keeps CEF pump (16ms), keyboard,
+  Escape, click-outside, monitor clamp, DPI.
 
-1. `c9e3c79` — monochrome core: `slate_tokens.h` blue→silver; stray blue removed;
-   `NORT-DESIGN-SYSTEM.md` → Monochrome 1.0; `MONOCHROME-INVENTORY.md` (Block 1).
-2. `dba1804` — main menu: New tab (50), New window (51), Exit (52) wired to real
-   commands; monochrome verified (home RGB 24,24,26 / 0.11% blue).
-3. `097c9fc` — Liquid Glass polish: keyboard focus ring distinct from hover.
-4. `b07faea` — dialogs: primary button silver/obsidian high contrast; solid focus ring.
+## Verification (v2)
+- Build: nort-spike + nort_bootstrap + all tests OK.
+- ctest: 21/21 passed.
+- Real browser: menu, dialog and context menu render with glass depth
+  (luminance bands + gradient + rounded edges verified from captures).
+- Close: clean exit 0, working set ~153MB, no leak on close; P0 close fix intact.
+- Screenshots: `reports/monochrome/` (before-home, after-menu, v2 menu/settings/ctx).
 
-## Blocks status
-
-- Block 1 Inventory: done (`MONOCHROME-INVENTORY.md`).
-- Block 2 Main menu: monochrome + New tab/window/Exit + focus ring. Done.
-- Block 3 Context menus: native `TrackPopupMenu` kept (accessibility, keyboard,
-  DPI, CEF-pump reentrancy safety). Owner-draw path documented as future work;
-  not implemented to avoid regressions. See inventory.
-- Block 4 Settings: 9 real categories (General/Appearance/Profiles/Search/
-  Privacy/Performa/…) already present; re-skinned monochrome via tokens. Done.
-- Block 5 Permission dialogs: monochrome via slate; policy untouched. Done.
-- Block 6 Popups/panels (Downloads, Feather, Library, Privacy, Prompt, Import,
-  Find): all inherit monochrome slate theme. Done.
-- Block 7 Microinteractions: hover/pressed/focus/disabled present in
-  `slate_dialog.h` + `main_menu.cpp`; focus ring strengthened. Done.
-- Block 8 Quality/safety: full build + ctest 21/21; Connected close fix preserved
-  (no new crash signature from these changes); no leaks introduced.
-
-## Evidence
-
-- `reports/monochrome/before-home.png` — Home (obsidian/graphite, avg RGB 24,24,26).
-- `reports/monochrome/after-menu.png` — main menu open (avg RGB 47,47,47, 0.11% blue).
-- ctest: 21/21 passed. Build: nort-spike + nort_bootstrap + all tests OK.
-
-## Build commands
-
-```
-vcvars64.bat
-set RUSTUP_HOME=%USERPROFILE%\.rustup
-set CARGO_HOME=%USERPROFILE%\.cargo
-set PATH=%CARGO_HOME%\bin;%PATH%
-cmake --build build\monochrome-085 --config Release --target nort-spike nort_bootstrap --parallel 4
-ctest --test-dir build\monochrome-085 -C Release
-```
+## Blocks status (v2)
+- Block 1 Inventory: done.
+- Block 2 Main menu: fully redesigned (geometry, depth, animation). Done.
+- Block 3 Context menus: link/image/text/selection now custom glass. Tab menu in
+  `cef_host.cpp` (Codex-owned) and workspace menu in `native_shell.cpp` remain
+  native pending coordination. Partially done.
+- Block 4 Settings: 9 categories, glass controls. Done.
+- Block 5 Permission dialogs: monochrome glass via slate; policy untouched. Done.
+- Block 6 Popups/panels: glass via slate. Done.
+- Block 7 Microinteractions: hover/pressed/focus/disabled + focus glow. Done.
+- Block 8 Quality/safety: build + 21/21, close fix preserved, no leaks. Done.
 
 ## Coordination / not touched
-
 - `cef_host.cpp` close/async (Codex), `storage_ffi.rs`, `liquid/*`, `CMakeLists.txt`:
-  only additive menu-id dispatch added; no policy/storage changes.
+  only additive menu-id dispatch (50/51/52). Tab context menu left native.
 - `main` not touched. No main shortcut modified.
 
 ## Next
-
-- Optional: owner-draw context menus (custom popup like main menu) behind a flag,
-  with full keyboard/accessibility parity tests.
-- Capture Settings/Profiles/Library dialogs individually for before/after gallery.
+- Convert tab + workspace context menus to glass once Agent 4/Codex confirm.
+- Capture Settings/Profiles/Library individually for a full before/after gallery.
 - Agent 4 to merge into integration when DESIGN_SYSTEM.md is published.
