@@ -366,6 +366,56 @@ mod tests {
         );
     }
 
+    /// The v10 migration has to attribute the rows written before it existed,
+    /// normalizing them exactly like a write does, and it must not fail on a
+    /// profile that only ever had one of the two tables.
+    #[test]
+    fn host_backfill_attributes_existing_rows_without_those_tables() {
+        let mut db = rusqlite::Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            "CREATE TABLE visits(id INTEGER PRIMARY KEY, url TEXT NOT NULL, title TEXT NOT NULL);
+             CREATE TABLE bookmarks(id INTEGER PRIMARY KEY, url TEXT NOT NULL, title TEXT NOT NULL);
+             INSERT INTO visits(url,title) VALUES('https://Example.com./a','One'),('chrome://settings/','Two');
+             INSERT INTO bookmarks(url,title) VALUES('https://a.example/b','Three');",
+        )
+        .unwrap();
+        let tx = db.transaction().unwrap();
+        migrate_hosts(&tx).unwrap();
+        tx.commit().unwrap();
+        let hosts: Vec<String> = db
+            .prepare("SELECT host FROM visits ORDER BY id")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(hosts, ["example.com", ""]);
+        assert_eq!(
+            db.query_row("SELECT host FROM bookmarks", [], |r| r.get::<_, String>(0))
+                .unwrap(),
+            "a.example"
+        );
+        let indexes: i64 = db
+            .query_row(
+                "SELECT count(*) FROM sqlite_master WHERE type='index'
+                 AND name IN ('idx_visits_host','idx_bookmarks_host')",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(indexes, 2);
+
+        // A profile with only visits still migrates.
+        let mut bare = rusqlite::Connection::open_in_memory().unwrap();
+        bare.execute_batch(
+            "CREATE TABLE visits(id INTEGER PRIMARY KEY, url TEXT NOT NULL, title TEXT NOT NULL);",
+        )
+        .unwrap();
+        let tx = bare.transaction().unwrap();
+        migrate_hosts(&tx).unwrap();
+        tx.commit().unwrap();
+    }
+
     /// A block older than the 2.048-row cache window must still reach the shell:
     /// otherwise the next prompt asks again about a decision already made.
     #[test]
