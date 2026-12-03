@@ -30,6 +30,7 @@ def main() -> None:
     panel = (root / "src" / "privacy_panel.cpp").read_text()
     resource = (root / "resources" / "privacy.rc").read_text()
     browser = (root / "src" / "browser_data.h").read_text()
+    host = (root / "src" / "cef_host.cpp").read_text()
 
     declared = dict(re.findall(r"#define\s+(PRV_\w+|IDD_PRIVACY)\s+(\d+)", header))
     values = list(declared.values())
@@ -62,6 +63,38 @@ def main() -> None:
                       "MaintenanceStats", "MaintenancePrune", "MaintenanceCompact"):
         if f"Op::{operation}" not in panel:
             raise SystemExit(f"the panel never sends {operation}")
+
+    # P0: a bounded management list cannot enforce every stored site decision.
+    # Both CEF paths must await an exact-host lookup, with document cancellation
+    # and a second liveness check after the nested user-confirmation loop.
+    if "StoredPermissions(" in host or "LoadPermissions(" in host:
+        raise SystemExit("permission decisions must not use a startup list cache")
+    queue = host.split("bool QueuePermissionLookup(", 1)[1].split(
+        "void ResolvePermissionLookup(", 1
+    )[0]
+    for required in ("BrowserData::Op::PrivacyGet", "CefString(lookup->host)",
+                     "kPendingPermissionLimit", "PermissionLookupAlive(*lookup)"):
+        if required not in queue:
+            raise SystemExit(f"exact permission lookup lacks {required}")
+    for callback in ("OnRequestMediaAccessPermission", "OnShowPermissionPrompt"):
+        body = host.split(f"bool {callback}(", 1)[1].split("\n  }", 1)[0]
+        if "QueuePermissionLookup(std::move(lookup), requesting_origin)" not in body:
+            raise SystemExit(f"{callback} bypasses authoritative storage lookup")
+    alive = host.split("bool PermissionLookupAlive(", 1)[1].split("\n  }", 1)[0]
+    for required in ("lookup.cancelled", "shutting_down_", "IsSame(lookup.browser)",
+                     "GetFrameByIdentifier(lookup.frame_id)", "lookup.frame_url", "lookup.origin"):
+        if required not in alive:
+            raise SystemExit(f"permission liveness check lacks {required}")
+    resolve = host.split("void ResolvePermissionLookup(", 1)[1].split("\n  }", 1)[0]
+    if resolve.count("PermissionLookupAlive(lookup)") < 3:
+        raise SystemExit("permission grant must revalidate document after prompting")
+    for callback in ("OnBeforeClose", "OnBeforeBrowse"):
+        body = host.split(f"{callback}(", 1)[1].split("\n  }", 1)[0]
+        if "CancelPermissionLookups(" not in body:
+            raise SystemExit(f"{callback} leaves permission callbacks alive")
+    dismissed = host.split("void OnDismissPermissionPrompt(", 1)[1].split("\n  }", 1)[0]
+    if "lookup->completed = true" not in dismissed or "lookup->prompt = nullptr" not in dismissed:
+        raise SystemExit("dismissed CEF prompts must never receive a second reply")
 
     print("privacy_panel_contract: ok")
 

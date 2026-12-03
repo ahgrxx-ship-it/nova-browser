@@ -68,6 +68,10 @@ jobs:
         working-directory: spikes/cef-shell
         run: python3 tests/ffi_operations_test.py .
 
+      - name: Process-tree accounting contracts
+        working-directory: spikes/cef-shell
+        run: python3 tests/test_cpu_tree_accounting.py
+
       - name: Privacy panel contract
         working-directory: spikes/cef-shell
         run: python3 tests/privacy_panel_contract_test.py .

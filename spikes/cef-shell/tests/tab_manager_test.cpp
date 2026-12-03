@@ -318,16 +318,19 @@ int main() {
   {
     TabManager saved;
     saved.Add(1); saved.Add(2);
-    if (!Check(saved.RestoreGroups({TabGroup{7, L"Research", 2, true},
-                                    TabGroup{9, L"Media", 4, false}}),
+    const std::vector<TabGroup> saved_groups{
+        TabGroup{7, L"Research", 2, true}, TabGroup{9, L"Media", 4, false}};
+    if (!Check(saved.RestoreGroups(saved_groups),
                "restore a saved group registry")) return 1;
     if (!Check(saved.FindGroup(7)->collapsed && saved.FindGroup(9)->color == 4 &&
                saved.CreateGroup(L"Next", 0) == 10,
                "restored groups keep ids and continue numbering")) return 1;
     if (!Check(saved.AssignGroup(1, 7) && saved.GroupOf(1) == 7,
                "assign a restored group")) return 1;
-    if (!Check(saved.RestoreWorkspaces({Workspace{L"Study", WorkspaceKind::Study,
-            {TabSeed{L"A", L"https://a.example/", true, 7}}}}) &&
+    const std::vector<Workspace> saved_workspaces{
+        Workspace{L"Study", WorkspaceKind::Study,
+                  {TabSeed{L"A", L"https://a.example/", true, 7}}}};
+    if (!Check(saved.RestoreWorkspaces(saved_workspaces) &&
                saved.Workspaces().size() == 1 && saved.Workspaces()[0].tabs[0].group == 7,
                "restore a saved workspace")) return 1;
     std::vector<int> added;
@@ -336,17 +339,27 @@ int main() {
                "a restored workspace opens with its pinned grouped tab")) return 1;
     TabManager bad;
     bad.Add(1);
-    if (!Check(!bad.RestoreGroups({TabGroup{0, L"x", 1, false}}) &&
-               !bad.RestoreGroups({TabGroup{5, L"", 1, false}}) &&
-               !bad.RestoreGroups({TabGroup{5, L"x", 1, false},
-                                   TabGroup{5, L"y", 1, false}}) &&
-               !bad.RestoreGroups(std::vector<TabGroup>(25, TabGroup{1, L"g", 0, false})) &&
+    const std::vector<TabGroup> invalid_id{TabGroup{0, L"x", 1, false}};
+    const std::vector<TabGroup> invalid_name{TabGroup{5, L"", 1, false}};
+    const std::vector<TabGroup> duplicate_ids{
+        TabGroup{5, L"x", 1, false}, TabGroup{5, L"y", 1, false}};
+    const std::vector<TabGroup> too_many_groups(25, TabGroup{1, L"g", 0, false});
+    if (!Check(!bad.RestoreGroups(invalid_id) &&
+               !bad.RestoreGroups(invalid_name) &&
+               !bad.RestoreGroups(duplicate_ids) &&
+               !bad.RestoreGroups(too_many_groups) &&
                bad.Groups().empty(),
                "malformed group registries are rejected without mutating")) return 1;
-    if (!Check(!bad.RestoreWorkspaces({Workspace{L"", WorkspaceKind::Custom, {}}}) &&
-               !bad.RestoreWorkspaces({Workspace{L"Empty", WorkspaceKind::Custom, {}}}) &&
-               !bad.RestoreWorkspaces({Workspace{L"Dup", WorkspaceKind::Custom, {TabSeed{}}},
-                                       Workspace{L"Dup", WorkspaceKind::Custom, {TabSeed{}}}}) &&
+    const std::vector<Workspace> unnamed_workspace{
+        Workspace{L"", WorkspaceKind::Custom, {}}};
+    const std::vector<Workspace> empty_workspace{
+        Workspace{L"Empty", WorkspaceKind::Custom, {}}};
+    const std::vector<Workspace> duplicate_workspaces{
+        Workspace{L"Dup", WorkspaceKind::Custom, {TabSeed{}}},
+        Workspace{L"Dup", WorkspaceKind::Custom, {TabSeed{}}}};
+    if (!Check(!bad.RestoreWorkspaces(unnamed_workspace) &&
+               !bad.RestoreWorkspaces(empty_workspace) &&
+               !bad.RestoreWorkspaces(duplicate_workspaces) &&
                bad.Workspaces().empty(),
                "malformed workspaces are rejected without mutating")) return 1;
   }

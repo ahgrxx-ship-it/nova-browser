@@ -97,8 +97,9 @@ pub fn get(db: &Connection, host: &str) -> rusqlite::Result<Permissions> {
     Ok(found.unwrap_or_else(|| Permissions::or_ask(&host)))
 }
 
-/// Every stored row, newest first, for the browser's in-memory permission
-/// cache. Bounded so a huge profile cannot stall startup.
+/// A bounded list for permission management UIs. This is not an authoritative
+/// permission cache: requests must use `get` for their exact host, including
+/// sites older than this window.
 pub fn all(db: &Connection) -> rusqlite::Result<Vec<Permissions>> {
     let mut statement = db.prepare(
         "SELECT host,camera,microphone,location,notifications FROM site_permissions
@@ -391,6 +392,29 @@ mod tests {
         assert_eq!(host_of("https://[::1]:9/x").as_deref(), Some("::1"));
         assert!(host_of("https://user:pass@example.com/").is_none());
         assert!(host_of("file:///etc").is_none());
+    }
+
+    #[test]
+    fn exact_lookup_preserves_old_blocks_outside_the_management_window() {
+        let mut db = Connection::open_in_memory().unwrap();
+        let tx = db.transaction().unwrap();
+        migrate(&tx).unwrap();
+        tx.execute_batch(
+            "WITH RECURSIVE n(i) AS (VALUES(0) UNION ALL SELECT i+1 FROM n WHERE i<4999)
+             INSERT INTO site_permissions(host,camera,updated_at)
+             SELECT 'site-' || i || '.example',2,i FROM n;",
+        )
+        .unwrap();
+        tx.commit().unwrap();
+        let listed = all(&db).unwrap();
+        assert_eq!(listed.len(), 2048);
+        assert!(!listed.iter().any(|row| row.host == "site-0.example"));
+        let oldest = get(&db, "SITE-0.EXAMPLE.").unwrap();
+        assert_eq!(oldest.camera, BLOCK);
+        assert_eq!(oldest.microphone, ASK);
+        assert_eq!(get(&db, "site-4999.example").unwrap().camera, BLOCK);
+        assert_eq!(get(&db, "new.example").unwrap().camera, ASK);
+        assert!(get(&db, "https://site-0.example").is_err());
     }
 
     #[test]
