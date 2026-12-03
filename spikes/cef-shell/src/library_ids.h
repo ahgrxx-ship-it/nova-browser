@@ -17,3 +17,6 @@
 #define LIB_FOLDER_LABEL 4124
 
 #define LIB_EXPORT 4125
+
+#define LIB_SUBTITLE 4126
+#define LIB_EMPTY 4127
