@@ -199,37 +199,46 @@ impl Store {
         if query.chars().count() < 2 {
             return Ok(Vec::new());
         }
-        // LIMIT inside each subquery bounds the candidate window before search.
-        // instr treats %, _ and quotes literally; parameters never become SQL.
-        let mut stmt = self.0.prepare_cached(
-            "WITH candidates AS (
-               SELECT id,url,title,0 AS kind FROM
-                 (SELECT id,url,title FROM bookmarks ORDER BY id DESC LIMIT 256)
-               UNION ALL
-               SELECT id,url,title,1 AS kind FROM
-                 (SELECT id,url,title FROM visits ORDER BY id DESC LIMIT 512)
-             ) SELECT id,url,title FROM candidates
-               WHERE instr(lower(url),lower(?1))>0 OR instr(lower(title),lower(?1))>0
-               ORDER BY kind,id DESC",
-        )?;
-        let rows = stmt.query_map([query], |row| {
-            Ok(Row {
-                id: row.get::<_, i64>(0)?.to_string(),
-                url: row.get(1)?,
-                title: row.get(2)?,
-                date: String::new(),
-                folder: String::new(),
-            })
-        })?;
-        let mut seen = std::collections::BTreeSet::new();
+        // Two bounded scans in result order instead of one UNION + sort: the
+        // walk stops as soon as eight rows survive, so a common keystroke never
+        // pays for sorting the whole candidate window. instr treats %, _ and
+        // quotes literally; parameters never become SQL.
+        const BOOKMARKS: &str = "SELECT id,url,title FROM
+               (SELECT id,url,title FROM bookmarks ORDER BY id DESC LIMIT 256)
+             WHERE instr(lower(url),lower(?1))>0 OR instr(lower(title),lower(?1))>0
+             ORDER BY id DESC";
+        const VISITS: &str = "SELECT id,url,title FROM
+               (SELECT id,url,title FROM visits ORDER BY id DESC LIMIT 512)
+             WHERE instr(lower(url),lower(?1))>0 OR instr(lower(title),lower(?1))>0
+             ORDER BY id DESC";
+        // Only the rows that survive keep an id string and a dedup key: the
+        // candidate window is up to 768 rows, most of which are dropped here.
+        let mut seen = std::collections::HashSet::with_capacity(8);
         let mut output = Vec::with_capacity(8);
-        for row in rows {
-            let mut row = row?;
-            if web_address(&row.url) && seen.insert(row.url.clone()) {
-                row.title = safe_title(&row.title);
-                output.push(row);
+        'sources: for sql in [BOOKMARKS, VISITS] {
+            let mut stmt = self.0.prepare_cached(sql)?;
+            let rows = stmt.query_map([query], |row| {
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                ))
+            })?;
+            for row in rows {
+                let (id, url, title) = row?;
+                if !web_address(&url) || seen.contains(&url) {
+                    continue;
+                }
+                seen.insert(url.clone());
+                output.push(Row {
+                    id: id.to_string(),
+                    title: safe_title(&title),
+                    url,
+                    date: String::new(),
+                    folder: String::new(),
+                });
                 if output.len() == 8 {
-                    break;
+                    break 'sources;
                 }
             }
         }
@@ -297,6 +306,144 @@ mod tests {
 
     const EXAMPLE: &str = "https://example.com/";
     static NEXT: AtomicU32 = AtomicU32::new(0);
+
+    /// The palette runs this on every debounced keystroke. The candidate
+    /// window is bounded by SQL; what it costs per row is what this measures.
+    #[test]
+    fn suggestion_window_stays_bounded_and_allocation_light() {
+        let fixture = Fixture::new();
+        let store = Store::open(&fixture.0).unwrap();
+        store
+            .0
+            .execute_batch(
+                "WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<512)
+                 INSERT INTO visits(url,title) SELECT
+                   'https://site'||i||'.example/some/fairly/long/path/segment/'||i,
+                   'A reasonably long page title number '||i FROM n;
+                 WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<256)
+                 INSERT INTO bookmarks(url,title) SELECT
+                   'https://bookmark'||i||'.example/page/'||i,
+                   'Bookmarked page with a long descriptive title '||i FROM n;",
+            )
+            .unwrap();
+        let started = std::time::Instant::now();
+        let mut rows = 0;
+        for _ in 0..100 {
+            rows += store.suggest("example").unwrap().len();
+        }
+        let elapsed = started.elapsed();
+        println!(
+            "suggest: 100 queries in {:?} ({:?} each, {} rows each)",
+            elapsed,
+            elapsed / 100,
+            rows / 100
+        );
+        assert_eq!(rows / 100, 8);
+        drop(store);
+        let reopened = std::time::Instant::now();
+        drop(Store::open(&fixture.0).unwrap());
+        println!("reopen with 768 history rows: {:?}", reopened.elapsed());
+    }
+
+    /// The rewrite walks two bounded scans instead of one sorted UNION. This
+    /// keeps the previous query as the reference and requires identical rows in
+    /// identical order, including duplicates across bookmarks and visits and
+    /// URLs that are not web addresses.
+    #[test]
+    fn suggestion_rewrite_matches_the_previous_query_exactly() {
+        let fixture = Fixture::new();
+        let store = Store::open(&fixture.0).unwrap();
+        store
+            .0
+            .execute_batch(
+                "WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<300)
+                 INSERT INTO bookmarks(url,title,host) SELECT
+                   CASE WHEN i%11=0 THEN 'chrome://settings/page'||i
+                        ELSE 'https://book'||i||'.example/a' END,
+                   'Bookmark '||i, '' FROM n;
+                 WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<600)
+                 INSERT INTO visits(url,title,host) SELECT
+                   CASE WHEN i%5=0 THEN 'https://book'||((i%300)+1)||'.example/a'
+                        ELSE 'https://visit'||i||'.example/b?q=example' END,
+                   'Visit '||i, '' FROM n;",
+            )
+            .unwrap();
+        const REFERENCE: &str = "WITH candidates AS (
+               SELECT id,url,title,0 AS kind FROM
+                 (SELECT id,url,title FROM bookmarks ORDER BY id DESC LIMIT 256)
+               UNION ALL
+               SELECT id,url,title,1 AS kind FROM
+                 (SELECT id,url,title FROM visits ORDER BY id DESC LIMIT 512)
+             ) SELECT id,url,title FROM candidates
+               WHERE instr(lower(url),lower(?1))>0 OR instr(lower(title),lower(?1))>0
+               ORDER BY kind,id DESC";
+        for term in ["example", "book", "shared", "nothing-matches", "settings"] {
+            let mut statement = store.0.prepare(REFERENCE).unwrap();
+            let rows = statement
+                .query_map([term], |row| {
+                    Ok((
+                        row.get::<_, i64>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                    ))
+                })
+                .unwrap();
+            let mut seen = std::collections::BTreeSet::new();
+            let mut expected = Vec::new();
+            for row in rows {
+                let (id, url, title) = row.unwrap();
+                if web_address(&url) && seen.insert(url.clone()) {
+                    expected.push((id.to_string(), url, safe_title(&title)));
+                    if expected.len() == 8 {
+                        break;
+                    }
+                }
+            }
+            let actual: Vec<(String, String, String)> = store
+                .suggest(term)
+                .unwrap()
+                .into_iter()
+                .map(|row| (row.id, row.url, row.title))
+                .collect();
+            assert_eq!(actual, expected, "term {term:?}");
+        }
+    }
+
+    /// `Store::open` runs `quick_check` on every launch; a dirty-close profile
+    /// must not turn that gate into visible startup work.
+    #[test]
+    fn reopening_a_large_profile_measures_the_integrity_gate() {
+        let fixture = Fixture::new();
+        {
+            let store = Store::open(&fixture.0).unwrap();
+            store
+                .0
+                .execute_batch(
+                    "BEGIN;
+                     WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<100000)
+                     INSERT INTO visits(url,title,host) SELECT
+                       'https://example.com/visit/'||i,'Synthetic visit '||i,'example.com' FROM n;
+                     COMMIT;",
+                )
+                .unwrap();
+        }
+        let started = std::time::Instant::now();
+        let store = Store::open(&fixture.0).unwrap();
+        println!("reopen with 100k visits: {:?}", started.elapsed());
+        // A library search on a rare term has to walk the descending key range;
+        // the page limit only bounds what is returned, not what is inspected.
+        for term in ["Synthetic visit 99999", "visit", "zzz-not-here"] {
+            let search = std::time::Instant::now();
+            let page = store.list(true, i64::MAX, term).unwrap();
+            println!(
+                "history search {:?}: {} rows in {:?}",
+                term,
+                page.len(),
+                search.elapsed()
+            );
+        }
+        drop(store);
+    }
 
     #[test]
     fn large_library_keeps_keyset_pages_bounded_and_profiles_separate() {

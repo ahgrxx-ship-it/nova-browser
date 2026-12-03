@@ -1,5 +1,21 @@
 # NORT Browser agent guide
 
+## OVERSEER active-session coordination
+
+- Active integration branch: `mission-068/atlas-nemesis`; keep `main` untouched.
+  REBIRTH `a1aabda` remains the last promoted build until new gates pass.
+- Codex primarily reviews, dispatches concrete follow-up tasks through existing
+  agent chats, integrates and compiles. A finished report is REVIEW, not success.
+- Use `tools/overseer/overseer.py` on demand. Private session/task evidence lives
+  at `<Desktop>/nort/reports/overseer`; sanitized checkpoints are `OVERSEER-*.md`.
+  Record actual observations; a reservation or new commit never proves execution.
+- Respect the exclusive build/benchmark lease. Expiry is not permission to start
+  a competing job; verify completion before explicitly releasing it.
+- Temporary provider failures wait at least three minutes with backoff; explicit
+  quota exhaustion is not retried until renewed. No paid model/account changes.
+- `pause` stops new assignments/leases. No resident service, Windows autostart or
+  claim of supervision after the active Codex session has ended.
+
 ## REBIRTH shared workspace
 
 - Official development checkout: `<Desktop>/NORT/source` (Windows may display
