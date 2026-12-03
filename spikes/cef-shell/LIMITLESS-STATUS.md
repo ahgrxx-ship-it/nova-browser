@@ -19,6 +19,7 @@ priorizados, con la solución aplicada en esta rama:
 | A4 | El host de cada visita/favorito no se guardaba, así que cualquier consulta por sitio tenía que re-parsear URLs. | esquema v9 | **Corregido**: columnas `host` + índices (v10), con backfill único en la migración |
 | A5 | `migrate_hosts` debe tolerar perfiles mínimos sin `visits` o sin `bookmarks`. | dos tests de esquema v2 fallaron al implementarlo | **Corregido**: comprueba `sqlite_master` antes de alterar e indexar |
 | A6 | El import de favoritos insertaba sin host, dejando filas invisibles al inventario. | `migration::apply` | **Corregido**: calcula el host en la misma inserción |
+| A7 | La caché de permisos del arranque se corta en 2048 filas: con 5.000 sitios guardados solo se cargan 2.048, así que un BLOCK antiguo no se aplica y el sitio vuelve a preguntar. | test nuevo `loading_the_permission_cache_is_cheap_at_scale`: `2048 of 5000 kept` en 7,16 ms | **Medido y documentado**; la corrección (consulta por host al preguntar) queda en L-10 porque necesita validación en Windows antes de tocar callbacks de CEF |
 
 Descartado tras revisar (no era desperdicio): `suggest` ya limita candidatos
 (256 favoritos / 512 visitas) y usa `prepare_cached`; `list` ya pagina por

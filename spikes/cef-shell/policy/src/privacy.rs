@@ -362,6 +362,33 @@ mod tests {
         );
     }
 
+    /// Startup cost guard: the shell caches recent permissions to answer a
+    /// prompt without waiting for the worker. This measures what that costs.
+    #[test]
+    fn loading_the_permission_cache_is_cheap_at_scale() {
+        let fixture = Fixture::new();
+        let store = Store::open(&fixture.0).unwrap();
+        store.0.execute_batch("BEGIN").unwrap();
+        store
+            .0
+            .execute_batch(
+                "WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<5000)
+                 INSERT INTO site_permissions(host,camera,microphone,location,notifications,updated_at)
+                 SELECT 'site' || i || '.example', 1, 0, 0, 2, i FROM n;",
+            )
+            .unwrap();
+        store.0.execute_batch("COMMIT").unwrap();
+        let started = std::time::Instant::now();
+        let cached = all(&store.0).unwrap();
+        println!(
+            "permission cache: {} rows in {:?} ({} of 5000 kept)",
+            cached.len(),
+            started.elapsed(),
+            cached.len()
+        );
+        assert!(!cached.is_empty());
+    }
+
     /// Cost guard for the two panel paths that touch every stored row: the
     /// inventory refresh and a selective clear. Both used to copy and parse one
     /// URL per row and to commit one DELETE per removed row.

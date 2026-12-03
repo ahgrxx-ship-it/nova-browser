@@ -17,7 +17,7 @@ CI observable o código que aún no existe; nunca se marca como hecho sin prueba
 
 | ID | Problema | Evidencia | Paso concreto |
 |---|---|---|---|
-| L-10 | `PrivacyList` carga **todas** las filas de permisos en el arranque para poblar la caché del shell. Con miles de sitios es trabajo y JSON por lanzamiento. | `LoadPermissions()` en `cef_host.cpp`; `privacy::all` | Medir `privacy::all` con 5.000 sitios; si pesa, resolver por host bajo demanda conservando la caché actual como respaldo |
+| L-10 | `PrivacyList` corta la caché en 2048 filas: **medido 2048 de 5000** y 7,16 ms por arranque. Un BLOCK fuera de esa ventana no se aplica y el sitio vuelve a preguntar. | `loading_the_permission_cache_is_cheap_at_scale`; `LoadPermissions()` en `cef_host.cpp` | Resolver por host al preguntar, aplazando la respuesta del callback hasta que llegue `PrivacyGet`; solo cuando la caché falla, y cancelando los callbacks aplazados al cerrar. Requiere prueba en Windows antes de integrarse |
 | L-11 | `SaveSession` serializa y escribe la sesión en cada cambio de pestaña activa (el payload cambia solo por el índice activo). | `RefreshActive` → `SaveSession`; `sessions::save` | Comparar payload contra el guardado y omitir escrituras que solo cambian `active`; medir con 50 pestañas |
 | L-12 | `recovery::open_or_recover` + `quick_check` en cada arranque sobre perfiles grandes: coste O(páginas). | `Store::open` | Medir con 100 MB de base; si es visible, limitar la comprobación completa a cierres sucios |
 | L-13 | `suggest` ordena candidatos y deduplica con `BTreeSet<String>`; el límite ya acota a 512, pero cada URL aceptada se clona. | `storage::suggest` | Deduplicar por hash o reutilizar el `String` del row |
