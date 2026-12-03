@@ -6,6 +6,7 @@ use std::{
     panic::{catch_unwind, AssertUnwindSafe},
     path::PathBuf,
     sync::{
+        atomic::{AtomicBool, Ordering},
         mpsc::{self, Receiver},
         Arc, Mutex, OnceLock,
     },
@@ -105,6 +106,10 @@ struct Request {
 pub struct Worker {
     commands: Arc<crate::scheduler::Scheduler<Request>>,
     replies: Receiver<String>,
+    // One wakeup covers every reply produced until the shell drains the queue:
+    // the consumer clears it before its final empty check, so a reply produced
+    // after that point always posts its own message.
+    wake: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -155,6 +160,8 @@ impl Worker {
         let commands = Arc::new(crate::scheduler::Scheduler::<Request>::new(128));
         let requests = commands.clone();
         let (responses, replies) = mpsc::sync_channel(128);
+        let wake = Arc::new(AtomicBool::new(false));
+        let worker_wake = wake.clone();
         let thread = thread::Builder::new()
             .name("nort-storage".into())
             .spawn(move || {
@@ -321,7 +328,9 @@ impl Worker {
                             reply["ok"] = true.into();
                         }
                     }
-                    if responses.send(reply.to_string()).is_ok() {
+                    if responses.send(reply.to_string()).is_ok()
+                        && !worker_wake.swap(true, Ordering::SeqCst)
+                    {
                         notify(context);
                     }
                 }
@@ -329,6 +338,7 @@ impl Worker {
         Ok(Self {
             commands,
             replies,
+            wake,
             thread: Some(thread),
         })
     }
@@ -472,29 +482,60 @@ pub unsafe extern "C" fn nort_storage_request(
 
 /// A reply slice is valid only inside this synchronous callback. The callback
 /// must not unwind across the boundary. No registry lock is held during it.
+///
+/// Wakeups are coalesced: the worker posts one message per drained batch. To
+/// keep that from losing replies, the flag is cleared *before* the final empty
+/// check, so a reply produced after the clear always posts a new message.
 #[no_mangle]
 pub unsafe extern "C" fn nort_storage_poll(
     worker: *mut Worker,
     read: ReadReply,
     context: *mut c_void,
 ) -> bool {
-    catch_unwind(AssertUnwindSafe(|| {
-        let reply = {
-            let registry = registry().lock().unwrap_or_else(|e| e.into_inner());
-            let Some(entry) = registry.workers.get(&(worker as usize)) else {
-                return false;
-            };
-            if entry.owner != thread::current().id() {
-                return false;
+    // Popping is done under the registry lock; the caller's callback runs after
+    // it is released.
+    enum Popped {
+        Reply(String),
+        Empty(Arc<AtomicBool>),
+    }
+    fn pop(worker: *mut Worker) -> Option<Popped> {
+        let registry = registry().lock().unwrap_or_else(|e| e.into_inner());
+        let entry = registry.workers.get(&(worker as usize))?;
+        if entry.owner != thread::current().id() {
+            return None;
+        }
+        Some(match entry.worker.replies.try_recv() {
+            Ok(reply) => {
+                entry.worker.commands.complete();
+                Popped::Reply(reply)
             }
-            let Ok(reply) = entry.worker.replies.try_recv() else {
-                return false;
-            };
-            entry.worker.commands.complete();
-            reply
+            Err(_) => Popped::Empty(entry.worker.wake.clone()),
+        })
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        let reply = match pop(worker) {
+            Some(Popped::Reply(reply)) => Some(reply),
+            Some(Popped::Empty(wake)) => {
+                // Clear before the second check: a reply produced after this
+                // point sees a loose flag and posts its own message, so the
+                // coalesced wakeup can never be consumed without a drain.
+                wake.store(false, Ordering::SeqCst);
+                // One produced between the empty pop and the clear coalesced
+                // into the flag just cleared; deliver it now.
+                match pop(worker) {
+                    Some(Popped::Reply(reply)) => Some(reply),
+                    Some(Popped::Empty(_)) | None => None,
+                }
+            }
+            None => None,
         };
-        read(context, reply.as_ptr(), reply.len());
-        true
+        match reply {
+            Some(reply) => {
+                read(context, reply.as_ptr(), reply.len());
+                true
+            }
+            None => false,
+        }
     }))
     .unwrap_or(false)
 }
@@ -666,5 +707,161 @@ mod boundary_tests {
             ));
             nort_storage_stop(std::ptr::null_mut());
         }
+    }
+
+    // Per-worker counters: tests run in parallel, so a global counter would mix
+    // wakeups from unrelated workers.
+    struct Counters {
+        wakes: AtomicUsize,
+        delivered: AtomicUsize,
+    }
+
+    extern "C" fn count_notify(context: usize) {
+        // SAFETY: the test passes the address of a leaked Counters as context.
+        let counters = unsafe { &*(context as *const Counters) };
+        counters.wakes.fetch_add(1, Ordering::SeqCst);
+    }
+
+    extern "C" fn count_read(context: *mut c_void, _: *const u8, _: usize) {
+        // SAFETY: the test passes the address of a leaked Counters as context.
+        let counters = unsafe { &*(context as *const Counters) };
+        counters.delivered.fetch_add(1, Ordering::SeqCst);
+    }
+
+    fn start_counting_fixture() -> (PathBuf, *mut Worker, &'static Counters) {
+        let counters: &'static Counters = Box::leak(Box::new(Counters {
+            wakes: AtomicUsize::new(0),
+            delivered: AtomicUsize::new(0),
+        }));
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let directory = std::env::temp_dir().join(format!(
+            "nort-wake-{}-{stamp}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::create_dir(&directory).unwrap();
+        let path: Vec<u16> = directory.to_string_lossy().encode_utf16().collect();
+        // SAFETY: path is a live UTF-16 allocation for its exact length; the
+        // counting callbacks stay callable until the worker is stopped.
+        let worker = unsafe {
+            nort_storage_start(
+                path.as_ptr(),
+                path.len(),
+                count_notify,
+                counters as *const Counters as usize,
+            )
+        };
+        assert!(!worker.is_null());
+        (directory, worker, counters)
+    }
+
+    /// Drains every reply that is ready and returns how many were delivered.
+    fn drain(worker: *mut Worker, counters: &Counters) -> usize {
+        let before = counters.delivered.load(Ordering::SeqCst);
+        // SAFETY: owner thread, live worker and the same leaked counters.
+        while unsafe {
+            nort_storage_poll(
+                worker,
+                count_read,
+                counters as *const Counters as *mut c_void,
+            )
+        } {}
+        counters.delivered.load(Ordering::SeqCst) - before
+    }
+
+    /// A short burst must not post one wakeup per reply: the shell drains the
+    /// whole queue from a single message.
+    #[test]
+    fn reply_burst_posts_coalesced_wakeups() {
+        let (directory, worker, counters) = start_counting_fixture();
+        let mut accepted = 0;
+        // The bounded queue stops accepting when it is full; that is the burst.
+        while unsafe { check_request(worker) } {
+            accepted += 1;
+            if accepted == 128 {
+                break;
+            }
+        }
+        assert!(accepted > 1, "burst was only {accepted} requests");
+        // Nothing has been drained yet, so the wakeup flag can have posted at
+        // most one message no matter how many replies the worker produced. Wait
+        // for that first wakeup instead of guessing how long the worker needs:
+        // once one has arrived, any further reply must reuse it.
+        let waited = std::time::Instant::now();
+        while counters.wakes.load(Ordering::SeqCst) == 0
+            && waited.elapsed() < std::time::Duration::from_secs(10)
+        {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        let wakes = counters.wakes.load(Ordering::SeqCst);
+        println!("wakeups before the first drain: {wakes} for {accepted} replies");
+        assert_eq!(
+            wakes, 1,
+            "{wakes} wakeups for {accepted} replies before any drain"
+        );
+        let mut delivered = 0;
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while delivered < accepted && std::time::Instant::now() < deadline {
+            delivered += drain(worker, counters);
+        }
+        assert_eq!(delivered, accepted);
+        unsafe { nort_storage_stop(worker) };
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    /// After the queue is drained the flag must re-arm, or a later reply would
+    /// sit unread until something else happened to post a message.
+    #[test]
+    fn a_reply_after_a_drain_posts_another_wakeup() {
+        let (directory, worker, counters) = start_counting_fixture();
+        assert!(unsafe { check_request(worker) });
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        let mut delivered = 0;
+        while delivered == 0 && std::time::Instant::now() < deadline {
+            delivered += drain(worker, counters);
+        }
+        assert_eq!(delivered, 1);
+        let before = counters.wakes.load(Ordering::SeqCst);
+        assert!(unsafe { check_request(worker) });
+        let mut second = 0;
+        while second == 0 && std::time::Instant::now() < deadline {
+            second += drain(worker, counters);
+        }
+        assert_eq!(second, 1);
+        assert!(
+            counters.wakes.load(Ordering::SeqCst) > before,
+            "wakeup did not re-arm"
+        );
+        unsafe { nort_storage_stop(worker) };
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    /// Producing and draining at the same time must never lose a reply: the
+    /// consumer clears the wakeup flag before its final empty check.
+    #[test]
+    fn concurrent_production_and_drain_lose_nothing() {
+        let (directory, worker, counters) = start_counting_fixture();
+        let mut accepted = 0;
+        let mut delivered = 0;
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        for _ in 0..8 {
+            while unsafe { check_request(worker) } {
+                accepted += 1;
+            }
+            delivered += drain(worker, counters);
+        }
+        while delivered < accepted && std::time::Instant::now() < deadline {
+            delivered += drain(worker, counters);
+            if delivered < accepted {
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+        }
+        assert!(accepted > 0);
+        assert_eq!(delivered, accepted, "a reply was lost");
+        unsafe { nort_storage_stop(worker) };
+        std::fs::remove_dir_all(directory).unwrap();
     }
 }
