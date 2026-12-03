@@ -89,6 +89,10 @@ Problemas que **no** se tocaron a propósito:
 - `docs/monochrome/preview.html`: prueba de diseño autocontenida con las cinco
   superficies y ambos esquemas, con los mismos tokens y medidas. **No** es una
   captura del navegador en ejecución.
+- Capturas renderizadas desde esa página en el navegador de este entorno, a 560 px de
+  ancho (vista estrecha, que también comprueba el bloque 8):
+  `docs/monochrome/captures/pearl.png` y `docs/monochrome/captures/obsidian.png`.
+  Son capturas de la prueba de diseño, **no** de NORT en Windows.
 - La verificación nativa queda pendiente en Windows (ver abajo).
 
 ## Verificación ejecutada
