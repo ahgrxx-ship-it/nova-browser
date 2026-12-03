@@ -116,6 +116,11 @@ class TabManager {
 
   // Reorders inside the tab's own block (pinned or unpinned) and is reversible.
   bool Move(int id, std::size_t index);
+  // Identifier of the tab a dragged tab would land on when the pointer is over
+  // a strip position. The answer is expressed as an anchor so the shell never
+  // has to reproduce the pinned block rules: move |id| before |anchor|, or to
+  // the end when |anchor| is 0.
+  int DropAnchor(int id, std::size_t position) const;
   void SortByTitle();
   void SortByAddress();
 

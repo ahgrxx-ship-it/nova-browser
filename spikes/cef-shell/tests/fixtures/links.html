@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NORT · link interaction fixture</title>
+<style>
+  body { font: 14px/1.5 system-ui, sans-serif; margin: 24px; }
+  section { margin-bottom: 28px; }
+  h2 { font-size: 15px; font-weight: 600; margin: 0 0 8px; }
+  a, img { display: inline-block; margin: 4px 8px 4px 0; }
+  .plain { max-width: 640px; }
+</style>
+</head>
+<body>
+<h1>Link interaction fixture (M0071)</h1>
+<p class="plain" id="intro">
+  Every control below is a real anchor. The probe records which case a click
+  hits so a measurement can name the interaction it measured.
+</p>
+
+<section>
+  <h2>1 · Plain links</h2>
+  <a data-case="plain" href="page-a.html">Plain link A</a>
+  <a data-case="plain" href="page-b.html">Plain link B</a>
+</section>
+
+<section>
+  <h2>2 · target=_blank</h2>
+  <a data-case="blank" href="page-a.html" target="_blank">Blank link</a>
+  <a data-case="blank" href="page-b.html" target="_blank" rel="noopener">Blank link, noopener</a>
+</section>
+
+<section>
+  <h2>3 · Named target (OAuth-shaped)</h2>
+  <a data-case="named" href="page-a.html" target="oauth">Named target</a>
+</section>
+
+<section>
+  <h2>4 · Script-opened</h2>
+  <a data-case="window-open" href="#" id="open-script">window.open on click</a>
+  <a data-case="prevent-default" href="page-a.html" id="prevent">preventDefault + open</a>
+</section>
+
+<section>
+  <h2>5 · Links the shell must not touch</h2>
+  <a data-case="javascript" href="javascript:void(0)">javascript: link</a>
+  <a data-case="mailto" href="mailto:test@example.com">mailto link</a>
+  <a data-case="fragment" href="#intro">Fragment link</a>
+</section>
+
+<section>
+  <h2>6 · Images</h2>
+  <a data-case="image-in-link" href="page-a.html"><img src="pixel.svg" width="64" height="64" alt="in link"></a>
+  <img data-case="image" src="pixel.svg" width="64" height="64" alt="bare">
+</section>
+
+<section>
+  <h2>7 · Text for selection</h2>
+  <p class="plain">Select this sentence, then right-click it: the menu must offer
+  Copy and the page address, and must not offer link commands.</p>
+</section>
+
+<script>
+  document.getElementById('open-script').addEventListener('click', function (event) {
+    event.preventDefault();
+    window.open('page-a.html', '_blank');
+  });
+  document.getElementById('prevent').addEventListener('click', function (event) {
+    event.preventDefault();
+    window.open('page-b.html', '_blank');
+  });
+</script>
+</body>
+</html>
