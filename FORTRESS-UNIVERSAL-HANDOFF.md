@@ -12,11 +12,12 @@ Rama `mission-073/fortress-universal`. Base integrada `origin/integration/limitl
 3. (este branch) merge `integration/limitless-supremacy` + fix `OnBeforePopupAborted`
    (ocultar en Chrome runtime, mismo criterio que OnBeforeClose).
 
-## Estado validado (build titan-candidate, CEF 156)
+## Estado validado (build titan-candidate, CEF 156) — branch fusionado revalidado
 
-- CTest 16/16 · Connected 2/2 · Alloy 2/2 · permission --connected exit 0 · drenaje <300 ms.
+- CTest **17/17** · Connected **2/2** · Alloy **2/2** · permission --connected **exit 0** · drenaje <100 ms.
 - VP9 1080p sostenido 45 s: árbol media **1.47% / p95 2.85% / p99 3.62%**, 1706 frames, 0 dropped.
 - AV1 1080p: media 7.91% / p95 10.32% (decode software, GTX1650 sin AV1 HW).
+- Exp 1 (GPU raster/zero-copy): sin mejora (1.61%→1.67%), descartado/revertido (`EXPERIMENTS-LOG.md`).
 - Matriz: H.264/AAC no; VP9/AV1 sí.
 
 ## Fase 6 — OAuth (Abacus.AI Google/Apple)
