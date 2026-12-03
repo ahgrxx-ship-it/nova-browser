@@ -60,6 +60,12 @@ INT_PTR CALLBACK Proc(HWND dialog, UINT message, WPARAM wparam, LPARAM lparam) {
   }
   if (!prompt) return FALSE;
   switch (message) {
+    case WM_ERASEBKGND: {
+      RECT area{};
+      GetClientRect(dialog, &area);
+      nort::mono::Backdrop(reinterpret_cast<HDC>(wparam), area, prompt->theme->palette);
+      return TRUE;
+    }
     case WM_DRAWITEM:
       prompt->theme->Button(*reinterpret_cast<DRAWITEMSTRUCT*>(lparam));
       return TRUE;

@@ -20,6 +20,8 @@ INT_PTR CALLBACK MigrationDialog(HWND dlg,UINT message,WPARAM wp,LPARAM lp) {
     SetDlgItemTextW(dlg,IDCANCEL,NortText(L"Cancel",L"Cancelar"));return TRUE;
   }
   if(!theme)return FALSE;
+  if(message==WM_ERASEBKGND){RECT area{};GetClientRect(dlg,&area);
+    nort::mono::Backdrop(reinterpret_cast<HDC>(wp),area,theme->palette);return TRUE;}
   if(const auto color=theme->Colors(message,wp,lp,371))return color;
   if(message==WM_DRAWITEM){theme->Button(*reinterpret_cast<DRAWITEMSTRUCT*>(lp));return TRUE;}
   if(message==WM_CLOSE){EndDialog(dlg,IDCANCEL);return TRUE;}
@@ -63,6 +65,8 @@ INT_PTR CALLBACK PreviewDialog(HWND dlg, UINT message, WPARAM wp, LPARAM lp) {
     return TRUE;
   }
   if (!review) return FALSE;
+  if (message==WM_ERASEBKGND) { RECT area{}; GetClientRect(dlg,&area);
+    nort::mono::Backdrop(reinterpret_cast<HDC>(wp),area,review->theme.palette); return TRUE; }
   if (const auto color=review->theme.Colors(message,wp,lp,131)) return color;
   if (message==WM_DRAWITEM) {
     const auto& d=*reinterpret_cast<DRAWITEMSTRUCT*>(lp);

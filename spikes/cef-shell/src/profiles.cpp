@@ -12,6 +12,7 @@
 
 namespace fs = std::filesystem;
 namespace {
+namespace mono = ::nort::mono;
 fs::path root, current;
 std::wstring active;
 constexpr auto kDefault = L"default";
@@ -190,9 +191,24 @@ INT_PTR CALLBACK ProfileDialog(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
     if (d.CtlType==ODT_BUTTON) picker->theme.Button(d);
     else if (d.CtlID==111 && d.itemID<picker->ids.size()) {
       const auto& id=picker->ids[d.itemID];
-      const auto detail = id==active ? NortText(L"Active profile",L"Perfil activo") :
-          (id==picker->next ? NortText(L"Next start",L"Próximo inicio") : NortText(L"Local profile",L"Perfil local"));
-      picker->theme.Row(d,slate::RowText(d.hwndItem,d.itemID),detail,true);
+      const auto name=slate::RowText(d.hwndItem,d.itemID);
+      const bool is_active=id==active;
+      const bool is_next=id==picker->next;
+      const auto detail = is_active ? NortText(L"Active profile",L"Perfil activo") :
+          (is_next ? NortText(L"Next start",L"Próximo inicio") : NortText(L"Local profile",L"Perfil local"));
+      const auto badge = is_active ? NortText(L"Active",L"Activo") :
+          (is_next ? NortText(L"Next",L"Siguiente") : std::wstring());
+      RECT r=d.rcItem;
+      mono::RowState state;
+      state.selected=(d.itemState & ODS_SELECTED)!=0;
+      state.hovered=slate::Hot(d.hwndItem);
+      state.focused=(d.itemState & ODS_FOCUS)!=0;
+      mono::Fill(d.hDC,r,picker->theme.palette.canvas);
+      InflateRect(&r,-slate::Px(d.hwndItem,2),0);
+      mono::ListRow(d.hDC,r,state,name,detail,badge,
+                    is_active?mono::Tone::Success:mono::Tone::Neutral,{},
+                    picker->theme.palette,picker->theme.fonts,
+                    static_cast<int>(GetDpiForWindow(d.hwndItem)));
     }
     return TRUE;
   }
@@ -278,33 +294,61 @@ void PaintWelcome(const DRAWITEMSTRUCT& d,const Welcome& w) {
   const int size=slate::Px(ctl,rail ? 32 : 68);
   auto icon=static_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(32512),
       IMAGE_ICON, size,size, LR_SHARED));
+  const int dpi=static_cast<int>(GetDpiForWindow(ctl));
+  const auto& fonts=w.theme.fonts;
   if (rail) {
-    if (icon) DrawIconEx(dc,pad,pad,icon,size,size,0,nullptr,DI_NORMAL);
-    RECT brand{pad+size+slate::Px(ctl,7),pad,width-pad,pad+size};
-    slate::Text(dc,L"NORT",brand,fg);
-    for (int i=0;i<4;++i) {
-      const int row=slate::Px(ctl,36);
-      RECT box{slate::Px(ctl,8),2*pad+size+row*i,width-slate::Px(ctl,8),2*pad+size+row*(i+1)-slate::Px(ctl,3)};
-      COLORREF color=fg;
-      if (i==w.page) {
-        const auto fill=hc ? GetSysColor(COLOR_HIGHLIGHT) : palette.selected;
-        slate::Rounded(dc,box,fill,fill,slate::Px(ctl,10));
-        if (hc) color=GetSysColor(COLOR_HIGHLIGHTTEXT);
-      } else if (!hc) color=palette.inkSoft;
-      const int cx=box.left+pad, cy=(box.bottom+box.top)/2, radius=slate::Px(ctl,3);
-      const auto previous=SelectObject(dc,GetStockObject(DC_PEN));
-      const auto brush=SelectObject(dc,GetStockObject(DC_BRUSH));
-      SetDCPenColor(dc,color); SetDCBrushColor(dc,i<=w.page ? color : bg);
-      Ellipse(dc,cx-radius,cy-radius,cx+radius+1,cy+radius+1);
-      SelectObject(dc,brush); SelectObject(dc,previous);
-      box.left=cx+pad;
-      slate::Text(dc,steps[i].Get(w.es),box,color);
+    if (!hc) {
+      RECT edge{d.rcItem.right-1,d.rcItem.top,d.rcItem.right,d.rcItem.bottom};
+      mono::Fill(dc,edge,palette.line);
     }
+    const int logo=slate::Px(ctl,28);
+    RECT tile{pad,pad,pad+logo,pad+logo};
+    if (!hc) mono::Elevated(dc,tile,palette,dpi,false,mono::Radius::kRow);
+    if (icon) DrawIconEx(dc,tile.left+slate::Px(ctl,4),tile.top+slate::Px(ctl,4),icon,
+                         logo-slate::Px(ctl,8),logo-slate::Px(ctl,8),0,nullptr,DI_NORMAL);
+    RECT brand{tile.right+slate::Px(ctl,8),tile.top-slate::Px(ctl,2),width-pad,tile.top+slate::Px(ctl,15)};
+    mono::Label(dc,L"NORT",brand,fg,fonts.body,DT_SINGLELINE|DT_VCENTER|DT_LEFT);
+    RECT tag{brand.left,brand.bottom-slate::Px(ctl,1),width-pad,tile.top+slate::Px(ctl,27)};
+    mono::Label(dc,L"MONOCHROME",tag,hc?fg:palette.inkMuted,fonts.caption,
+                DT_SINGLELINE|DT_TOP|DT_LEFT);
+    const mono::Icon marks[4]={mono::Icon::Home,mono::Icon::Star,mono::Icon::Sliders,mono::Icon::Check};
+    const int step=slate::Px(ctl,34);
+    int top=tile.bottom+slate::Px(ctl,22);
+    for (int i=0;i<4;++i) {
+      RECT box{slate::Px(ctl,8),top,width-slate::Px(ctl,8),top+step};
+      mono::NavRow(dc,box,steps[i].Get(w.es),marks[i],i==w.page,false,palette,fonts,dpi);
+      top+=step+slate::Px(ctl,4);
+    }
+    RECT track{pad,height-pad-slate::Px(ctl,8),width-pad,height-pad-slate::Px(ctl,5)};
+    mono::Rounded(dc,track,hc?GetSysColor(COLOR_BTNFACE):palette.smoke,
+                  hc?GetSysColor(COLOR_WINDOWTEXT):palette.smoke,2);
+    RECT done=track;
+    done.right=track.left+(track.right-track.left)*(w.page+1)/4;
+    mono::Rounded(dc,done,hc?GetSysColor(COLOR_HIGHLIGHT):palette.accent,
+                  hc?GetSysColor(COLOR_HIGHLIGHT):palette.accent,2);
+    RECT foot{pad,track.top-slate::Px(ctl,18),width-pad,track.top-slate::Px(ctl,4)};
+    const std::wstring position=L"STEP "+std::to_wstring(w.page+1)+L" / 4";
+    mono::Label(dc,position,foot,hc?fg:palette.inkMuted,fonts.caption,
+                DT_SINGLELINE|DT_VCENTER|DT_LEFT);
   } else {
-    const int x=(width-size)/2, top=std::max(0,(height-size-slate::Px(ctl,44))/2);
-    if (icon) DrawIconEx(dc,x,top,icon,size,size,0,nullptr,DI_NORMAL);
-    RECT motto{0,top+size+slate::Px(ctl,6),width,height};
-    slate::Text(dc,L"More speed. Less waste.",motto,fg,DT_TOP|DT_CENTER|DT_SINGLELINE);
+    mono::Fill(dc,d.rcItem,hc?GetSysColor(COLOR_WINDOW):palette.canvas);
+    RECT card=d.rcItem;
+    InflateRect(&card,-slate::Px(ctl,10),-slate::Px(ctl,6));
+    if (!hc) mono::Glass(dc,card,palette,dpi);
+    const int mark=slate::Px(ctl,44);
+    RECT tile{(card.left+card.right-mark)/2,card.top+slate::Px(ctl,9),0,0};
+    tile.right=tile.left+mark; tile.bottom=tile.top+mark;
+    if (!hc) mono::Elevated(dc,tile,palette,dpi,true,mono::Radius::kRow);
+    if (icon) DrawIconEx(dc,tile.left+slate::Px(ctl,8),tile.top+slate::Px(ctl,8),icon,
+                         mark-slate::Px(ctl,16),mark-slate::Px(ctl,16),0,nullptr,DI_NORMAL);
+    RECT word{card.left+slate::Px(ctl,8),tile.bottom+slate::Px(ctl,4),
+              card.right-slate::Px(ctl,8),tile.bottom+slate::Px(ctl,22)};
+    mono::Label(dc,L"NORT",word,hc?fg:palette.ink,fonts.title,
+                DT_SINGLELINE|DT_VCENTER|DT_CENTER);
+    RECT motto{card.left+slate::Px(ctl,8),word.bottom,card.right-slate::Px(ctl,8),
+               word.bottom+slate::Px(ctl,15)};
+    mono::Label(dc,L"More speed. Less waste.",motto,hc?fg:palette.inkMuted,fonts.caption,
+                DT_SINGLELINE|DT_VCENTER|DT_CENTER);
   }
   RestoreDC(dc,saved);
 }
@@ -370,6 +414,11 @@ INT_PTR CALLBACK WelcomeDialog(HWND dlg,UINT msg,WPARAM wp,LPARAM lp) {
     else if (d.CtlID==141 || d.CtlID==143) PaintWelcome(d,*w);
     return TRUE;
   }
+  if (msg==WM_ERASEBKGND) {
+    RECT area{}; GetClientRect(dlg,&area);
+    mono::Backdrop(reinterpret_cast<HDC>(wp),area,w->theme.palette);
+    return TRUE;
+  }
   if (msg!=WM_COMMAND) return FALSE;
   const int cmd=LOWORD(wp);
   if (cmd==IDCANCEL) { EndDialog(dlg,IDCANCEL); return TRUE; }
@@ -412,6 +461,22 @@ INT_PTR CALLBACK WelcomeDialog(HWND dlg,UINT msg,WPARAM wp,LPARAM lp) {
   WelcomePage(dlg,*w);
   SetFocus(GetDlgItem(dlg,w->page==2 ? 112 : IDOK));
   return TRUE;
+}
+
+// One vector mark per settings category, so the index reads at a glance. The
+// numbers are the stable page ids, not the visible order.
+mono::Icon PageIcon(int page) {
+  switch (page) {
+    case 0: return mono::Icon::Home;
+    case 1: return mono::Icon::Palette;
+    case 2: return mono::Icon::User;
+    case 3: return mono::Icon::Search;
+    case 4: return mono::Icon::Shield;
+    case 5: return mono::Icon::Download;
+    case 6: return mono::Icon::Clock;
+    case 7: return mono::Icon::Globe;
+    default: return mono::Icon::Info;
+  }
 }
 
 struct Settings {
@@ -463,8 +528,21 @@ INT_PTR CALLBACK SettingsDialog(HWND dlg,UINT msg,WPARAM wp,LPARAM lp) {
   if (msg==WM_DRAWITEM) {
     const auto& d=*reinterpret_cast<DRAWITEMSTRUCT*>(lp);
     if (d.CtlType==ODT_BUTTON) s->theme.Button(d);
-    else if (d.CtlType==ODT_LISTBOX && d.itemID!=static_cast<UINT>(-1))
-      s->theme.Row(d,slate::RowText(d.hwndItem,d.itemID));
+    else if (d.CtlType==ODT_LISTBOX && d.itemID!=static_cast<UINT>(-1)) {
+      const auto label=slate::RowText(d.hwndItem,d.itemID);
+      if (d.CtlID==161) {
+        constexpr int pages=static_cast<int>(sizeof(setting_pages)/sizeof(setting_pages[0]));
+        const int page=d.itemID<static_cast<UINT>(pages) ? setting_pages[d.itemID] : 0;
+        s->theme.NavRow(d,label,PageIcon(page));
+      } else {
+        s->theme.Row(d,label);
+      }
+    }
+    return TRUE;
+  }
+  if (msg==WM_ERASEBKGND) {
+    RECT area{}; GetClientRect(dlg,&area);
+    mono::Backdrop(reinterpret_cast<HDC>(wp),area,s->theme.palette);
     return TRUE;
   }
   if (msg!=WM_COMMAND) return FALSE;
