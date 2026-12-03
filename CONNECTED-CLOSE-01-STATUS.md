@@ -1,50 +1,39 @@
-# CONNECTED-CLOSE-01 — Análisis y parche (Agente 2 · M0065)
+# CONNECTED-CLOSE-01 — Causa raíz y corrección (Agente 2 · M0065)
 
-Rama `mission-065/fortress-titan`. Sin tocar `main`, acceso directo, seguridad ni los
-permisos async de Codex en `cef_host.cpp`.
+Rama `mission-065/fortress-titan`. Base integrada `origin/mission-068/atlas-nemesis`
+(permisos async de Codex intactos). Build propio `nort/build/titan-candidate`.
 
-## Reproducción (referencia)
+## Causa raíz (probada)
 
-`tests/smoke.ps1 -Persistent -Connected -CrossOriginRedirects`, ciclo1 stage=close-tab
-expected2 observedunavailable controlValidFalse. SDK156. `DoClose` solo Alloy.
+En el runtime Chrome (`CEF_RUNTIME_STYLE_CHROME` + `SetAsChild`), cada pestaña es una
+**Chrome child window** que CEF posee. Al cerrar una pestaña, `OnBeforeClose` llamaba
+`DestroyWindow(container)` (el STATIC padre) mientras CEF aún lo referenciaba →
+**access violation en libcef.dll (0xC0000005, offset fijo 0x257b0a9)**. Mismo crash en
+close-tab y en shutdown. No era la condición de tabs (mi parche defensivo a1cba82 era
+insuficiente).
 
-## Flujo de cierre (leído en source)
+Evidencia: WER Application Error 1000, módulo libcef.dll, 0xC0000005; log de instrumentación
+mostrando el último callback antes del crash. Con la destrucción de container desactivada,
+el ciclo Connected pasa completo → confirma que `DestroyWindow(container)` es la causa.
 
-1. `CloseBrowserTab(id)` → `AfterTransfersClose` → `browser->GetHost()->CloseBrowser(false)`.
-2. `DoClose(browser)` → `shell_.PostTabClose(id)` y **devuelve true** (cancela el cierre
-   por defecto de CEF sobre el shell).
-3. UI: `kFinishTabCloseMessage` → `FinishTabClose(id)` → `DestroyWindow(container)`.
-4. `OnBeforeClose(browser)` → borra entrada, `DestroyWindow(container)`, quita tab y, si
-   `tabs_.Tabs()` queda vacío, `shell_.Destroy()` + `CefQuitMessageLoop()`.
+## Corrección
 
-## Hipótesis descartadas (con evidencia)
+- `OnBeforeClose`: en Chrome runtime **no** se destruye el container; se `ShowWindow(SW_HIDE)`
+  (CEF lo libera con el cierre del shell). Alloy conserva la destrucción sínbrica.
+- La destrucción del shell se **difiere** vía `PostDestroyShell()` (nuevo mensaje
+  `kDestroyShellMessage`) → `FinishShellDestroy()` (`shell_.Destroy()` + `CefQuitMessageLoop`),
+  para que CEF termine el teardown de las child windows antes de destruir el top-level.
+- No se tocan `DoClose`, `RequestActiveClose` (salvo el else sin browsers) ni los permisos async.
 
-- **Chrome style + SetAsChild no soportado**: FALSO. CEF soporta Chrome style con padre
-  nativo en Windows (issue #3294, `chrome_child_window::MaybeCreateChildBrowser`). Descartada.
-- **`IsReadyToBeClosed` en CloseWindow**: retirada por Codex, no se repite.
+## Validación (build titan-candidate, SDK156, CEF 156)
 
-## Causa candidata corregida (parche pequeño)
+- CTest **16/16**.
+- `smoke.ps1 -Persistent -Connected -CrossOriginRedirects -Cycles 2`: **PASS** (ciclos 1 y 2).
+- `smoke.ps1 -Persistent -CrossOriginRedirects -Cycles 2` (Alloy): **PASS** (sin regresión).
+- `permission_lookup.py --connected`: **PASS**, exit 0 (5000 sitios, BLOCK exacto async, geoloc denegada).
+- Drenaje de procesos confirmado (<300 ms) y sin perfiles temporales residuales.
 
-`OnBeforeClose` destruía el shell cuando `tabs_.Tabs()` quedaba vacío **aunque siguieran
-browsers registrados** (`browsers_` no vacío). En un cierre multi-pestaña Connected eso puede
-destruir el top-level y con él el tabstrip (control inválido) mientras aún hay pestañas vivas.
+## Build
 
-Parche: destruir el shell **solo si `browsers_.empty()`** (además de popups vacíos y
-tabs vacío o cierre de ventana). Cerrar 1 de 3 deja 2 browsers → no destruye. Cerrar la
-última → browsers vacío + tabs vacío → destruye. No cambia semántica de cierre de ventana.
-
-No toca `DoClose`, `FinishTabClose`, `RequestActiveClose` ni permisos async.
-
-## Plan de pruebas (tras turno de build de Codex)
-
-1. close 1 de 3 → quedan 2 y navegan.
-2. reabrir pestaña cerrada.
-3. cerrar 3 → drenan procesos (sin fugas).
-4. dos ciclos `-Persistent` (persistencia).
-5. tests Alloy intactos (`smoke.ps1` sin `-Connected`).
-6. `-CrossOriginRedirects` en Connected sin regresión.
-
-## Estado
-
-Parche publicado para revisión; **no** compilado ni validado (build paralelo de Codex en curso).
-No se declara éxito sin evidencia.
+`nort/build/titan-candidate/package` (NORT.exe, NORT.dll, NORT-Connected.exe, runtime CEF completo).
+No se mutó nemesis-candidate ni rebirth. Turno liberado para Phantom.

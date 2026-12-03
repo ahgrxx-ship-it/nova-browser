@@ -214,6 +214,7 @@ constexpr UINT kShortcutMessage = WM_APP + 1;
 constexpr UINT kFinishTabCloseMessage = WM_APP + 2;
 constexpr UINT kContinueWindowCloseMessage = WM_APP + 3;
 constexpr UINT kAddressFocusMessage = WM_APP + 4;
+constexpr UINT kDestroyShellMessage = WM_APP + 8;
 thread_local NativeShell* active_shell = nullptr;
 }  // namespace
 
@@ -996,6 +997,10 @@ void NativeShell::PostWindowCloseContinuation() {
 
 void NativeShell::PostRestoreWarm() { PostMessageW(window_,WM_APP+6,0,0); }
 
+void NativeShell::PostDestroyShell() {
+  PostMessageW(window_, kDestroyShellMessage, 0, 0);
+}
+
 void NativeShell::PostAddressFocus() {
   PostMessageW(window_, kAddressFocusMessage, 0, 0);
 }
@@ -1353,6 +1358,11 @@ LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
       return 0;
     case kContinueWindowCloseMessage:
       browser_.ContinueWindowClose();
+      return 0;
+    case kDestroyShellMessage:
+      // Deferred so CEF finishes tearing down each Chrome child window before the
+      // shell (and its remaining children) is destroyed.
+      browser_.FinishShellDestroy();
       return 0;
     case kAddressFocusMessage:
       if (GetForegroundWindow() == window_) FocusAddress();

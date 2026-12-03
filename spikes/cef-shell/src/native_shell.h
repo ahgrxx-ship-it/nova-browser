@@ -22,6 +22,7 @@ class BrowserCommands {
   virtual void CommandCenter() = 0;
   virtual void ShowTabMenu(int tab, POINT screen) = 0;
   virtual void FinishTabClose(int browser_id) = 0;
+  virtual void FinishShellDestroy() = 0;
   virtual void ContinueWindowClose() = 0;
   virtual void Navigate(const std::wstring& address) = 0;
   virtual void OpenHome() = 0;
@@ -85,6 +86,7 @@ class NativeShell {
   void PostWindowCloseContinuation();
   void PostAddressFocus();
   void PostRestoreWarm();
+  void PostDestroyShell();
   bool PostShortcut(int key, bool control, bool shift, bool alt, bool repeat);
   void Destroy();
 

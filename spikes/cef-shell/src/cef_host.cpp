@@ -662,6 +662,11 @@ class CefHost final : public BrowserCommands,
     if (shutting_down_) RequestActiveClose();
   }
 
+  void FinishShellDestroy() {
+    shell_.Destroy();
+    CefQuitMessageLoop();
+  }
+
   void RestoreIdle() override {
     // Never start speculative CEF work over typing, user navigation, a close,
     // another creation or uncertain/constrained memory. Selection still loads
@@ -1449,15 +1454,24 @@ class CefHost final : public BrowserCommands,
     const bool optimize=optimizing_id_==id && !shutting_down_;
     if(optimizing_id_==id)optimizing_id_=0;
     if(!optimize || !tabs_.Park(id,next_pending_id_++))tabs_.Remove(id);
-    if (container) DestroyWindow(container);
+    if (container) {
+      // In the Chrome runtime the container hosts a Chrome child window that CEF
+      // owns; calling DestroyWindow on it crashes libcef (0xC0000005 at a fixed
+      // offset). Hide it instead and let the shell teardown reclaim the child.
+      // Alloy keeps the original synchronous destroy (FinishTabClose path).
+      if (UseChromeRuntime()) {
+        ShowWindow(container, SW_HIDE);
+      } else {
+        DestroyWindow(container);
+      }
+    }
     // Tear down the shell only when no registered browser survives this close.
     // Keying solely on tabs_.Tabs() could destroy the top-level (and with it the
     // tabstrip controls) while sibling browsers were still registered but not
     // present in the visible tab list, e.g. during a Connected multi-tab close.
     if (pending_popups_.empty() && browsers_.empty() &&
         (tabs_.Tabs().empty() || shutting_down_)) {
-      shell_.Destroy();
-      CefQuitMessageLoop();
+      shell_.PostDestroyShell();
       return;
     }
     RefreshTabs();
