@@ -229,6 +229,20 @@ void Paint(Panel& panel) {
       const auto previous = SetDCBrushColor(dc, kAccentRef);
       FillRect(dc, &rail, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
       SetDCBrushColor(dc, previous);
+      // Keyboard focus ring: a distinct 1px outline, separate from hover, so
+      // keyboard users always see where they are (WCAG 2.2 visible focus).
+      if (hot && panel.keyboard) {
+        RECT ring = pill;
+        InflateRect(&ring, -1, -1);
+        const auto pen = SelectObject(dc, GetStockObject(DC_PEN));
+        const auto brush = SelectObject(dc, GetStockObject(NULL_BRUSH));
+        SetDCBrushColor(dc, panel.dark ? kTextRef : RGB(40, 40, 44));
+        SetDCPenColor(dc, panel.dark ? kTextRef : RGB(40, 40, 44));
+        RoundRect(dc, ring.left, ring.top, ring.right, ring.bottom, panel.Px(10),
+                  panel.Px(10));
+        SelectObject(dc, brush);
+        SelectObject(dc, pen);
+      }
     }
     const COLORREF ink = !row.enabled
                              ? (panel.dark ? RGB(96, 99, 112) : RGB(150, 152, 164))
