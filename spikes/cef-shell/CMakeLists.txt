@@ -126,6 +126,15 @@ target_include_directories(session_shape_test PRIVATE src)
 add_test(NAME session_shape COMMAND session_shape_test)
 set_tests_properties(session_shape PROPERTIES TIMEOUT 30)
 
+# SESSION-REVIEW-01: complement session_shape_test with the mutation and cost
+# cases it does not cover (reorder, workspace seeds, group color, sanitized URL,
+# UTF16 title, Capture cost and retained shadow memory).
+add_executable(session_shape_regression_test tests/session_shape_regression_test.cpp src/tab_manager.cpp)
+target_compile_features(session_shape_regression_test PRIVATE cxx_std_20)
+target_include_directories(session_shape_regression_test PRIVATE src)
+add_test(NAME session_shape_regression COMMAND session_shape_regression_test)
+set_tests_properties(session_shape_regression PROPERTIES TIMEOUT 30)
+
 add_executable(extension_folders_test tests/extension_folders_test.cpp src/extension_folders.cpp)
 target_compile_features(extension_folders_test PRIVATE cxx_std_20)
 target_include_directories(extension_folders_test PRIVATE src)

@@ -81,6 +81,30 @@ def sample(root):
             "system_total_bytes":system.total,"system_available_bytes":system.available,
             "system_memory_load_percent":system.load}
 
+def types(root):
+    """Classify each process in the owned tree by Chromium --type= from its
+    command line. Used to reject a launcher-only (no renderer) sample."""
+    ids=tree(root)
+    if not ids:return {}
+    script=("Get-CimInstance Win32_Process | "
+            "Select-Object ProcessId,CommandLine | ConvertTo-Json -Compress")
+    try:
+        r=subprocess.run(["powershell","-NoProfile","-Command",script],
+                         capture_output=True,text=True,timeout=40)
+        data=json.loads(r.stdout) if r.stdout.strip() else []
+        if isinstance(data,dict):data=[data]
+    except Exception:
+        return {}
+    want=set(ids);out={}
+    for d in data:
+        pid=d.get("ProcessId")
+        if pid not in want:continue
+        cmd=d.get("CommandLine") or "";kind="browser"
+        for k in ("renderer","gpu-process","utility","zygote","crashpad","ppapi"):
+            if f"--type={k}" in cmd:kind=k;break
+        out[pid]=kind
+    return out
+
 def windows(pid):
     found=[]
     @ENUM
@@ -190,12 +214,24 @@ def run(args):
                         if title(hwnd)!=f"NORT Browser | Feather fixture {selected}":raise RuntimeError("Loaded-page cycle timeout")
                 until=time.monotonic()+45
                 while len(Page.hits)<args.tabs and time.monotonic()<until:time.sleep(.1)
+            # Baseline validity guard (BASELINE-VALIDITY-01): reject a sample
+            # unless a usable NortCefPrototype window with the fixture title is
+            # present, every requested page was fetched, and at least one
+            # renderer process exists. A launcher-only start yields no renderer
+            # and must fail explicitly instead of reporting misleading CPU.
+            ptypes=types(proc.pid)
+            renderers=[pid for pid,kind in ptypes.items() if kind=="renderer"]
+            if not renderers:
+                close(proc);raise RuntimeError("No renderer process detected; only launcher/browser started, CPU sample rejected")
+            if args.load_all and len(Page.hits)!=args.tabs:
+                close(proc);raise RuntimeError(f"Requested {args.tabs} pages but only {len(Page.hits)} loaded; CPU sample rejected")
             time.sleep(2);a=sample(proc.pid);time.sleep(1);b=sample(proc.pid)
             # Match creation timestamps so exited/reused PIDs cannot distort CPU.
             previous={(p['pid'],p['created']):p['cpu_seconds'] for p in a['processes']}
             delta=sum(max(0,p['cpu_seconds']-previous[(p['pid'],p['created'])]) for p in b['processes'] if (p['pid'],p['created']) in previous)
             b.update(feather_mode=args.mode if args.kind=="nort" else None,repeat=repeat,window_ms=first_window,ui_ready_ms=ui_ready,first_fixture_ms=usable,
                      cpu_one_core_percent=100*delta/(b['time']-a['time']),loaded_pages=len(Page.hits),
+                     renderer_processes=len(renderers),process_types={str(k):v for k,v in ptypes.items()},
                      prepared_profile=args.kind=="nort" or args.prepare_chrome,load_all_requested=args.load_all,all_requested_pages_loaded=len(Page.hits)==args.tabs)
             if args.idle_seconds:
                 # Two samples around a settled interval; no polling loop or

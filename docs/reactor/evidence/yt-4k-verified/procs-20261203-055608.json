@@ -1,0 +1,52 @@
+﻿[
+    {
+        "pid":  "1972",
+        "ppid":  "4664",
+        "role":  "gpu-process"
+    },
+    {
+        "pid":  "17192",
+        "ppid":  "4664",
+        "role":  "renderer"
+    },
+    {
+        "pid":  "17188",
+        "ppid":  "4664",
+        "role":  "utility"
+    },
+    {
+        "pid":  "5948",
+        "ppid":  "4664",
+        "role":  "utility"
+    },
+    {
+        "pid":  "14388",
+        "ppid":  "4664",
+        "role":  "renderer"
+    },
+    {
+        "pid":  "10844",
+        "ppid":  "4664",
+        "role":  "renderer"
+    },
+    {
+        "pid":  "14020",
+        "ppid":  "4664",
+        "role":  "renderer"
+    },
+    {
+        "pid":  "4664",
+        "ppid":  "6484",
+        "role":  "browser"
+    },
+    {
+        "pid":  "10684",
+        "ppid":  "4664",
+        "role":  "utility"
+    },
+    {
+        "pid":  "17312",
+        "ppid":  "4664",
+        "role":  "utility"
+    }
+]
