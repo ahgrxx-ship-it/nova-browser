@@ -58,7 +58,7 @@ add_library(nort-spike SHARED src/cef_host.cpp src/cef_page_commands.cpp src/nat
   src/temporary_profile.cpp src/browser_data.cpp src/profiles.cpp src/package_access.cpp src/bookmark_import.cpp
   src/extension_folders.cpp src/text_prompt.cpp
   src/download_manager.cpp src/feather_engine.cpp src/trace_probe.cpp src/library_panel.cpp src/main_menu.cpp src/link_context_menu.cpp
-  src/privacy_panel.cpp src/liquid_paint.cpp src/liquid_material.cpp resources/main_menu.rc resources/library.rc resources/downloads.rc resources/profiles.rc resources/feather.rc resources/privacy.rc resources/prompt.rc)
+  src/privacy_panel.cpp src/liquid_paint.cpp src/liquid_material.cpp src/monochrome_tab.cpp resources/main_menu.rc resources/library.rc resources/downloads.rc resources/profiles.rc resources/feather.rc resources/privacy.rc resources/prompt.rc)
 SET_LIBRARY_TARGET_PROPERTIES(nort-spike)
 target_compile_features(nort-spike PRIVATE cxx_std_20)
 set_target_properties(nort-spike PROPERTIES
@@ -153,6 +153,14 @@ target_compile_features(link_menu_test PRIVATE cxx_std_20)
 target_include_directories(link_menu_test PRIVATE src)
 add_test(NAME link_menu COMMAND link_menu_test)
 set_tests_properties(link_menu PROPERTIES TIMEOUT 15)
+
+# M0088 MONOCHROME EXPERIENCE: the tab strip's geometry, palette and hit rules.
+add_executable(monochrome_tab_test tests/monochrome_tab_test.cpp src/monochrome_tab.cpp)
+target_compile_features(monochrome_tab_test PRIVATE cxx_std_20)
+target_include_directories(monochrome_tab_test PRIVATE src)
+target_link_libraries(monochrome_tab_test PRIVATE user32)
+add_test(NAME monochrome_tab COMMAND monochrome_tab_test)
+set_tests_properties(monochrome_tab PROPERTIES TIMEOUT 15)
 
 add_executable(extension_folders_test tests/extension_folders_test.cpp src/extension_folders.cpp)
 target_compile_features(extension_folders_test PRIVATE cxx_std_20)

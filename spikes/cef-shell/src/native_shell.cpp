@@ -9,6 +9,7 @@
 #include "liquid_paint.h"
 #include "liquid_tokens.h"
 #include "liquid_precision.h"
+#include "monochrome_tab.h"
 
 #include <commctrl.h>
 #include <dwmapi.h>
@@ -416,7 +417,9 @@ void NativeShell::Layout(bool force) {
   const int space = std::max(1, static_cast<int>(bounds.right) - Px(96));
   const bool overflow = count > std::max(1, (space - Px(6)) / Px(108));
   const int strip_space = std::max(1, space - (overflow ? Px(40) : 0));
-  const int width = std::clamp((strip_space - Px(6)) / count, Px(108), Px(216));
+  // M0088: the strip's own width rule, so one or two tabs keep a calm size
+  // instead of stretching across the window.
+  const int width = nort::monochrome::SlotWidth(strip_space, count, Px(1));
   const int strip_width = std::min(strip_space, width * count + Px(6));
   TabCtrl_SetItemSize(tabs_, width, Px(Control::kButton));
   MoveWindow(tabs_, Px(40), Px(Grid::kHalf), strip_width, Px(kTabRowHeight), TRUE);
@@ -551,42 +554,99 @@ void NativeShell::DrawTabs(HWND window) {
   const auto dc = BeginPaint(window, &paint);
   RECT area{};
   GetClientRect(window, &area);
-  PaintChrome(dc, area, dpi_);
+  // The strip is not a Tab control surface: the common control would fill its
+  // own client with the system button face and push our row down. It stays a
+  // hit-test and scroll owner only, and the whole visible row belongs to us.
+  // The strip is painted in the shell's own coordinates: the Tab control is a
+  // hit-test and scroll owner whose position depends on the toolbar layout, so
+  // its client rect is never used as a paint origin.
+  const int strip_count = TabCtrl_GetItemCount(window);
+  const RECT strip_client{0, 0, area.right, Px(kTabRowHeight)};
+  std::vector<RECT> rows(static_cast<std::size_t>(std::max(0, strip_count)));
+  for (int index = 0; index < static_cast<int>(rows.size()); ++index) {
+    TabCtrl_GetItemRect(window, index, &rows[static_cast<std::size_t>(index)]);
+    rows[static_cast<std::size_t>(index)].top = strip_client.top;
+    rows[static_cast<std::size_t>(index)].bottom = strip_client.bottom;
+  }
+  // M0088 MONOCHROME: the strip is its own surface, not a slice of the toolbar
+  // gradient. A flat obsidian band reads as a machined edge and lets the active
+  // plate be the only raised thing on the row. It is the only place the canvas
+  // colour is painted, so the plate is guaranteed to be lighter than its field.
+  PaintRect(dc, area, high_contrast_ ? GetSysColor(COLOR_BTNFACE) : kBackground);
+  {
+    // One hairline at the bottom closes the row without drawing a box.
+    const auto edge = nort::liquid::ToColorRef(
+        nort::monochrome::PaletteFor(high_contrast_).separator);
+    RECT line{0, area.bottom - 1, area.right, area.bottom};
+    PaintRect(dc, line, edge);
+  }
   SetBkMode(dc, TRANSPARENT);
   if (font_) SelectObject(dc, font_);
   const int selected = TabCtrl_GetCurSel(window);
   POINT cursor{};
   GetCursorPos(&cursor);
   ScreenToClient(window, &cursor);
-  for (int index = 0; index < TabCtrl_GetItemCount(window); ++index) {
-    RECT tab{};
-    if (!TabCtrl_GetItemRect(window, index, &tab) || tab.right < paint.rcPaint.left ||
-        tab.left > paint.rcPaint.right) continue;
+  // M0088 MONOCHROME: one palette for the whole pass, resolved once. High
+  // contrast wins over the material, exactly like the rest of the shell.
+  const auto palette = nort::monochrome::PaletteFor(high_contrast_);
+  for (int index = 0; index < static_cast<int>(rows.size()); ++index) {
+    RECT tab = rows[static_cast<std::size_t>(index)];
+    if (tab.right < paint.rcPaint.left || tab.left > paint.rcPaint.right) continue;
     InflateRect(&tab, -Px(2), 0);
+    // The tab rect arrives in screen pixels while the plate is drawn in device
+    // pixels, so the row is rebased on the client and pulled in by hand.
+    const int strip_inset = Px(6);
+    tab.top = strip_client.top + strip_inset;
+    tab.bottom = strip_client.bottom - strip_inset;
+    const bool pinned = static_cast<std::size_t>(index) < strip_pinned_.size() &&
+                        strip_pinned_[static_cast<std::size_t>(index)];
     const bool active = index == selected;
     const bool hover = PtInRect(&tab, cursor) != FALSE;
-    if (active || hover) {
-      const auto radius = static_cast<float>(Px(12));
-      nort::liquid::SurfaceStyle style =
-          active ? nort::liquid::CrystalSurface(radius)
-                 : nort::liquid::InsetSurface(radius);
-      if (!active) {
-        style.top = D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.05f);
-        style.bottom = D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.018f);
-        style.border = D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.04f);
-        style.inner_highlight = false;
-      } else {
-        // Active tab sits a hair above the strip: a static shadow lift.
-        nort::liquid::PaintShadow(dc, tab, radius, 4, 0.16f);
+    // M0088 MONOCHROME: the plate, its radius and every hit box come from one
+    // geometry function, so paint and input can never disagree about where the
+    // tab is.
+    auto geometry = nort::monochrome::GeometryFor(tab, Px(1), active, pinned);
+    const bool close_hover = hover && nort::monochrome::HitsClose(geometry, cursor);
+    // The plate is drawn in the tab's own row, not in slot coordinates.
+    geometry.plate_top += tab.top;
+    geometry.plate_bottom = tab.bottom;
+    const auto vertical_center = (geometry.plate_top + geometry.plate_bottom) / 2;
+    if (active) {
+      // A static shadow lift, then the graphite plate: no border, no outline.
+      RECT plate{tab.left + geometry.plate_inset, geometry.plate_top,
+                 tab.right - geometry.plate_inset, geometry.plate_bottom};
+      // Graphite over carbon with a hairline of light on top: the plate is the
+      // only raised surface on the row, so it needs no saturated colour.
+      // The lift is painted as one soft stroke above the plate, not as a ring:
+      // a ring around a plate that sits on the strip's edge reads as a border,
+      // which is exactly what this row is trying to lose. GDI for this single
+      // two-pixel stroke keeps the strip's paint free of a D2D target swap.
+      {
+        RECT top{plate.left + Px(6), plate.top - Px(2), plate.right - Px(6),
+                 plate.top};
+        PaintRect(dc, top, RGB(4, 4, 6));
+        RECT under{plate.left + Px(6), plate.bottom, plate.right - Px(6),
+                   plate.bottom + Px(1)};
+        PaintRect(dc, under, RGB(4, 4, 6));
       }
-      nort::liquid::PaintSurface(dc, tab, style);
+      nort::liquid::PaintSurface(dc, plate, nort::monochrome::PlateStyle(palette,
+                                                                        geometry.radius));
+    } else if (hover) {
+      // Hover is a whisper of light, never a second plate: the strip must not
+      // look like it has two active tabs.
+      RECT plate{tab.left + geometry.plate_inset, geometry.plate_top,
+                 tab.right - geometry.plate_inset, geometry.plate_bottom};
+      nort::liquid::PaintSurface(dc, plate, nort::monochrome::HoverStyle(palette,
+                                                                        geometry.radius));
     }
     if (active) {
-      RECT accent{tab.left + Px(18), tab.bottom - Px(3), tab.right - Px(18),
-                  tab.bottom - Px(1)};
-      nort::liquid::PaintSurface(dc, accent,
-                                 nort::liquid::AccentSurface(
-                                     static_cast<float>(Px(1))));
+      // The signature: one silver hairline along the plate's lower edge. It
+      // reads as "you are here" without a single saturated colour.
+      RECT indicator{geometry.indicator_left, geometry.indicator_y,
+                     geometry.indicator_right, geometry.indicator_y + Px(2)};
+      PaintRounded(dc, indicator, Px(2),
+                   nort::liquid::ToColorRef(palette.indicator),
+                   nort::liquid::ToColorRef(palette.indicator));
     }
     wchar_t label[128]{};
     TCITEMW item{};
@@ -594,10 +654,12 @@ void NativeShell::DrawTabs(HWND window) {
     item.pszText = label;
     item.cchTextMax = ARRAYSIZE(label);
     SendMessageW(window, TCM_GETITEMW, index, reinterpret_cast<LPARAM>(&item));
-    const int glyph_x = tab.left + Px(18);
-    const int glyph_y = (tab.top + tab.bottom) / 2;
+    const int glyph_x = geometry.glyph_center;
+    const int glyph_y = vertical_center;
     const auto site = site_icons_.find(static_cast<int>(item.lParam));
     if (loading_tabs_[static_cast<int>(item.lParam)]) {
+      // M0088: a tab that is still loading shows a ring instead of a favicon,
+      // and the label loses its placeholder glyph so nothing doubles up.
       const auto pen=IconPen(std::max(1,Px(2)),active ? kText : kMuted);
       const auto old_pen=SelectObject(dc,pen);
       const auto old_brush=SelectObject(dc,GetStockObject(NULL_BRUSH));
@@ -627,26 +689,63 @@ void NativeShell::DrawTabs(HWND window) {
           RGB(208, 112, 120), RGB(168, 132, 214), RGB(96, 178, 186), RGB(196, 138, 96),
           RGB(150, 158, 176)};
       const int slot = std::clamp(group->second, 0, 8);
-      RECT rail{tab.left + Px(5), (tab.top + tab.bottom) / 2 - Px(8),
-                tab.left + Px(8), (tab.top + tab.bottom) / 2 + Px(8)};
+      RECT rail{tab.left + Px(2), vertical_center - Px(8),
+                tab.left + Px(4), vertical_center + Px(8)};
       PaintRounded(dc, rail, Px(2), kGroupColors[slot], kGroupColors[slot]);
     }
-    RECT text{tab.left + Px(32), tab.top, tab.right - Px(32), tab.bottom};
-    SetTextColor(dc, active ? kText : kMuted);
-    DrawTextW(dc, label, -1, &text, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
-    const int x = tab.right - Px(15);
-    const int y = (tab.top + tab.bottom) / 2;
-    if (hover && hover_close_) {
-      const RECT button{x-Px(10),y-Px(10),x+Px(10),y+Px(10)};
-      PaintRounded(dc,button,Px(8),kBorder,kBorder);
+    // Pinned tabs have no title in the strip: the favicon is the whole row, so
+    // several of them stay narrow and readable at a glance.
+    if (pinned) {
+      if (active && GetFocus() == tabs_) DrawFocusRect(dc, &tab);
+      continue;
     }
-    const auto pen = IconPen(Px(1), hover && hover_close_ ? kText : kMuted);
+    RECT text{geometry.text_left, geometry.plate_top, geometry.text_right,
+              geometry.plate_bottom};
+    SetTextColor(dc, active ? nort::liquid::ToColorRef(palette.text_active)
+                            : hover ? nort::liquid::ToColorRef(palette.text_hover)
+                                    : nort::liquid::ToColorRef(palette.text_idle));
+    DrawTextW(dc, label, -1, &text, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
+    const int x = geometry.close_center;
+    const int y = vertical_center;
+    if (!nort::monochrome::OffersClose(geometry, pinned)) {
+      if (active && GetFocus() == tabs_) DrawFocusRect(dc, &text);
+      continue;
+    }
+    if (close_hover) {
+      // The close box appears only when the pointer is on it, and it is a soft
+      // disc rather than a bordered button.
+      const RECT button{x - geometry.close_hit, y - geometry.close_hit,
+                        x + geometry.close_hit, y + geometry.close_hit};
+      PaintRounded(dc, button, Px(7), kBorder, kBorder);
+    }
+    const auto pen = IconPen(Px(1), close_hover ? kText : active ? kMuted : kMuted);
     const auto old = SelectObject(dc, pen);
     Line(dc, x - Px(3), y - Px(3), x + Px(4), y + Px(4));
     Line(dc, x + Px(3), y - Px(3), x - Px(4), y + Px(4));
     SelectObject(dc, old);
     DeleteObject(pen);
     if (active && GetFocus() == tabs_) DrawFocusRect(dc, &text);
+  }
+  // M0088: separation is space plus one hairline between two idle tabs, and
+  // never a line into the active plate.
+  {
+    const auto strip = nort::monochrome::PaletteFor(high_contrast_);
+    for (int index = 1; index < static_cast<int>(rows.size()); ++index) {
+      const RECT left = rows[static_cast<std::size_t>(index) - 1];
+      const RECT right = rows[static_cast<std::size_t>(index)];
+      nort::monochrome::TabVisual a;
+      nort::monochrome::TabVisual b;
+      a.active = index - 1 == selected;
+      b.active = index == selected;
+      a.hover = PtInRect(&left, cursor) != FALSE;
+      b.hover = PtInRect(&right, cursor) != FALSE;
+      if (!nort::monochrome::ShouldDrawSeparator(a, b)) continue;
+      const int x = (left.right + right.left) / 2;
+      const int top = left.top + Px(10);
+      const int bottom = left.bottom - Px(10);
+      nort::liquid::PaintDivider(dc, RECT{x, top, x + 1, bottom},
+                                 strip.separator);
+    }
   }
   if (dragging_ && drop_index_ >= 0 && TabCtrl_GetItemCount(window) > 0) {
     // A single two-pixel rail marks where the tab would land: no animation and
@@ -809,7 +908,18 @@ LRESULT CALLBACK NativeShell::SurfaceProc(HWND window, UINT message, WPARAM wpar
       shell->DrawTabs(window);
       return 0;
     }
-    if (message == WM_ERASEBKGND) return 1;
+    // M0088: the strip owns its whole field. The common control would otherwise
+    // fill it with the system button face and the plates would sit on a light
+    // band; the canvas colour is painted here so every tab's paint starts from
+    // the same field.
+    if (message == WM_ERASEBKGND) {
+      RECT strip{};
+      GetClientRect(window, &strip);
+      PaintRect(reinterpret_cast<HDC>(wparam), strip,
+                shell->high_contrast_ ? GetSysColor(COLOR_BTNFACE) : kBackground);
+      return 1;
+    }
+
     if (message == WM_LBUTTONDBLCLK) {
       TCHITTESTINFO hit{{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)}, 0};
       // Double click on empty strip space is the platform gesture for a new
@@ -958,7 +1068,13 @@ void NativeShell::ToggleFullscreen() {
 }
 
 void NativeShell::SetTabs(const std::vector<std::wstring>& titles, const std::vector<int>& ids,
-                          const std::vector<int>& group_colors) {
+                          const std::vector<int>& group_colors,
+                          const std::vector<bool>& pinned) {
+  // M0088: pinning is strip state, not text. A pinned row shows its favicon
+  // only, so it stays narrow and the title never has to be decorated.
+  strip_pinned_.assign(ids.size(), false);
+  for (std::size_t index = 0; index < pinned.size() && index < strip_pinned_.size(); ++index)
+    strip_pinned_[index] = pinned[index];
   std::erase_if(loading_tabs_, [&](const auto& entry) {
     return std::find(ids.begin(),ids.end(),entry.first)==ids.end();
   });

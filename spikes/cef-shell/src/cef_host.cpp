@@ -2538,21 +2538,27 @@ class CefHost final : public BrowserCommands,
     ids.reserve(visible.size());
     std::vector<int> group_colors;
     group_colors.reserve(visible.size());
+    std::vector<bool> pinned;
+    pinned.reserve(visible.size());
     for (const int id : visible) {
       const auto* tab = tabs_.Find(id);
       if (!tab) continue;
       std::wstring title;
-      if (tab->pinned) title += L"\u2022 ";
+      // M0088: a pinned row is drawn from its favicon alone, so the marker and
+      // the group glyph only stay for unpinned rows.
       if (tab->group > 0) title += L"\u25a3 ";
       if (tab->muted) title += L"\u00d7 ";
-      if (tab->pending) title += tab->optimized ? L"\u25c7 " : L"\u25cb ";
+      // Pending and loading state are painted by the strip from its own flags;
+      // the title carries only what the page is.
+
       title += tab->title;
       const auto* group = tab->group > 0 ? tabs_.FindGroup(tab->group) : nullptr;
       titles.push_back(std::move(title));
       ids.push_back(id);
       group_colors.push_back(group ? group->color : -1);
+      pinned.push_back(tab->pinned);
     }
-    shell_.SetTabs(titles, ids, group_colors);
+    shell_.SetTabs(titles, ids, group_colors, pinned);
     RefreshActive(false);
   }
 

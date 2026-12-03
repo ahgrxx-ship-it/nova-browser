@@ -81,7 +81,8 @@ class NativeShell {
   // group_colors aligns with ids: -1 for an ungrouped tab, otherwise the
   // group's palette slot (0..kMaxGroupColor).
   void SetTabs(const std::vector<std::wstring>& titles, const std::vector<int>& ids,
-               const std::vector<int>& group_colors = {});
+               const std::vector<int>& group_colors = {},
+               const std::vector<bool>& pinned = {});
   // Takes ownership of an HICON created for this tab. Null clears it.
   void SetTabIcon(int id, HICON icon);
   void SetTabTitle(int index, const std::wstring& title);
@@ -187,6 +188,8 @@ class NativeShell {
   int drag_tab_ = -1;
   bool dragging_ = false;
   int drop_index_ = -1;
+  // Which strip rows are pinned, aligned with the strip's own order.
+  std::vector<bool> strip_pinned_;
   POINT drag_origin_{};
   int TabIdAt(int index) const;
   int hover_tab_ = -1;
