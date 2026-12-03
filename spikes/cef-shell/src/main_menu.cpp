@@ -4,7 +4,6 @@
 #include "liquid_paint.h"
 #include "liquid_tokens.h"
 #include "menu_layout.h"
-#include "monochrome.h"
 #include "profiles.h"
 #include "vector_icons.h"
 
@@ -26,7 +25,6 @@
 namespace {
 
 using namespace nort::liquid;
-namespace mono = ::nort::mono;
 
 // Diagnostic trace, enabled only when NORT_LIQUID_TRACE names a file. Keeps
 // the shipping path free of logging while making flyout failures observable.
@@ -70,7 +68,6 @@ struct Panel {
   HWND owner = nullptr;
   UINT dpi = 96;
   bool dark = true;
-  mono::Palette palette = mono::Obsidian();
   bool running = true;
   bool keyboard = false;
   int active = -1;
@@ -115,15 +112,15 @@ void Text(HDC dc, const std::wstring& text, RECT bounds, COLORREF color, HFONT f
 }
 
 void Layout(Panel& panel) {
-  const int margin = panel.Px(10);
-  const int row_height = panel.Px(42);
-  const int section_height = panel.Px(30);
-  const int footer_height = panel.Px(38);
-  panel.width = panel.Px(348);
+  const int margin = panel.Px(12);
+  const int row_height = panel.Px(46);
+  const int section_height = panel.Px(34);
+  const int footer_height = panel.Px(40);
+  panel.width = panel.Px(380);
   // The panel can grow taller than the work area on short screens, so rows are
   // measured once, then windowed: only max_height is shown and the rest is
   // reachable by wheel, keyboard and the scrollbar.
-  panel.header = {0, 0, panel.width, panel.Px(74)};
+  panel.header = {0, 0, panel.width, panel.Px(82)};
   panel.selectable.clear();
   int rows_height = 0;
   for (std::size_t i = 0; i < panel.rows.size(); ++i) {
@@ -180,25 +177,31 @@ void Paint(Panel& panel) {
   if (panel.dark) {
     PaintSurface(dc, client, PanelSurface(static_cast<float>(panel.Px(14))));
   } else {
-    FillRect(dc, &client, mono::Brush(panel.palette.canvas));
-    RECT edge = client;
-    InflateRect(&edge, -1, -1);
-    if (!panel.palette.contrast) {
-      mono::Rounded(dc, edge, panel.palette.canvas, panel.palette.line,
-                    panel.Px(14));
-    }
+    FillRect(dc, &client, static_cast<HBRUSH>(GetStockObject(WHITE_BRUSH)));
   }
 
-  // Header: brand mark, title, hint.
-  RECT icon{panel.Px(18), panel.Px(18), panel.Px(44), panel.Px(44)};
-  nort::DrawGlyphEx(dc, icon, nort::Glyph::Feather, panel.palette.accent, 1.8f);
-  RECT title{panel.Px(52), panel.Px(14), client.right - panel.Px(16), panel.Px(38)};
-  Text(dc, L"NORT", title, panel.palette.ink, panel.heading);
-  RECT subtitle{panel.Px(52), panel.Px(36), client.right - panel.Px(16), panel.Px(58)};
-  Text(dc, NortText(L"Command panel", L"Panel de mandos"), subtitle,
-       panel.palette.inkSoft, panel.caption);
-  RECT divider{panel.Px(14), panel.Px(64), client.right - panel.Px(14), panel.Px(66)};
-  PaintDivider(dc, divider, FromColorRef(panel.palette.line));
+  // Header: brand tile with the compass mark, title and hint. The tile is a
+  // rounded squircle with a soft top sheen so the mark reads as a physical
+  // object on the glass, not a flat glyph.
+  const int tile = panel.Px(40);
+  RECT tile_rect{panel.Px(18), panel.Px(20), panel.Px(18) + tile, panel.Px(20) + tile};
+  SurfaceStyle tile_style;
+  tile_style.top = panel.dark ? FromColorRef(RGB(58, 58, 63)) : FromColorRef(RGB(250, 250, 251));
+  tile_style.bottom = panel.dark ? FromColorRef(RGB(30, 30, 34)) : FromColorRef(RGB(228, 228, 232));
+  tile_style.border = panel.dark ? Alpha(kText, 0.14f) : D2D1::ColorF(0, 0, 0, 0.10f);
+  tile_style.sheen = Alpha(kText, 0.20f);
+  tile_style.radius = static_cast<float>(panel.Px(12));
+  PaintSurface(dc, tile_rect, tile_style);
+  RECT icon{tile_rect.left + panel.Px(9), tile_rect.top + panel.Px(9),
+            tile_rect.right - panel.Px(9), tile_rect.bottom - panel.Px(9)};
+  nort::DrawGlyphEx(dc, icon, nort::Glyph::Compass, panel.dark ? kTextRef : RGB(28, 28, 32), 1.7f);
+  RECT title{panel.Px(70), panel.Px(20), client.right - panel.Px(18), panel.Px(46)};
+  Text(dc, L"NORT", title, panel.dark ? kTextRef : RGB(18, 18, 22), panel.heading);
+  RECT subtitle{panel.Px(70), panel.Px(44), client.right - panel.Px(18), panel.Px(64)};
+  Text(dc, NortText(L"Command center", L"Centro de mandos"), subtitle,
+       panel.dark ? kMutedRef : RGB(96, 96, 104), panel.caption);
+  RECT divider{panel.Px(16), panel.Px(72), client.right - panel.Px(16), panel.Px(74)};
+  PaintDivider(dc, divider, panel.dark ? kHairline : D2D1::ColorF(0, 0, 0, 0.08f));
 
   POINT cursor{};
   GetCursorPos(&cursor);
@@ -214,9 +217,9 @@ void Paint(Panel& panel) {
     if (row.kind == Row::Kind::Section) {
       RECT label = bounds;
       label.left += panel.Px(14);
-      label.top += panel.Px(8);
-      Text(dc, row.label, label, panel.palette.inkMuted, panel.caption,
-           DT_SINGLELINE | DT_TOP | DT_LEFT);
+      label.top += panel.Px(10);
+      Text(dc, row.label, label, panel.dark ? RGB(132, 132, 140) : RGB(120, 120, 130),
+           panel.caption, DT_SINGLELINE | DT_TOP | DT_LEFT);
       continue;
     }
     const bool hot = panel.active == static_cast<int>(i);
@@ -224,43 +227,57 @@ void Paint(Panel& panel) {
                          cursor.y >= panel.content_top && cursor.y < panel.content_bottom;
     if (hot || hovered) {
       RECT pill = bounds;
-      InflateRect(&pill, -panel.Px(2), -panel.Px(1));
-      const int radius = panel.Px(10);
-      if (panel.palette.contrast) {
-        if (hot) FillRect(dc, &pill, GetSysColorBrush(COLOR_HIGHLIGHT));
-      } else {
-        mono::Rounded(dc, pill, hot ? panel.palette.selected : panel.palette.hover,
-                      hot ? panel.palette.selected : panel.palette.hover, radius);
-        if (hot) {
-          RECT rail{pill.left + panel.Px(3), pill.top + panel.Px(9),
-                    pill.left + panel.Px(3) + panel.Px(2), pill.bottom - panel.Px(9)};
-          mono::Rounded(dc, rail, panel.palette.accent, panel.palette.accent,
-                        panel.Px(2));
-        }
+      InflateRect(&pill, -panel.Px(3), -panel.Px(1));
+      const auto radius = static_cast<float>(panel.Px(13));
+      // Selected: a raised glass pill with a silver edge and a soft outer glow.
+      // Hover: a quieter crystal so the two states never read the same.
+      SurfaceStyle style = hot ? AccentSurface(radius) : CrystalSurface(radius);
+      if (hot) {
+        PaintShadow(dc, pill, radius, panel.Px(4), panel.dark ? 0.55f : 0.22f);
+        style.sheen = Alpha(kText, 0.22f);
+        style.border = Alpha(kText, 0.30f);
+      }
+      if (!panel.dark) {
+        style.top = FromColorRef(RGB(244, 244, 246));
+        style.bottom = FromColorRef(RGB(230, 230, 234));
+        style.border = FromColorRef(RGB(198, 198, 204));
+      }
+      PaintSurface(dc, pill, style);
+      // Accent rail: a bright silver bar that marks the active row.
+      RECT rail{pill.left + panel.Px(4), pill.top + panel.Px(11), pill.left + panel.Px(7),
+                pill.bottom - panel.Px(11)};
+      const auto previous = SetDCBrushColor(dc, panel.dark ? kTextRef : RGB(30, 30, 34));
+      FillRect(dc, &rail, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+      SetDCBrushColor(dc, previous);
+      // Keyboard focus ring: a distinct 1px outline, separate from hover, so
+      // keyboard users always see where they are (WCAG 2.2 visible focus).
+      if (hot && panel.keyboard) {
+        RECT ring = pill;
+        InflateRect(&ring, -1, -1);
+        const auto pen = SelectObject(dc, GetStockObject(DC_PEN));
+        const auto brush = SelectObject(dc, GetStockObject(NULL_BRUSH));
+        SetDCBrushColor(dc, panel.dark ? kTextRef : RGB(30, 30, 34));
+        SetDCPenColor(dc, panel.dark ? kTextRef : RGB(30, 30, 34));
+        RoundRect(dc, ring.left, ring.top, ring.right, ring.bottom, radius, radius);
+        SelectObject(dc, brush);
+        SelectObject(dc, pen);
       }
     }
-    COLORREF ink = panel.palette.ink;
-    COLORREF quiet = panel.palette.inkMuted;
-    if (panel.palette.contrast) {
-      // The row background is the system highlight, so its text must be too.
-      ink = GetSysColor(hot ? COLOR_HIGHLIGHTTEXT : COLOR_WINDOWTEXT);
-      quiet = ink;
-      if (!row.enabled) ink = quiet = GetSysColor(COLOR_GRAYTEXT);
-    } else if (!row.enabled) {
-      ink = quiet = panel.palette.inkMuted;
-    }
-    RECT glyph{bounds.left + panel.Px(12), (bounds.top + bounds.bottom) / 2 - panel.Px(10),
-               bounds.left + panel.Px(12) + panel.Px(20),
-               (bounds.top + bounds.bottom) / 2 + panel.Px(10)};
-    nort::DrawGlyphEx(dc, glyph, row.glyph, ink, 1.65f);
-    RECT text{bounds.left + panel.Px(44), bounds.top, bounds.right - panel.Px(12),
+    const COLORREF ink = !row.enabled
+                             ? (panel.dark ? RGB(96, 99, 112) : RGB(150, 152, 164))
+                             : (panel.dark ? kTextRef : RGB(24, 26, 34));
+    RECT glyph{bounds.left + panel.Px(14), (bounds.top + bounds.bottom) / 2 - panel.Px(11),
+               bounds.left + panel.Px(14) + panel.Px(22),
+               (bounds.top + bounds.bottom) / 2 + panel.Px(11)};
+    nort::DrawGlyphEx(dc, glyph, row.glyph, ink, 1.6f);
+    RECT text{bounds.left + panel.Px(48), bounds.top, bounds.right - panel.Px(14),
               bounds.bottom};
     if (!row.hint.empty()) {
       RECT hint = text;
-      hint.left = hint.right - panel.Px(96);
-      Text(dc, row.hint, hint, quiet,
+      hint.left = hint.right - panel.Px(104);
+      Text(dc, row.hint, hint, panel.dark ? RGB(120, 120, 128) : RGB(120, 120, 130),
            panel.caption, DT_SINGLELINE | DT_VCENTER | DT_RIGHT | DT_END_ELLIPSIS);
-      text.right = hint.left - panel.Px(8);
+      text.right = hint.left - panel.Px(10);
     }
     Text(dc, row.label, text, ink, panel.body);
   }
@@ -277,7 +294,8 @@ void Paint(Panel& panel) {
     const int thumb_top =
         track.top + (track_height - thumb_height) * panel.scroll / panel.scroll_max;
     RECT thumb{track.left, thumb_top, track.right, thumb_top + thumb_height};
-    const auto previous = SetDCBrushColor(dc, panel.palette.smoke);
+    const auto previous =
+        SetDCBrushColor(dc, panel.dark ? RGB(110, 114, 130) : RGB(168, 172, 188));
     FillRect(dc, &thumb, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
     SetDCBrushColor(dc, previous);
   }
@@ -285,11 +303,11 @@ void Paint(Panel& panel) {
   // Footer.
   RECT footer_line{panel.Px(14), panel.footer.top, client.right - panel.Px(14),
                    panel.footer.top + panel.Px(2)};
-  PaintDivider(dc, footer_line, FromColorRef(panel.palette.line));
+  PaintDivider(dc, footer_line, panel.dark ? kHairline : D2D1::ColorF(0, 0, 0, 0.08f));
   RECT footer_text{panel.Px(18), panel.footer.top + panel.Px(8),
                    client.right - panel.Px(18), panel.footer.bottom - panel.Px(4)};
   Text(dc, NortText(L"Esc closes \u00b7 arrows navigate", L"Esc cierra \u00b7 flechas navegan"),
-       footer_text, panel.palette.inkMuted, panel.caption);
+       footer_text, panel.dark ? RGB(110, 114, 132) : RGB(120, 124, 140), panel.caption);
 
   RestoreDC(dc, saved);
   EndPaint(panel.window, &paint);
@@ -446,8 +464,7 @@ LRESULT CALLBACK Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
     }
     case WM_SETTINGCHANGE:
     case WM_DWMCOMPOSITIONCHANGED:
-      panel->palette = mono::Resolve();
-      panel->dark = !panel->palette.contrast && panel->palette.dark;
+      panel->dark = !HighContrast();
       ApplyFlyout(window);
       InvalidateRect(window, nullptr, FALSE);
       return 0;
@@ -501,8 +518,7 @@ int ShowNortMenu(HWND owner, bool previous_restored, bool restore_at_start, bool
   panel.owner = owner;
   panel.dpi = GetDpiForWindow(owner);
   if (!panel.dpi) panel.dpi = 96;
-  panel.palette = mono::Resolve();
-  panel.dark = !panel.palette.contrast && panel.palette.dark;
+  panel.dark = !HighContrast();
   MONITORINFO monitor{sizeof(monitor)};
   if (GetMonitorInfoW(MonitorFromWindow(owner, MONITOR_DEFAULTTONEAREST), &monitor)) {
     panel.max_height = std::max(
@@ -530,6 +546,8 @@ int ShowNortMenu(HWND owner, bool previous_restored, bool restore_at_start, bool
   // Every row maps to a handler in CefHost::OpenLibrary; sections only group
   // functions that already exist, so nothing here is decorative.
   section(NortText(L"NAVIGATION", L"NAVEGACI\u00d3N"));
+  add(50, nort::Glyph::Plus, NortText(L"New tab", L"Nueva pesta\u00f1a"), L"Ctrl+T");
+  add(51, nort::Glyph::Plus, NortText(L"New window", L"Nueva ventana"), L"Ctrl+N");
   add(18, nort::Glyph::Home, NortText(L"Home", L"Inicio"), L"Alt+Home");
   add(1, nort::Glyph::Star, NortText(L"Favorites", L"Favoritos"));
   add(2, nort::Glyph::History, NortText(L"History", L"Historial"));
@@ -596,6 +614,7 @@ int ShowNortMenu(HWND owner, bool previous_restored, bool restore_at_start, bool
   add(41, nort::Glyph::Info, NortText(L"Privacy and storage", L"Privacidad y almacenamiento"),
       NortText(L"Permissions, backup", L"Permisos, copia"));
   add(7, nort::Glyph::Settings, NortText(L"Settings", L"Ajustes"));
+  add(52, nort::Glyph::Power, NortText(L"Exit", L"Salir"), L"Alt+F4");
   section(NortText(L"HELP", L"AYUDA"));
   add(19, nort::Glyph::Info, NortText(L"About NORT", L"Acerca de NORT"));
 
@@ -621,7 +640,48 @@ int ShowNortMenu(HWND owner, bool previous_restored, bool restore_at_start, bool
   // Keyboard first: preselect the first enabled row so Enter always works.
   panel.keyboard = true;
   if (!panel.selectable.empty()) panel.active = panel.selectable.front();
-  ShowWindow(panel.window, SW_SHOW);
+
+  // Open transition (Liquid Glass): a short scale + fade on the popup, driven by
+  // a layered-window alpha ramp and a window-size ease around the anchor. This
+  // is compositor/DWM friendly (no per-frame blur, no animation engine) and it
+  // degrades to an instant show when the system asks for reduced motion.
+  const bool reduced = [] {
+    BOOL value = FALSE;
+    return SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &value, 0) && !value;
+  }();
+  if (reduced) {
+    ShowWindow(panel.window, SW_SHOW);
+  } else {
+    constexpr int kSteps = 8;
+    constexpr int kStepMs = 22;
+    const int full_w = panel.width;
+    const int full_h = panel.height;
+    for (int step = 1; step <= kSteps; ++step) {
+      const float t = static_cast<float>(step) / static_cast<float>(kSteps);
+      const float ease = 1.0f - (1.0f - t) * (1.0f - t);  // ease-out
+      const float scale = 0.94f + 0.06f * ease;
+      const int w = static_cast<int>(full_w * scale);
+      const int h = static_cast<int>(full_h * scale);
+      const int x = at.x + (full_w - w) / 2;
+      const int y = at.y + (full_h - h) * 2 / 3;  // grow upward from the button
+      SetWindowPos(panel.window, nullptr, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+      SetLayeredWindowAttributes(panel.window, 0,
+                                 static_cast<BYTE>(40 + 215 * static_cast<int>(ease)),
+                                 LWA_ALPHA);
+      if (step == 1) ShowWindow(panel.window, SW_SHOW);
+      Sleep(kStepMs);
+      MSG pump{};
+      while (PeekMessageW(&pump, nullptr, 0, 0, PM_REMOVE)) {
+        if (pump.message == WM_QUIT) { panel.running = false; break; }
+        TranslateMessage(&pump);
+        DispatchMessageW(&pump);
+      }
+      if (!panel.running) break;
+    }
+    SetWindowPos(panel.window, nullptr, at.x, at.y, full_w, full_h,
+                 SWP_NOZORDER | SWP_NOACTIVATE);
+    SetLayeredWindowAttributes(panel.window, 0, 255, LWA_ALPHA);
+  }
   SetForegroundWindow(panel.window);
   SetFocus(panel.window);
   SetCapture(panel.window);

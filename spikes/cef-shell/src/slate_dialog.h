@@ -1,27 +1,15 @@
-#pragma once
+﻿#pragma once
 
-#include "monochrome.h"
-#include "liquid_material.h"
 #include "slate_tokens.h"
+#include "liquid_material.h"
 #include <windows.h>
 #include <commctrl.h>
 #include <dwmapi.h>
-#include <uxtheme.h>
-
-#pragma comment(lib, "uxtheme.lib")
 
 #include <algorithm>
 #include <string>
 
-// Shared dialog theme. Every internal surface (history, favorites, privacy,
-// downloads, profiles, settings, Feather, import) renders through this struct,
-// so a token change lands everywhere at once. The drawing itself lives in
-// monochrome.h; this file only adapts Win32 messages and DRAWITEMSTRUCTs to it.
 namespace slate {
-
-namespace mono = ::nort::mono;
-using mono::Palette;
-
 inline constexpr COLORREF background = nort::slate::kBackground;
 inline constexpr COLORREF surface = nort::slate::kSurface;
 inline constexpr COLORREF selected = nort::slate::kSelection;
@@ -29,21 +17,49 @@ inline constexpr COLORREF ink = nort::slate::kText;
 inline constexpr COLORREF secondary = nort::slate::kMuted;
 inline constexpr COLORREF border = nort::slate::kBorder;
 
-inline bool Contrast() { return mono::HighContrast(); }
-inline int Px(HWND window, int size) { return mono::Px(window, size); }
+inline bool Contrast() {
+  HIGHCONTRASTW contrast{sizeof(HIGHCONTRASTW), 0, nullptr};
+  return SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(contrast), &contrast, 0) &&
+         (contrast.dwFlags & HCF_HIGHCONTRASTON) != 0;
+}
+inline int Px(HWND window, int size) { return MulDiv(size, GetDpiForWindow(window), 96); }
 
-// Kept for the panels that still name a solid colour directly.
-inline HBRUSH Brush(COLORREF color) { return mono::Brush(color); }
+inline HBRUSH Brush(COLORREF color) {
+  // Only these four solid brushes are shared across dialogs, on the UI thread.
+  struct Brushes {
+    HBRUSH canvas = CreateSolidBrush(background);
+    HBRUSH panel = CreateSolidBrush(surface);
+    HBRUSH active = CreateSolidBrush(selected);
+    HBRUSH line = CreateSolidBrush(border);
+    ~Brushes() {
+      DeleteObject(canvas); DeleteObject(panel); DeleteObject(active); DeleteObject(line);
+    }
+  };
+  static Brushes brushes;
+  if (color == selected) return brushes.active;
+  if (color == surface) return brushes.panel;
+  if (color == border) return brushes.line;
+  return brushes.canvas;
+}
+
 inline void Rounded(HDC dc, RECT r, COLORREF fill, COLORREF edge, int radius) {
-  mono::Rounded(dc, r, fill, edge, radius);
+  const auto old_pen = SelectObject(dc, GetStockObject(DC_PEN));
+  const auto old_brush = SelectObject(dc, GetStockObject(DC_BRUSH));
+  SetDCPenColor(dc, edge);
+  SetDCBrushColor(dc, fill);
+  RoundRect(dc, r.left, r.top, r.right, r.bottom, radius, radius);
+  SelectObject(dc, old_brush);
+  SelectObject(dc, old_pen);
 }
 inline void Text(HDC dc, const std::wstring& text, RECT bounds, COLORREF color,
                  UINT flags = DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_END_ELLIPSIS) {
-  mono::Label(dc, text, bounds, color, nullptr, flags);
+  SetBkMode(dc, TRANSPARENT);
+  SetTextColor(dc, color);
+  DrawTextW(dc, text.c_str(), static_cast<int>(text.size()), &bounds, flags | DT_NOPREFIX);
 }
 
 inline LRESULT CALLBACK TrackButton(HWND window, UINT message, WPARAM wp, LPARAM lp,
-                                    UINT_PTR id, DWORD_PTR) {
+                                   UINT_PTR id, DWORD_PTR) {
   if (message == WM_MOUSEMOVE && !GetPropW(window, L"NortSlateHover")) {
     TRACKMOUSEEVENT track{sizeof(track), TME_LEAVE, window, 0};
     if (TrackMouseEvent(&track)) SetPropW(window, L"NortSlateHover", reinterpret_cast<HANDLE>(1));
@@ -83,191 +99,133 @@ inline LRESULT CALLBACK FieldFrame(HWND window, UINT msg, WPARAM wp, LPARAM lp,
   return result;
 }
 
-// Hover state for owner-drawn rows that are painted by their parent (not by a
-// list box), e.g. the summary cards in the privacy panel.
-inline bool Hot(HWND window) { return GetPropW(window, L"NortSlateHover") != nullptr; }
-
 struct Theme {
   bool contrast = false;
-  bool dark = true;
-  Palette palette = mono::Obsidian();
-  mono::Fonts fonts;
   HFONT heading = nullptr;
-
-  // Re-reads the system scheme. Cheap enough to run from WM_SETTINGCHANGE.
-  void Refresh(HWND dialog, int heading_id) {
-    contrast = mono::HighContrast();
-    palette = mono::Resolve();
-    dark = palette.dark;
-    const BOOL immersive = dark ? TRUE : FALSE;
-    DwmSetWindowAttribute(dialog, DWMWA_USE_IMMERSIVE_DARK_MODE, &immersive, sizeof(immersive));
-    if (!contrast) {
-      DwmSetWindowAttribute(dialog, DWMWA_CAPTION_COLOR, &palette.canvas, sizeof(palette.canvas));
-      DwmSetWindowAttribute(dialog, DWMWA_TEXT_COLOR, &palette.ink, sizeof(palette.ink));
-      // Rounded window and a hairline border that matches the panels. Numeric
-      // attributes keep this compiling on SDKs that predate the enums.
-      const DWORD corner = 2;  // DWMWCP_ROUND
-      DwmSetWindowAttribute(dialog, 33, &corner, sizeof(corner));
-      // Not `border`: that name is the shared hairline token, and shadowing it
-      // here would hide it from every caller of this header.
-      COLORREF frame_edge = palette.line;
-      DwmSetWindowAttribute(dialog, 34, &frame_edge, sizeof(frame_edge));
-      if (dark) nort::liquid::ApplyMainWindow(dialog);
-    }
-  }
-
+  ~Theme() { if (heading) DeleteObject(heading); }
   void Init(HWND dialog, int heading_id) {
-    Refresh(dialog, heading_id);
+    contrast = Contrast();
+    const BOOL dark = !contrast;
+    DwmSetWindowAttribute(dialog, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof(dark));
+    if (!contrast) {
+      DwmSetWindowAttribute(dialog, DWMWA_CAPTION_COLOR, &background, sizeof(background));
+      DwmSetWindowAttribute(dialog, DWMWA_TEXT_COLOR, &ink, sizeof(ink));
+      nort::liquid::ApplyMainWindow(dialog);
+    }
     const HICON icon = static_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr),
         MAKEINTRESOURCEW(32512), IMAGE_ICON, 0, 0, LR_SHARED | LR_DEFAULTSIZE));
     if (icon) {
       SendMessageW(dialog, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(icon));
       SendMessageW(dialog, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(icon));
     }
-    fonts.Init(dialog);
-    heading = fonts.display;
+    heading = CreateFontW(-Px(dialog, 25), 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
+        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+        DEFAULT_PITCH, L"Segoe UI Variable Display");
     if (heading) SendDlgItemMessageW(dialog, heading_id, WM_SETFONT, reinterpret_cast<WPARAM>(heading), TRUE);
-    // The body copy of every surface follows the 13px token, not the shell default.
-    for (auto child = GetWindow(dialog, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT)) {
+    for (auto child = GetWindow(dialog, GW_CHILD); child; child = GetWindow(child,GW_HWNDNEXT)) {
       wchar_t cls[32]{};
       GetClassNameW(child, cls, 32);
-      if (lstrcmpiW(cls, L"Button") == 0) {
+      if (lstrcmpiW(cls,L"Button")==0)
         SetWindowSubclass(child, TrackButton, 1, 0);
-      } else {
-        // Slim themed scrollbars instead of the classic 3D gutter. Unknown
-        // theme names fall back to the system look on their own.
-        if (lstrcmpiW(cls, L"ListBox") == 0 || lstrcmpiW(cls, L"Edit") == 0) {
-          SetWindowTheme(child, dark ? L"DarkMode_Explorer" : nullptr, nullptr);
-        }
-        if (fonts.body) SendMessageW(child, WM_SETFONT, reinterpret_cast<WPARAM>(fonts.body), TRUE);
-        if (!contrast && (lstrcmpiW(cls, L"Edit") == 0 || lstrcmpiW(cls, L"ListBox") == 0) &&
-            ((GetWindowLongPtrW(child, GWL_EXSTYLE) & WS_EX_CLIENTEDGE) ||
-             (GetWindowLongPtrW(child, GWL_STYLE) & WS_BORDER))) {
-          SetWindowSubclass(child, FieldFrame, 1, 0);
-        }
-      }
+      else if (!contrast && (lstrcmpiW(cls,L"Edit")==0 || lstrcmpiW(cls,L"ListBox")==0) &&
+               ((GetWindowLongPtrW(child,GWL_EXSTYLE) & WS_EX_CLIENTEDGE) ||
+                (GetWindowLongPtrW(child,GWL_STYLE) & WS_BORDER)))
+        SetWindowSubclass(child, FieldFrame, 1, 0);
     }
   }
 
   INT_PTR Colors(UINT message, WPARAM wp, LPARAM lp, int heading_id, int brand_id = 0) const {
-    if (message == WM_CTLCOLORDLG) return reinterpret_cast<INT_PTR>(mono::Brush(palette.canvas));
-    if (message == WM_CTLCOLORBTN) return reinterpret_cast<INT_PTR>(mono::Brush(palette.canvas));
-    if (message != WM_CTLCOLORSTATIC && message != WM_CTLCOLOREDIT &&
-        message != WM_CTLCOLORLISTBOX) {
-      return FALSE;
-    }
+    if (contrast) return FALSE;
+    if (message == WM_CTLCOLORDLG) return reinterpret_cast<INT_PTR>(Brush(background));
+    if (message != WM_CTLCOLORSTATIC && message != WM_CTLCOLOREDIT && message != WM_CTLCOLORLISTBOX) return FALSE;
     const auto dc = reinterpret_cast<HDC>(wp);
     const bool field = message != WM_CTLCOLORSTATIC;
     const int id = GetDlgCtrlID(reinterpret_cast<HWND>(lp));
-    const COLORREF bg = field ? palette.surface : palette.canvas;
-    const bool strong = field || id == heading_id || id == brand_id;
-    SetBkColor(dc, bg);
-    SetTextColor(dc, strong ? palette.ink : palette.inkSoft);
-    return reinterpret_cast<INT_PTR>(mono::Brush(bg));
+    const COLORREF bg = field ? surface : background;
+    SetBkColor(dc,bg);
+    SetTextColor(dc, field || id==heading_id || id==brand_id ? ink : secondary);
+    return reinterpret_cast<INT_PTR>(Brush(bg));
   }
 
-  // Primary: one solid ink control per view. Secondary: hairline on canvas.
   void Button(const DRAWITEMSTRUCT& draw, UINT primary = IDOK) const {
     const auto w = draw.hwndItem;
     RECT r = draw.rcItem;
     const bool action = draw.CtlID == primary;
     const bool enabled = (draw.itemState & ODS_DISABLED) == 0;
     const bool focused = (draw.itemState & ODS_FOCUS) != 0;
-    const bool hot = Hot(w) || (draw.itemState & ODS_SELECTED);
-    const int dpi = static_cast<int>(GetDpiForWindow(w));
+    const bool hot = GetPropW(w,L"NortSlateHover") || (draw.itemState & ODS_SELECTED);
+    const auto bg = contrast ? GetSysColor(COLOR_BTNFACE) : background;
+    const auto fill = contrast ? GetSysColor(hot ? COLOR_HIGHLIGHT : COLOR_BTNFACE) :
+        (action && enabled ? (hot ? ink : nort::slate::kAccent) : (hot ? selected : surface));
+    const auto fg = contrast ? GetSysColor(enabled ? (hot ? COLOR_HIGHLIGHTTEXT : COLOR_BTNTEXT) : COLOR_GRAYTEXT) :
+        (enabled ? (action ? nort::slate::kBackground : ink) : secondary);
     auto dc = draw.hDC;
     const auto saved = SaveDC(dc);
-
-    COLORREF fill, edge, text;
-    if (contrast) {
-      fill = GetSysColor(hot ? COLOR_HIGHLIGHT : COLOR_BTNFACE);
-      edge = GetSysColor(COLOR_WINDOWTEXT);
-      text = GetSysColor(enabled ? (hot ? COLOR_HIGHLIGHTTEXT : COLOR_BTNTEXT) : COLOR_GRAYTEXT);
-    } else if (!enabled) {
-      fill = palette.canvas;
-      edge = palette.line;
-      text = palette.inkMuted;
-    } else if (action) {
-      fill = hot ? mono::MixColor(palette.accent, palette.inkSoft, 0.25f) : palette.accent;
-      edge = fill;
-      text = palette.onAccent;
-    } else {
-      fill = hot ? palette.hover : palette.canvas;
-      edge = hot ? palette.smoke : palette.line;
-      text = palette.ink;
-    }
-    mono::Fill(dc, r, palette.contrast ? GetSysColor(COLOR_BTNFACE) : palette.canvas);
-    const int radius = Px(w, 11);
-    if (!contrast && action && enabled) {
-      // Ink with a soft vertical ramp and one light edge: the primary action
-      // reads as a raised object without a bitmap or a shadow bitmap.
-      mono::GradientRound(dc, r, mono::MixColor(fill, RGB(255, 255, 255), 0.14f),
-                          mono::MixColor(fill, RGB(0, 0, 0), 0.18f), edge, radius, 12);
-      mono::TopLight(dc, r, radius, mono::MixColor(fill, RGB(255, 255, 255), 0.42f),
-                     fill, static_cast<int>(GetDpiForWindow(w)));
-    } else if (!contrast && !enabled) {
-      mono::Rounded(dc, r, fill, edge, radius);
-    } else if (!contrast) {
-      mono::GradientRound(dc, r, palette.raised, palette.surface, edge, radius, 10);
-      mono::TopLight(dc, r, radius, mono::HighlightColor(palette), palette.surface,
-                     static_cast<int>(GetDpiForWindow(w)));
-    } else {
-      mono::Rounded(dc, r, fill, edge, radius);
-    }
-    wchar_t caption[160]{};
-    GetWindowTextW(w, caption, 160);
-    RECT label = r;
-    label.left += Px(w, 12);
-    label.right -= Px(w, 12);
-    mono::Label(dc, caption, label, text, fonts.caption,
-                DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+    SetDCBrushColor(dc,bg);
+    FillRect(dc,&r,static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+    Rounded(dc,r,fill,contrast ? fg : (focused ? nort::slate::kAccent : (action ? fill : border)),Px(w,16));
+    wchar_t caption[120]{};
+    GetWindowTextW(w,caption,120);
+    Text(dc,caption,r,fg,DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
     if (focused) {
+      // Visible focus ring distinct from hover: a solid 1px outline in the
+      // contrasting ink, drawn just inside the rounded fill (WCAG 2.2).
       RECT ring = r;
       InflateRect(&ring, -Px(w, 3), -Px(w, 3));
-      mono::FocusRing(dc, ring, radius - Px(w, 3), palette);
+      Rounded(dc, ring, fill, contrast ? fg : (action ? nort::slate::kBackground : nort::slate::kText), Px(w, 12));
     }
-    RestoreDC(dc, saved);
-    (void)dpi;
+    RestoreDC(dc,saved);
   }
 
-  // Two-line list row with an optional monogram. Kept for the panels that draw
-  // their own list box items.
   void Row(const DRAWITEMSTRUCT& draw, const std::wstring& label,
            const std::wstring& detail = {}, bool avatar = false) const {
+    auto dc = draw.hDC;
+    const auto saved = SaveDC(dc);
     RECT r = draw.rcItem;
-    mono::RowState state;
-    state.selected = (draw.itemState & ODS_SELECTED) != 0;
-    state.hovered = Hot(draw.hwndItem);
-    state.focused = (draw.itemState & ODS_FOCUS) != 0;
-    state.disabled = (draw.itemState & ODS_DISABLED) != 0;
-    mono::Fill(draw.hDC, r, palette.contrast ? GetSysColor(COLOR_WINDOW) : palette.surface);
-    InflateRect(&r, -Px(draw.hwndItem, 2), -Px(draw.hwndItem, 2));
-    mono::ListRow(draw.hDC, r, state, label, detail, {}, mono::Tone::Neutral,
-                  avatar ? label : std::wstring(), palette, fonts,
-                  static_cast<int>(GetDpiForWindow(draw.hwndItem)));
-  }
-
-  // Group label used between rows ("Today", "This week", "Permissions").
-  void Group(HDC dc, RECT bounds, const std::wstring& label,
-             const std::wstring& trailing = {}) const {
-    mono::SectionHeader(dc, bounds, label, trailing, palette, fonts,
-                        static_cast<int>(GetDpiForWindow(WindowFromDC(dc))));
-  }
-
-  void Empty(HDC dc, RECT bounds, const std::wstring& title,
-             const std::wstring& hint, mono::Icon icon = mono::Icon::None) const {
-    mono::EmptyState(dc, bounds, title, hint, palette, fonts,
-                     static_cast<int>(GetDpiForWindow(WindowFromDC(dc))), icon);
+    const auto w = draw.hwndItem;
+    const bool chosen = (draw.itemState & ODS_SELECTED) != 0;
+    const auto fill = contrast ? GetSysColor(chosen ? COLOR_HIGHLIGHT : COLOR_WINDOW) :
+                                 (chosen ? selected : surface);
+    auto fg = contrast ? GetSysColor(chosen ? COLOR_HIGHLIGHTTEXT : COLOR_WINDOWTEXT) : ink;
+    SetDCBrushColor(dc,contrast ? GetSysColor(COLOR_WINDOW) : surface);
+    FillRect(dc,&r,static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+    InflateRect(&r,-Px(w,2),-Px(w,2));
+    Rounded(dc,r,fill,contrast ? fill : (chosen ? border : fill),Px(w,8));
+    if(chosen && !contrast) {
+      RECT indicator{r.left,r.top+Px(w,7),r.left+Px(w,3),r.bottom-Px(w,7)};
+      SetDCBrushColor(dc,nort::slate::kAccent);
+      FillRect(dc,&indicator,static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+    }
+    RECT text = r;
+    text.left += Px(w,10); text.right -= Px(w,10);
+    if (avatar) {
+      const int size = Px(w,28);
+      const int top = (r.top+r.bottom-size)/2;
+      RECT tile{text.left,top,text.left+size,top+size};
+      Rounded(dc,tile,contrast ? fill : background,contrast ? fg : border,Px(w,12));
+      const auto initial = !label.empty() && !IS_HIGH_SURROGATE(label.front()) ? label.substr(0,1) : L"N";
+      Text(dc,initial,tile,fg,DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+      text.left = tile.right + Px(w,10);
+    }
+    if (!detail.empty()) {
+      RECT upper=text,lower=text;
+      upper.bottom=(text.top+text.bottom)/2;
+      lower.top=upper.bottom;
+      Text(dc,label,upper,fg);
+      Text(dc,detail,lower,contrast ? fg : secondary);
+    } else Text(dc,label,text,fg);
+    if (draw.itemState & ODS_FOCUS) { InflateRect(&r,-2,-2); DrawFocusRect(dc,&r); }
+    RestoreDC(dc,saved);
   }
 };
 
 inline std::wstring RowText(HWND list, UINT index) {
   if (index == static_cast<UINT>(-1)) return {};
-  const auto count = SendMessageW(list, LB_GETTEXTLEN, index, 0);
+  const auto count = SendMessageW(list,LB_GETTEXTLEN,index,0);
   if (count == LB_ERR) return {};
-  std::wstring value(static_cast<size_t>(count) + 1, L'\0');
-  const auto copied = SendMessageW(list, LB_GETTEXT, index, reinterpret_cast<LPARAM>(value.data()));
-  if (copied == LB_ERR) return {};
+  std::wstring value(static_cast<size_t>(count)+1,L'\0');
+  const auto copied=SendMessageW(list,LB_GETTEXT,index,reinterpret_cast<LPARAM>(value.data()));
+  if (copied==LB_ERR) return {};
   value.resize(static_cast<size_t>(copied));
   return value;
 }
