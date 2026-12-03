@@ -38,6 +38,7 @@ nada. Resultado por subsistema, con la evidencia:
 | Home | Sin `setInterval`, sin `requestAnimationFrame`, sin sondeo. | Sin cambio: no había desperdicio |
 | Worker Rust | Consumidor único, colas acotadas, sin sondeo (avisa por `PostMessageW`). | Sin cambio |
 | Recuperación | `quick_check` en cada arranque. Medido: 37–46 ms con 100.000 visitas. | Se conserva: es la garantía de integridad, no un desperdicio |
+| Privacidad | La caché de permisos del arranque se corta en 2.048 filas por recencia: un BLOCK antiguo caía fuera y el sitio volvía a preguntar. | **Corregido**: los BLOCK van primero en la ventana (test con 40 bloqueos antiguos y 3.000 filas recientes); coste 7,16 → 11,05 ms por arranque |
 | Código muerto | 24 unidades C++, todas referenciadas por CMake; sin archivos huérfanos. | Nada que borrar con prueba |
 | `policy/src/liquid/` | ~95 avisos de clippy (imports y variantes sin usar, tres stubs). | Documentado, no borrado: el dibujo necesita revisión visual |
 

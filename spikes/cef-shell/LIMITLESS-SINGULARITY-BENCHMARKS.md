@@ -23,7 +23,7 @@ Costes medidos que se conservan a propósito:
 |---|---|---|
 | Reapertura de perfil con 100.000 visitas (`quick_check` + migraciones) | 37–46 ms | Es la puerta de integridad; quitarla cambiaría durabilidad por cifras |
 | Búsqueda de un término raro en 100.000 visitas | 70–81 ms | Una vez por búsqueda pulsada, en el worker; `lower()` por fila es el 60 % del coste |
-| Caché de permisos al arrancar (2.048 filas de 5.000) | 7,16 ms | Barata, pero incompleta: ver `LIMITLESS-BACKLOG` L-10 |
+| Caché de permisos al arrancar (2.048 filas de 5.000) | 11,05 ms | Subió desde 7,16 ms al priorizar los BLOCK dentro de la ventana; 4 ms una vez por arranque a cambio de no perder un bloque antiguo. Sigue incompleta por encima de 2.048 bloques (L-10) |
 
 Interpretación honesta: son milisegundos del worker o de una acción puntual, no
 del hilo de render. No explican el 30,1 % de YouTube y no se presentan como si

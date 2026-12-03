@@ -101,8 +101,12 @@ pub fn get(db: &Connection, host: &str) -> rusqlite::Result<Permissions> {
 /// cache. Bounded so a huge profile cannot stall startup.
 pub fn all(db: &Connection) -> rusqlite::Result<Vec<Permissions>> {
     let mut statement = db.prepare(
+        // The shell caches this window to answer a prompt without a round trip.
+        // Blocks come first: an old block that fell out of a recency-only window
+        // would silently turn back into a question the user already answered.
         "SELECT host,camera,microphone,location,notifications FROM site_permissions
-         ORDER BY updated_at DESC LIMIT 2048",
+         ORDER BY (camera=2 OR microphone=2 OR location=2 OR notifications=2) DESC,
+                  updated_at DESC LIMIT 2048",
     )?;
     let rows = statement
         .query_map([], |r| {
@@ -360,6 +364,34 @@ mod tests {
                 .camera,
             BLOCK
         );
+    }
+
+    /// A block older than the 2.048-row cache window must still reach the shell:
+    /// otherwise the next prompt asks again about a decision already made.
+    #[test]
+    fn cached_permissions_keep_old_blocks_inside_the_window() {
+        let fixture = Fixture::new();
+        let store = Store::open(&fixture.0).unwrap();
+        store
+            .0
+            .execute_batch(
+                "WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<3000)
+                 INSERT INTO site_permissions(host,camera,microphone,location,notifications,updated_at)
+                 SELECT 'recent' || i || '.example', 1, 1, 1, 1, i + 100 FROM n;
+                 WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<40)
+                 INSERT INTO site_permissions(host,camera,microphone,location,notifications,updated_at)
+                 SELECT 'blocked' || i || '.example', 2, 2, 2, 2, i FROM n;",
+            )
+            .unwrap();
+        let cached = all(&store.0).unwrap();
+        let blocked = cached.iter().filter(|row| row.camera == 2).count();
+        println!(
+            "permission cache: {} rows, {} blocked sites kept",
+            cached.len(),
+            blocked
+        );
+        assert_eq!(blocked, 40);
+        assert!(cached.len() <= 2048);
     }
 
     /// Startup cost guard: the shell caches recent permissions to answer a
