@@ -243,7 +243,14 @@ impl Worker {
                                 serde_json::from_str::<crate::sessions::Session>(&request.url)
                                     .map_err(|_| rusqlite::Error::InvalidQuery)
                                     .and_then(|session| {
-                                        crate::sessions::save(&mut store.0, &session)
+                                        // The request text already is the session
+                                        // document; store it instead of writing
+                                        // a second normalized copy.
+                                        crate::sessions::save_encoded(
+                                            &mut store.0,
+                                            &session,
+                                            &request.url,
+                                        )
                                     })
                             }
                             StartupSession | PreviousSession => crate::sessions::load(
