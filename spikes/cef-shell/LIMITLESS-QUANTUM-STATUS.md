@@ -12,6 +12,9 @@ proceso, pruebas C++ sin Win32 y compilación cruzada.
 | `3e2dff9` | `Layout()` vuelve a colocar todos los controles y redimensiona el navegador aunque nada haya cambiado; `CefHost::Resize` redimensionaba **todos** los contenedores y sus hijos Chromium en cada refresco, incluso con la misma geometría |
 | `5d90ba1` | escenario `tabs` en el arnés de CPU de Windows: ocho páginas ligeras rotando con Ctrl+Tab para medir el coste por cambio de pestaña entre compilaciones |
 | `175fc74` | el popup de sugerencias se reposicionaba con `SetWindowPos` en cada tecla aunque su rectángulo fuera el mismo |
+| `a6053e4` | medición de la búsqueda en biblioteca sobre 200.000 visitas (173 ms con término ausente) y sus dos arreglos posibles, documentados sin tocar el contrato |
+| `11d6fab` | la reconstrucción completa de la tira repintaba en cada borrado/inserción; ahora suspende el pintado y repinta una vez |
+| `(iconos)` | un icono nuevo repintaba toda la tira; ahora invalida solo la fila de esa pestaña |
 
 `Layout(force)` guarda la firma de lo que le afecta (rectángulo de contenido,
 número de pestañas, DPI, transporte) y regresa cuando es idéntica; la primera

@@ -933,7 +933,18 @@ void NativeShell::SetTabIcon(int id, HICON icon) {
     if (!window_) { DestroyIcon(icon); return; }
     site_icons_.emplace(id, icon);
   }
-  if (tabs_ && window_) InvalidateRect(tabs_, nullptr, FALSE);
+  if (!tabs_ || !window_) return;
+  // Only the row that owns the icon needs to paint again.
+  for (int index = 0; index < TabCtrl_GetItemCount(tabs_); ++index) {
+    if (TabIdAt(index) != id) continue;
+    RECT row{};
+    if (TabCtrl_GetItemRect(tabs_, index, &row)) {
+      InvalidateRect(tabs_, &row, FALSE);
+      return;
+    }
+    break;
+  }
+  InvalidateRect(tabs_, nullptr, FALSE);
 }
 
 void NativeShell::SetSelectedTab(int index) {
