@@ -116,3 +116,29 @@ for f in src/*.cpp; do $ZIG c++ -target x86_64-windows-gnu -std=c++20 -c \
 ```
 
 (`<build>/gen` debe contener el `new_tab_html.h` generado por CMake.)
+
+## Integración propuesta para M0070 (rama `integration/limitless-supremacy`)
+
+`mission-068/atlas-nemesis` (`d93c791`) ya contiene lo publicado antes de esta
+misión (sugerencias `614c6ae`, índice de host `cc99301`, backfill acotado
+`042839d`) y el trabajo de Phantom, Fortress, OpenCode y Verde. Lo que falta de
+LIMITLESS son cinco commits: forma de sesión + salto de `SaveSession`, avisos
+coalescidos del worker, equivalencia de sugerencias, codificación directa de
+listas y documentación.
+
+Para que Codex no tenga que rebasar a mano, la rama
+`integration/limitless-supremacy` fusiona ATLAS con esos commits:
+
+- Conflictos: solo dos documentos (se conservaron los de LIMITLESS), `privacy.rs`
+  (se conservó el backfill paginado por claves de ATLAS, que acota memoria, más
+  las pruebas nuevas), `storage.rs` y `storage_ffi.rs` (prueba de equivalencia y
+  ruta directa). `cef_host.cpp` se fusionó sin conflicto.
+- Verificado en el árbol fusionado: 80 pruebas Rust, contrato FFI de 32
+  operaciones, contrato del panel de privacidad y compilación Zig de
+  `cef_host.cpp`.
+- Nada de ATLAS se ha reescrito: la rama es una propuesta, no un reemplazo, y
+  `mission-068/atlas-nemesis` sigue intacta.
+
+Antes de fusionarla, en Windows: `cargo fmt --check && cargo test --locked`,
+`tests/ffi_operations_test.py`, `tests/privacy_panel_contract_test.py`, CTest y
+la medición del arnés `tests/bench/windows_cpu.ps1`.

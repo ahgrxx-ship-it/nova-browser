@@ -93,3 +93,19 @@ base propia.
 | Sugerencias sin ordenar | Menos latencia del palette y menos CPU del worker al escribir | medir `suggest` en Rust (ya hecho) y perceptualmente en Windows |
 
 Nada de esto se afirma como medido en el navegador: falta ejecutarlo.
+
+## D. Codificación directa de listas grandes (M0070)
+
+Antes, toda respuesta se construía como `serde_json::Value` y después se
+escribía a texto: cada fila pagaba un objeto con claves de tipo `String`.
+Las tres listas grandes (`rows` de historial/marcadores, `sites` del inventario
+y `permissions_list`) ahora serializan sus filas tipadas directamente.
+
+| Documento | Árbol intermedio | Directo | Bytes |
+|---|---|---|---|
+| Lista de permisos, 2.048 filas | 17,2 ms | **9,3 ms** | 173.013 en ambos |
+
+Mismo documento byte a byte (la prueba parsea las dos salidas y las compara), y
+una prueba FFI nueva conduce `History` y `PrivacyList` de extremo a extremo para
+comprobar que el shell sigue encontrando `serial`, `ok`, `rows`/`permissions_list`
+y las cinco claves de texto de cada fila. Perfil de pruebas, no Release.
