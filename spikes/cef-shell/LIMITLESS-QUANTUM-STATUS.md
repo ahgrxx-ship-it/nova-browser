@@ -57,6 +57,20 @@ Trabajo eliminado por evento, no medible aquí: hasta 2×(nº de pestañas)
 la barra por relayout redundante; cuatro `SetWindowText`/`EnableWindow`/repintados
 redundantes; y un `SetWindowPos` por tecla en el popup.
 
+## Hallazgo abierto: búsqueda en biblioteca sobre historial grande
+
+Medido: una búsqueda cuyo término no aparece recorre todo el historial. Con
+200.000 visitas cuesta **173 ms** en el worker (término frecuente: 0,35 ms). La
+búsqueda se lanza con el botón/Enter, no por tecla, así que no es CPU sostenida,
+pero sí una espera perceptible en perfiles grandes.
+
+Probado y descartado por no aportar: pre-lowerar el término en Rust para quitar
+un `lower()` por fila (156–187 ms, dentro del ruido). Un arreglo real necesita o
+bien un índice de texto (FTS5: esquema nuevo, migración y cambio de semántica de
+búsqueda) o bien una ventana de candidatos acotada (dejaría de encontrar filas
+antiguas). Ambas cosas cambian contrato o resultados y deben coordinarse con
+Fortress/Agente 4 antes de implementarlas; queda la medición como línea base.
+
 ## Evaluado y descartado
 
 - **Agrupar escrituras de sesión en el worker**: ahorraría fsyncs en ráfagas de
