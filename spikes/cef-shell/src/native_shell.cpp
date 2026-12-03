@@ -1262,13 +1262,6 @@ LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
       }
       break;
     case WM_SIZE:
-      // A minimized frame must also tell CEF, or the active page keeps its
-      // compositor and timers running while nothing is on screen.
-      if (wparam == SIZE_MINIMIZED) {
-        browser_.WindowVisibilityChanged(false);
-      } else if (wparam == SIZE_RESTORED || wparam == SIZE_MAXIMIZED) {
-        browser_.WindowVisibilityChanged(true);
-      }
       if (address_) Layout();
       return 0;
     case WM_MOVE:
@@ -1280,8 +1273,6 @@ LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
       // Swallowing it leaves child controls and CEF at the old client size.
       break;
     case WM_SHOWWINDOW:
-      // A frame hidden as a whole (not minimized) must stop the page too.
-      browser_.WindowVisibilityChanged(wparam != 0);
       UpdateVeil(window_, veil_, dpi_);
       return 0;
     case WM_GETMINMAXINFO:
