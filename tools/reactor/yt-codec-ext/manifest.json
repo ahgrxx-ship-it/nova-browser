@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "nort-yt-codec-probe",
+  "version": "1.0",
+  "description": "Registra el codec MSE elegido por YouTube y lo envia a 127.0.0.1:8977",
+  "content_scripts": [
+    {
+      "matches": ["*://*.youtube.com/*"],
+      "js": ["probe-main.js"],
+      "run_at": "document_start",
+      "all_frames": true,
+      "world": "MAIN"
+    },
+    {
+      "matches": ["*://*.youtube.com/*"],
+      "js": ["probe.js"],
+      "run_at": "document_start",
+      "all_frames": true
+    }
+  ],
+  "host_permissions": ["http://127.0.0.1:8977/*"]
+}

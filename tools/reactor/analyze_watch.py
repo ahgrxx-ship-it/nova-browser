@@ -32,6 +32,7 @@ def main() -> int:
     ap.add_argument("csv_path")
     ap.add_argument("--root", required=True, help="root NORT pid of the instance")
     ap.add_argument("--procs", default="", help="pid/ppid/role JSON dumped during the run")
+    ap.add_argument("--name", default="NORT", help="process image name to match (NORT or chrome)")
     ap.add_argument("--json", default="")
     args = ap.parse_args()
 
@@ -80,7 +81,7 @@ def main() -> int:
     byrole = collections.defaultdict(lambda: collections.defaultdict(float))
     pids = set()
     for r in rows:
-        if "NORT" not in r["name"].upper():
+        if args.name.upper() not in r["name"].upper():
             continue
         if not in_tree(r["pid"]):
             continue

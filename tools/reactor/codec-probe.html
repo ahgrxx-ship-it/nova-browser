@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="es">
+<head><meta charset="utf-8"><title>codec-probe</title></head>
+<body style="background:#111;color:#eee;font:14px monospace;padding:12px">
+<pre id="out">probing...</pre>
+<script>
+const lines = [];
+function log(s){
+  lines.push(s);
+  document.getElementById('out').textContent = lines.join('\n');
+  fetch('http://127.0.0.1:8977/save?d=' + encodeURIComponent(s)).catch(()=>{});
+}
+async function check(kind, codec, w, h, br, fps){
+  const cfg = {contentType: codec, width: w, height: h, bitrate: br, framerate: fps};
+  try {
+    const res = await navigator.mediaCapabilities.decodingInfo({type: kind, video: cfg});
+    log(`${kind.padEnd(5)} ${codec.padEnd(40)} ${w}x${h}@${fps} supported=${res.supported} smooth=${res.smooth} power=${res.powerEfficient}`);
+  } catch(e){ log(`${kind} ${codec} ERROR ${e.message}`); }
+}
+async function checkAudio(codec){
+  try {
+    const res = await navigator.mediaCapabilities.decodingInfo({type:'file', audio:{contentType: codec, channels:'2', bitrate:192000, samplerate:48000}});
+    log(`audio ${codec.padEnd(40)} supported=${res.supported} smooth=${res.smooth} power=${res.powerEfficient}`);
+  } catch(e){ log(`audio ${codec} ERROR ${e.message}`); }
+}
+(async () => {
+  log('userAgent: ' + navigator.userAgent);
+  await check('file', 'video/mp4; codecs="avc1.64002a"', 3840, 2160, 20000000, 60);
+  await check('file', 'video/mp4; codecs="avc1.64002a"', 1920, 1080, 8000000, 60);
+  await check('file', 'video/webm; codecs="vp09.00.50.08"', 3840, 2160, 20000000, 60);
+  await check('file', 'video/webm; codecs="vp09.00.40.08"', 1920, 1080, 8000000, 60);
+  await check('file', 'video/mp4; codecs="av01.0.12M.10.0.110.09.16.09.0"', 3840, 2160, 20000000, 60);
+  await checkAudio('audio/mp4; codecs="mp4a.40.2"');
+  await checkAudio('audio/webm; codecs="opus"');
+  const v = document.createElement('video');
+  log(`canPlayType h264=${v.canPlayType('video/mp4; codecs="avc1.64002a"')} vp9=${v.canPlayType('video/webm; codecs="vp9"')} av1=${v.canPlayType('video/mp4; codecs="av01"')}`);
+  log(`MSE avc1=${MediaSource.isTypeSupported('video/mp4; codecs="avc1.64002a"')} vp09=${MediaSource.isTypeSupported('video/webm; codecs="vp09.00.50.08"')} av01=${MediaSource.isTypeSupported('video/mp4; codecs="av01.0.12M.10"')}`);
+  log('DONE');
+})();
+</script>
+</body>
+</html>
