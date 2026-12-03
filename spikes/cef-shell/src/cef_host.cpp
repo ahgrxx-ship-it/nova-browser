@@ -378,6 +378,10 @@ class CefHost final : public BrowserCommands,
       restore_on_start_ = !restore_on_start_;
       if (!data_.Send(BrowserData::Op::SetRestore, {}, {}, restore_on_start_ ? 1 : 2)) StorageError();
     }
+    // M0085 monochrome menu: additive rows that reuse existing commands.
+    if (selected == 50) { NewTab(); return; }
+    if (selected == 51) { NewWindow(); return; }
+    if (selected == 52) { CloseWindow(); return; }
   }
 
   void StorageReply() override {

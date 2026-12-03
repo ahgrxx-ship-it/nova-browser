@@ -513,6 +513,8 @@ int ShowNortMenu(HWND owner, bool previous_restored, bool restore_at_start, bool
   // Every row maps to a handler in CefHost::OpenLibrary; sections only group
   // functions that already exist, so nothing here is decorative.
   section(NortText(L"NAVIGATION", L"NAVEGACI\u00d3N"));
+  add(50, nort::Glyph::Plus, NortText(L"New tab", L"Nueva pesta\u00f1a"), L"Ctrl+T");
+  add(51, nort::Glyph::Plus, NortText(L"New window", L"Nueva ventana"), L"Ctrl+N");
   add(18, nort::Glyph::Home, NortText(L"Home", L"Inicio"), L"Alt+Home");
   add(1, nort::Glyph::Star, NortText(L"Favorites", L"Favoritos"));
   add(2, nort::Glyph::History, NortText(L"History", L"Historial"));
@@ -579,6 +581,7 @@ int ShowNortMenu(HWND owner, bool previous_restored, bool restore_at_start, bool
   add(41, nort::Glyph::Info, NortText(L"Privacy and storage", L"Privacidad y almacenamiento"),
       NortText(L"Permissions, backup", L"Permisos, copia"));
   add(7, nort::Glyph::Settings, NortText(L"Settings", L"Ajustes"));
+  add(52, nort::Glyph::Power, NortText(L"Exit", L"Salir"), L"Alt+F4");
   section(NortText(L"HELP", L"AYUDA"));
   add(19, nort::Glyph::Info, NortText(L"About NORT", L"Acerca de NORT"));
 
