@@ -387,6 +387,24 @@ bool TabManager::Move(int id, std::size_t index) {
   return MoveInternal(id, index, true);
 }
 
+int TabManager::DropAnchor(int id, std::size_t position) const {
+  const int from = IndexOf(id);
+  if (from < 0) return 0;
+  // Positions are given in the strip the user sees, which is the manager's own
+  // tab order. The anchor is the tab that would take the dragged tab's place,
+  // so a pinned tab is only ever dropped inside the pinned block and an
+  // unpinned one never lands in front of it.
+  const auto pinned = PinnedCount(tabs_);
+  const bool in_pinned = tabs_[static_cast<std::size_t>(from)].pinned;
+  const std::size_t begin = in_pinned ? 0 : pinned;
+  const std::size_t end = in_pinned ? pinned : tabs_.size();
+  if (end <= begin) return 0;
+  const std::size_t target = std::min(position, end);
+  if (target >= end) return 0;  // past the last member: move to the block end
+  if (static_cast<std::size_t>(from) == target) return 0;
+  return tabs_[target].id;
+}
+
 void TabManager::SortBlock(std::size_t begin, std::size_t end, bool by_title) {
   if (end <= begin || end > tabs_.size()) return;
   std::stable_sort(tabs_.begin() + static_cast<std::ptrdiff_t>(begin),

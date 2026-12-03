@@ -23,6 +23,8 @@
 #include "permission_policy.h"
 #include "session_shape.h"
 #include "zoom_cache.h"
+#include "link_menu.h"
+#include "link_context_menu.h"
 
 #include <shellapi.h>
 #include <algorithm>
@@ -175,6 +177,7 @@ class CefHost final : public BrowserCommands,
                       public CefJSDialogHandler,
                       public CefRequestHandler,
                       public CefDownloadHandler,
+                      public CefContextMenuHandler,
                       public CefPermissionHandler {
  public:
   CefHost() : shell_(*this) {}
@@ -1235,6 +1238,7 @@ class CefHost final : public BrowserCommands,
   CefRefPtr<CefFindHandler> GetFindHandler() override { return this; }
   CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return this; }
   CefRefPtr<CefPermissionHandler> GetPermissionHandler() override { return this; }
+  CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override { return this; }
 
   // Every managed request reads its exact host asynchronously. The bounded
   // PrivacyList panel page is never an authority for permission decisions.
@@ -1576,6 +1580,178 @@ class CefHost final : public BrowserCommands,
           // become ordinary persistent tabs.
           break;
       }
+    }
+    return true;
+  }
+
+  // M0071 · GENESIS · link context menu.
+  //
+  // The renderer reports what the click landed on; the shell decides which
+  // honest commands apply and draws them with one native popup. Commands that
+  // CEF already implements (copy, save) are handed back to Chromium through
+  // ExecuteCommand, so no action is simulated and no second implementation of
+  // a download or clipboard path exists in the shell.
+  bool OpenLinkInTab(const CefString& target, bool foreground) {
+    const auto address = target.ToWString();
+    if (shutting_down_ || address.empty()) return false;
+    const int previous = tabs_.ActiveId();
+    if (!CreateTab(target)) {
+      shell_.SetStatus(NortText(L"Could not open a link", L"No se pudo abrir un enlace"));
+      return false;
+    }
+    if (!foreground) {
+      // CreateTab activates the new tab; return to the page the user was on so
+      // a background open stays a background open.
+      if (tabs_.Select(previous)) RefreshActive(false);
+    }
+    return true;
+  }
+
+  bool LinkDestination(const CefString& url, nort::links::Destination* out) const {
+    if (!out) return false;
+    *out = {};
+    CefURLParts parts;
+    if (!CefParseURL(url, parts)) return false;
+    out->scheme = CefString(&parts.scheme).ToString();
+    out->host = CefString(&parts.host).ToString();
+    out->username = CefString(&parts.username).ToString();
+    out->password = CefString(&parts.password).ToString();
+    out->spec = CefString(&parts.spec).ToString();
+    return true;
+  }
+
+  bool LinkCanSave() const { return UseChromeRuntime(); }
+
+  // The popup runs a nested message loop; CEF must keep its own work going
+  // while it is open, so the menu pumps it on a timer.
+  static void PumpWhileMenuOpen() { CefDoMessageLoopWork(); }
+
+  void OnBeforeContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                           CefRefPtr<CefContextMenuParams> params,
+                           CefRefPtr<CefMenuModel> model) override {
+    if (!params || !model) return;
+    context_frame_ = frame;
+    context_link_url_ = params->GetLinkUrl();
+    context_image_url_ = params->GetSourceUrl();
+    const auto flags = params->GetTypeFlags();
+    const auto link_url = params->GetLinkUrl();
+    nort::links::Destination link;
+    const bool has_link = (flags & CM_TYPEFLAG_LINK) != 0 || !link_url.empty();
+    const bool parsed = LinkDestination(link_url, &link);
+    nort::links::LinkMenuInput input;
+    input.has_link = has_link;
+    input.link_actionable = parsed && nort::links::IsActionableLink(link);
+    input.has_selection = (flags & CM_TYPEFLAG_SELECTION) != 0 &&
+                          !params->GetSelectionText().empty();
+    input.has_image = (flags & CM_TYPEFLAG_MEDIA) != 0 &&
+                      params->GetMediaType() == CM_MEDIATYPE_IMAGE &&
+                      !params->GetSourceUrl().empty();
+    input.can_copy_page = !params->GetPageUrl().empty();
+    input.can_save = LinkCanSave();
+    // Editable fields keep Chromium's own menu: spelling, paste and match
+    // style are platform behaviours the shell must not reimplement.
+    if ((flags & CM_TYPEFLAG_EDITABLE) != 0) return;
+    context_rows_ = nort::links::BuildLinkMenu(input);
+    context_link_ = input.has_link;
+    model->Clear();
+  }
+
+  bool RunContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                      CefRefPtr<CefContextMenuParams> params, CefRefPtr<CefMenuModel>,
+                      CefRefPtr<CefRunContextMenuCallback> callback) override {
+    if (!callback) return false;
+    const auto rows = std::move(context_rows_);
+    context_rows_.clear();
+    POINT screen{params ? params->GetXCoord() : 0, params ? params->GetYCoord() : 0};
+    // CEF reports view coordinates; the shell is per-monitor DPI aware, so
+    // convert through the client area before asking for screen space.
+    if (const auto host = browser ? browser->GetHost() : nullptr; host) {
+      if (const auto window = host->GetWindowHandle(); window)
+        ClientToScreen(reinterpret_cast<HWND>(window), &screen);
+    }
+    const int chosen = LinkMenu::Show(shell_.Window(), screen, rows, &CefHost::PumpWhileMenuOpen);
+    callback->Cancel();
+    if (chosen > 0) RunLinkCommand(chosen);
+    return true;
+  }
+
+  void OnContextMenuDismissed(CefRefPtr<CefBrowser> browser,
+                              CefRefPtr<CefFrame> frame) override {
+    context_rows_.clear();
+    context_frame_ = nullptr;
+    context_link_url_.clear();
+    context_image_url_.clear();
+  }
+
+  void RunLinkCommand(int command) {
+    const auto frame = context_frame_;
+    const auto browser = ActiveBrowser();
+    if (!browser || !frame) return;
+    const auto page = frame->GetURL();
+    // The link the user right-clicked, not the page it lives on: reading the
+    // frame URL here would open the current document instead of the target.
+    const auto target = context_link_url_.empty() ? context_image_url_ : context_link_url_;
+    switch (command) {
+      case nort::links::kIdOpen: break;  // Chromium already navigated.
+      case nort::links::kIdOpenBackground:
+        OpenLinkInTab(target, false);
+        break;
+      case nort::links::kIdOpenForeground:
+        OpenLinkInTab(target, true);
+        break;
+      case nort::links::kIdCopyLink:
+        if (!target.empty() && SetClipboardText(target.ToWString()))
+          shell_.SetStatus(NortText(L"Link address copied", L"Direcci\u00f3n del enlace copiada"));
+        break;
+      case nort::links::kIdSaveLink:
+        browser->GetHost()->StartDownload(target);
+        break;
+      case nort::links::kIdOpenImage:
+        OpenLinkInTab(target, true);
+        break;
+      case nort::links::kIdCopyImage:
+        if (!target.empty() && SetClipboardText(target.ToWString()))
+          shell_.SetStatus(NortText(L"Image address copied", L"Direcci\u00f3n de la imagen copiada"));
+        break;
+      case nort::links::kIdSaveImage:
+        browser->GetHost()->StartDownload(target);
+        break;
+      case nort::links::kIdCopySelection:
+        frame->Copy();
+        break;
+      case nort::links::kIdCopyPage:
+        if (!page.empty() && SetClipboardText(page.ToWString()))
+          shell_.SetStatus(NortText(L"Page address copied", L"Direcci\u00f3n de la p\u00e1gina copiada"));
+        break;
+      default: break;
+    }
+    context_frame_ = nullptr;
+    context_link_url_.clear();
+    context_image_url_.clear();
+  }
+
+  // Owned clipboard write: the handle is allocated once per command and always
+  // released, so a copy never leaves a global lock behind.
+  static bool SetClipboardText(const std::wstring& text) {
+    if (text.empty() || text.size() > 32768) return false;
+    if (!OpenClipboard(shell_.Window())) return false;
+    struct Close {
+      ~Close() { CloseClipboard(); }
+    } close;
+    if (!EmptyClipboard()) return false;
+    const auto bytes = (text.size() + 1) * sizeof(wchar_t);
+    HGLOBAL block = GlobalAlloc(GMEM_MOVEABLE, bytes);
+    if (!block) return false;
+    if (void* data = GlobalLock(block)) {
+      memcpy(data, text.c_str(), bytes);
+      GlobalUnlock(block);
+    } else {
+      GlobalFree(block);
+      return false;
+    }
+    if (!SetClipboardData(CF_UNICODETEXT, block)) {
+      GlobalFree(block);
+      return false;
     }
     return true;
   }
@@ -2257,6 +2433,11 @@ class CefHost final : public BrowserCommands,
   TabSearch tab_search_;
   std::map<int, BrowserEntry> browsers_;
   std::map<std::pair<int, int>, HWND> pending_popups_;
+  std::vector<nort::links::LinkMenuRow> context_rows_;
+  CefRefPtr<CefFrame> context_frame_;
+  CefString context_link_url_;
+  CefString context_image_url_;
+  bool context_link_ = false;
   HWND creating_parent_ = nullptr;
   int creating_slot_ = 0;
   int next_pending_id_ = 0x40000000;

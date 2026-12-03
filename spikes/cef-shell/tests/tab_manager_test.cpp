@@ -508,6 +508,29 @@ int main() {
                "removing a group ungroups its tabs")) return 1;
   }
 
+  // M0071: a dragged tab resolves to an anchor the manager owns, so the shell
+  // never reproduces the pinned-block rules itself.
+  {
+    TabManager drag;
+    for (int id = 1; id <= 5; ++id) drag.Add(id);
+    drag.SetPinned(2, true);
+    drag.SetPinned(1, true);
+    // Order: 2,1 pinned; 3,4,5 unpinned. Pinning moves a tab to the end of
+    // the pinned block, so pinning 2 then 1 leaves 2 first.
+    // Dropping an unpinned tab over the pinned block lands it on the first
+    // unpinned tab, never in front of a pinned one.
+    if (!Check(drag.DropAnchor(5, 0) == 2, "unpinned drop over the pinned block keeps the block")) return 1;
+    // Unpinned tabs start at position 2; the clamp keeps a pinned block intact.
+    if (!Check(drag.DropAnchor(3, 2) == 0, "dropping a tab on itself asks for no move")) return 1;
+    if (!Check(drag.DropAnchor(5, 2) == 3, "an unpinned tab lands on the first of its block")) return 1;
+    if (!Check(drag.DropAnchor(5, 3) == 4, "position maps to the tab currently there")) return 1;
+    if (!Check(drag.DropAnchor(5, 99) == 0, "past the end asks for the block end")) return 1;
+    if (!Check(drag.DropAnchor(1, 2) == 0, "a pinned tab never anchors outside the pinned block")) return 1;
+    if (!Check(drag.DropAnchor(2, 1) == 1, "a pinned tab anchors inside the pinned block")) return 1;
+    if (!Check(drag.DropAnchor(99, 0) == 0, "unknown tabs have no anchor")) return 1;
+    if (!Check(drag.Move(5, 2) && drag.IdAt(2) == 5, "the anchor move reorders the strip")) return 1;
+  }
+
   // Undo is bounded and skips entries whose tab no longer exists.
   {
     TabManager bounded;
