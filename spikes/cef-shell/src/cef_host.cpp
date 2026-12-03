@@ -1732,7 +1732,7 @@ class CefHost final : public BrowserCommands,
 
   // Owned clipboard write: the handle is allocated once per command and always
   // released, so a copy never leaves a global lock behind.
-  static bool SetClipboardText(const std::wstring& text) {
+  bool SetClipboardText(const std::wstring& text) {
     if (text.empty() || text.size() > 32768) return false;
     if (!OpenClipboard(shell_.Window())) return false;
     struct Close {
