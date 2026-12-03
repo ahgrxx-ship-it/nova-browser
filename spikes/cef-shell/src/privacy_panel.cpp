@@ -395,6 +395,13 @@ INT_PTR CALLBACK PrivacyPanel::Dialog(HWND dialog, UINT message, WPARAM wparam, 
   }
   if (!panel) return FALSE;
   switch (message) {
+    case WM_ERASEBKGND: {
+      if (!panel->theme_) return FALSE;
+      RECT area{};
+      GetClientRect(dialog, &area);
+      mono::Backdrop(reinterpret_cast<HDC>(wparam), area, panel->theme_->palette);
+      return TRUE;
+    }
     case WM_CTLCOLORSTATIC:
     case WM_CTLCOLORDLG:
     case WM_CTLCOLOREDIT:
@@ -442,7 +449,7 @@ INT_PTR CALLBACK PrivacyPanel::Dialog(HWND dialog, UINT message, WPARAM wparam, 
                          NortText(L"No site data yet", L"Todav\u00eda no hay datos de sitios"),
                          NortText(L"Sites appear here once they store local data or you grant a permission. Everything stays in this profile.",
                                   L"Los sitios aparecen aqu\u00ed cuando guardan datos locales o concedes un permiso. Todo se queda en este perfil."),
-                         palette, panel->theme_->fonts, dpi);
+                         palette, panel->theme_->fonts, dpi, mono::Icon::Shield);
         return TRUE;
       }
       if (draw.CtlType == ODT_BUTTON &&

@@ -343,12 +343,243 @@ inline void FocusRing(HDC dc, const RECT& bounds, int radius, const Palette& pal
   SelectObject(dc, old_pen);
 }
 
+// ---------------------------------------------------------------------------
+// Nocturne primitives (M0086.2)
+//
+// Depth without per-pixel blur: a vertical gradient, one light line on the top
+// edge and two very quiet shadow rings. Every fill is a band, so a full repaint
+// costs tens of GDI calls and no extra surface or timer. Window-level material
+// still comes from DWM (liquid::ApplyMainWindow).
+// ---------------------------------------------------------------------------
+
+inline void Outline(HDC dc, const RECT& bounds, COLORREF edge, int radius) {
+  const auto old_pen = SelectObject(dc, GetStockObject(DC_PEN));
+  const auto old_brush = SelectObject(dc, GetStockObject(NULL_BRUSH));
+  SetDCPenColor(dc, edge);
+  RoundRect(dc, bounds.left, bounds.top, bounds.right, bounds.bottom, radius, radius);
+  SelectObject(dc, old_brush);
+  SelectObject(dc, old_pen);
+}
+
+// A vertical gradient in a few bands. 24 steps is indistinguishable from a
+// smooth ramp at card size and far cheaper than a DIB or D2D target per card.
+inline void GradientV(HDC dc, const RECT& bounds, COLORREF top, COLORREF bottom,
+                      int steps = 24) {
+  const int height = bounds.bottom - bounds.top;
+  if (height <= 0) return;
+  steps = std::clamp(steps, 2, height);
+  for (int i = 0; i < steps; ++i) {
+    RECT band{bounds.left, bounds.top + height * i / steps, bounds.right,
+              bounds.top + height * (i + 1) / steps};
+    Fill(dc, band, MixColor(top, bottom, static_cast<float>(i) / (steps - 1)));
+  }
+}
+
+// Gradient clipped to a rounded rectangle, then a hairline outline.
+inline void GradientRound(HDC dc, const RECT& bounds, COLORREF top, COLORREF bottom,
+                          COLORREF edge, int radius, int steps = 24) {
+  const int saved = SaveDC(dc);
+  const auto region = CreateRoundRectRgn(bounds.left, bounds.top, bounds.right + 1,
+                                         bounds.bottom + 1, radius, radius);
+  if (region) {
+    SelectClipRgn(dc, region);
+    GradientV(dc, bounds, top, bottom, steps);
+    SelectClipRgn(dc, nullptr);
+    DeleteObject(region);
+  }
+  RestoreDC(dc, saved);
+  Outline(dc, bounds, edge, radius);
+}
+
+// A light line along the top edge, fading at both ends: the "edge of light"
+// that gives the material its thickness.
+inline void TopLight(HDC dc, const RECT& bounds, int radius, COLORREF color,
+                     COLORREF end, int dpi) {
+  const int inset = radius / 2 + MulDiv(1, dpi, 96);
+  const RECT area{bounds.left + inset, bounds.top, bounds.right - inset,
+                  bounds.top + std::max(1, MulDiv(1, dpi, 96))};
+  if (area.right <= area.left) return;
+  const int third = (area.right - area.left) / 3;
+  RECT left{area.left, area.top, area.left + third, area.bottom};
+  RECT middle{left.right, area.top, area.right - third, area.bottom};
+  RECT right{middle.right, area.top, area.right, area.bottom};
+  Fill(dc, left, MixColor(color, end, 0.65f));
+  Fill(dc, middle, color);
+  Fill(dc, right, MixColor(color, end, 0.65f));
+}
+
+[[nodiscard]] inline COLORREF HighlightColor(const Palette& p) {
+  return p.dark ? MixColor(p.line, RGB(255, 255, 255), 0.42f)
+                : MixColor(RGB(255, 255, 255), p.line, 0.25f);
+}
+
+[[nodiscard]] inline COLORREF ShadowColor(const Palette& p) {
+  return p.dark ? MixColor(p.canvas, RGB(0, 0, 0), 0.55f)
+                : MixColor(p.canvas, p.ink, 0.12f);
+}
+
+// Vector icon set. One 24-unit grid, 1.4 px stroke, drawn with GDI primitives
+// so the panels do not ship a font, a bitmap atlas or an icon DLL. Size comes
+// from the target rectangle; colour from the palette.
+enum class Icon { None, History, Star, Download, Shield, Settings, Search, Close, Check,
+                  Folder, Trash, External, Clock, Arrow };
+
+inline void DrawIcon(HDC dc, const RECT& bounds, Icon icon, COLORREF color, int dpi) {
+  if (icon == Icon::None) return;
+  const float side = static_cast<float>(std::min(bounds.right - bounds.left,
+                                                 bounds.bottom - bounds.top));
+  if (side < 4.0f) return;
+  const float x = bounds.left + (bounds.right - bounds.left - side) / 2.0f;
+  const float y = bounds.top + (bounds.bottom - bounds.top - side) / 2.0f;
+  const auto px = [&](float u) { return static_cast<int>(x + side * u / 24.0f + 0.5f); };
+  const auto py = [&](float v) { return static_cast<int>(y + side * v / 24.0f + 0.5f); };
+  const int saved = SaveDC(dc);
+  const auto pen = CreatePen(PS_SOLID, std::max(1, MulDiv(1, dpi, 96) * 14 / 10), color);
+  SelectObject(dc, pen ? pen : GetStockObject(DC_PEN));
+  if (!pen) SetDCPenColor(dc, color);
+  SelectObject(dc, GetStockObject(NULL_BRUSH));
+  const auto line = [&](float x1, float y1, float x2, float y2) {
+    MoveToEx(dc, px(x1), py(y1), nullptr);
+    LineTo(dc, px(x2), py(y2));
+  };
+  switch (icon) {
+    case Icon::History:
+    case Icon::Clock: {
+      Ellipse(dc, px(3.8f), py(3.8f), px(20.2f), py(20.2f));
+      line(12, 7.6f, 12, 12.2f);
+      line(12, 12.2f, 15.2f, 13.8f);
+      break;
+    }
+    case Icon::Search: {
+      Ellipse(dc, px(4.3f), py(4.3f), px(16.7f), py(16.7f));
+      line(15.4f, 15.4f, 19.6f, 19.6f);
+      break;
+    }
+    case Icon::Close: {
+      line(7, 7, 17, 17);
+      line(17, 7, 7, 17);
+      break;
+    }
+    case Icon::Download: {
+      line(12, 4, 12, 15);
+      line(12, 15, 8, 11);
+      line(12, 15, 16, 11);
+      line(5, 20, 19, 20);
+      break;
+    }
+    case Icon::Check: {
+      line(5, 12.5f, 10, 17);
+      line(10, 17, 19, 7.5f);
+      break;
+    }
+    case Icon::Arrow: {
+      line(4.5f, 12, 19, 12);
+      line(19, 12, 13.5f, 6.5f);
+      line(19, 12, 13.5f, 17.5f);
+      break;
+    }
+    case Icon::Star: {
+      const POINT points[10] = {
+          {px(12), py(4)},     {px(14.35f), py(9.1f)}, {px(20), py(9.8f)},
+          {px(15.8f), py(13.7f)}, {px(16.9f), py(19.3f)}, {px(12), py(16.6f)},
+          {px(7.1f), py(19.3f)},  {px(8.2f), py(13.7f)}, {px(4), py(9.8f)},
+          {px(9.65f), py(9.1f)}};
+      Polyline(dc, points, 10);
+      line(px(12), py(4), px(9.65f), py(9.1f));
+      break;
+    }
+    case Icon::Shield: {
+      const POINT points[5] = {{px(12), py(3.6f)}, {px(19), py(6.1f)},
+                               {px(19), py(12.2f)}, {px(12), py(20.4f)},
+                               {px(5), py(12.2f)}};
+      Polyline(dc, points, 5);
+      line(5, 6.1f, 12, 3.6f);
+      line(9.4f, 12, 11.4f, 14);
+      line(11.4f, 14, 14.9f, 9.4f);
+      break;
+    }
+    case Icon::Folder: {
+      line(3.8f, 7.2f, 10, 7.2f);
+      line(10, 7.2f, 11.6f, 9.2f);
+      line(11.6f, 9.2f, 20.2f, 9.2f);
+      line(20.2f, 9.2f, 20.2f, 18.6f);
+      line(20.2f, 18.6f, 3.8f, 18.6f);
+      line(3.8f, 18.6f, 3.8f, 7.2f);
+      break;
+    }
+    case Icon::Trash: {
+      line(5.5f, 7, 18.5f, 7);
+      line(9.5f, 7, 9.5f, 4.6f);
+      line(14.5f, 7, 14.5f, 4.6f);
+      line(9.5f, 4.6f, 14.5f, 4.6f);
+      line(7, 7, 8, 19.4f);
+      line(8, 19.4f, 16, 19.4f);
+      line(16, 19.4f, 17, 7);
+      break;
+    }
+    case Icon::External: {
+      line(13, 5, 19, 5);
+      line(19, 5, 19, 11);
+      line(19, 5, 11, 13);
+      line(17, 14.5f, 17, 19);
+      line(17, 19, 5, 19);
+      line(5, 19, 5, 7);
+      line(5, 7, 9.5f, 7);
+      break;
+    }
+    case Icon::Settings: {
+      Ellipse(dc, px(8.4f), py(8.4f), px(15.6f), py(15.6f));
+      line(12, 3.4f, 12, 6.2f);
+      line(12, 17.8f, 12, 20.6f);
+      line(3.4f, 12, 6.2f, 12);
+      line(17.8f, 12, 20.6f, 12);
+      break;
+    }
+    default: break;
+  }
+  if (pen) DeleteObject(pen);
+  RestoreDC(dc, saved);
+}
+
+// Icon chip: a small edge-lit tile used for section marks and empty states.
+inline void IconTile(HDC dc, const RECT& bounds, Icon icon, const Palette& palette,
+                     int dpi) {
+  const int radius = MulDiv(8, dpi, 96);
+  if (palette.contrast) {
+    Rounded(dc, bounds, GetSysColor(COLOR_WINDOW), GetSysColor(COLOR_WINDOWTEXT), 0);
+    DrawIcon(dc, bounds, icon, GetSysColor(COLOR_WINDOWTEXT), dpi);
+    return;
+  }
+  GradientRound(dc, bounds, palette.raised, palette.surface, palette.line, radius, 10);
+  TopLight(dc, bounds, radius, HighlightColor(palette), palette.surface, dpi);
+  RECT inner = bounds;
+  InflateRect(&inner, -MulDiv(6, dpi, 96), -MulDiv(6, dpi, 96));
+  DrawIcon(dc, inner, icon, palette.inkSoft, dpi);
+}
+
 // One card: a raised surface with a hairline and a generous radius. Used for
 // summaries, empty states and grouped settings, never as a decorative frame.
 inline void Card(HDC dc, const RECT& bounds, const Palette& palette, int dpi,
                  bool raised = false) {
   const int radius = MulDiv(Radius::kCard, dpi, 96);
-  Rounded(dc, bounds, raised ? palette.raised : palette.surface, palette.line, radius);
+  if (palette.contrast) {
+    Rounded(dc, bounds, GetSysColor(COLOR_WINDOW), GetSysColor(COLOR_WINDOWTEXT), 0);
+    return;
+  }
+  // Nocturne: two quiet rings for lift, a soft vertical gradient for body and
+  // one light line on the top edge. No blur and no cached bitmap.
+  const COLORREF shadow = ShadowColor(palette);
+  for (int ring = 2; ring >= 1; --ring) {
+    RECT halo = bounds;
+    InflateRect(&halo, MulDiv(ring, dpi, 96), MulDiv(ring, dpi, 96));
+    OffsetRect(&halo, 0, MulDiv(ring, dpi, 96));
+    Outline(dc, halo, MixColor(shadow, palette.canvas, 0.82f), radius + ring);
+  }
+  const COLORREF top = raised ? MixColor(palette.raised, RGB(255, 255, 255),
+                                         palette.dark ? 0.03f : 0.35f)
+                              : MixColor(palette.surface, palette.raised, 0.45f);
+  GradientRound(dc, bounds, top, palette.surface, palette.line, radius);
+  TopLight(dc, bounds, radius, HighlightColor(palette), palette.surface, dpi);
 }
 
 // ---------------------------------------------------------------------------
@@ -427,7 +658,13 @@ inline void Monogram(HDC dc, const RECT& bounds, const std::wstring& host,
   const int size = MulDiv(32, dpi, 96);
   RECT tile{bounds.left, (bounds.top + bounds.bottom) / 2 - size / 2, bounds.left + size,
             (bounds.top + bounds.bottom) / 2 + size / 2};
-  Rounded(dc, tile, palette.sunken, palette.line, MulDiv(Radius::kRow, dpi, 96));
+  if (palette.contrast) {
+    Rounded(dc, tile, GetSysColor(COLOR_WINDOW), GetSysColor(COLOR_WINDOWTEXT), 0);
+  } else {
+    Rounded(dc, tile, palette.raised, palette.line, MulDiv(Radius::kRow, dpi, 96));
+    TopLight(dc, tile, MulDiv(Radius::kRow, dpi, 96), HighlightColor(palette),
+             palette.raised, dpi);
+  }
   std::wstring initial = L"N";
   for (const wchar_t c : host) {
     if (c == L'.') continue;
@@ -458,13 +695,17 @@ inline void ListRow(HDC dc, const RECT& bounds, const RowState& state,
   RECT row = bounds;
   InflateRect(&row, 0, 0);
   const int radius = MulDiv(Radius::kRow, dpi, 96);
-  COLORREF fill = palette.surface;
-  if (state.selected) fill = palette.selected;
-  else if (state.hovered) fill = palette.hover;
   if (palette.contrast) {
-    fill = GetSysColor(state.selected ? COLOR_HIGHLIGHT : COLOR_WINDOW);
+    Rounded(dc, row, GetSysColor(state.selected ? COLOR_HIGHLIGHT : COLOR_WINDOW),
+            GetSysColor(state.selected ? COLOR_HIGHLIGHT : COLOR_WINDOW), radius);
+  } else if (state.selected || state.hovered) {
+    const COLORREF base = state.selected ? palette.selected : palette.hover;
+    GradientRound(dc, row, MixColor(base, palette.raised, 0.55f), base, palette.line,
+                  radius, 12);
+    TopLight(dc, row, radius, HighlightColor(palette), palette.surface, dpi);
+  } else {
+    Rounded(dc, row, palette.surface, palette.surface, radius);
   }
-  Rounded(dc, row, fill, state.selected && !palette.contrast ? palette.line : fill, radius);
   if (state.selected && !palette.contrast) {
     const int rail = MulDiv(3, dpi, 96);
     RECT bar{row.left + MulDiv(Space::k1, dpi, 96),
@@ -511,6 +752,19 @@ inline void ListRow(HDC dc, const RECT& bounds, const RowState& state,
   }
 }
 
+// Window backdrop for a panel: a barely-there vertical lift from the canvas.
+// Three gradient bands would cost more than the effect is worth; one ramp plus
+// the DWM material already reads as depth.
+inline void Backdrop(HDC dc, const RECT& bounds, const Palette& palette) {
+  if (palette.contrast) {
+    Fill(dc, bounds, GetSysColor(COLOR_WINDOW));
+    return;
+  }
+  const COLORREF top = palette.dark ? MixColor(palette.canvas, RGB(255, 255, 255), 0.045f)
+                                    : MixColor(palette.canvas, palette.ink, 0.02f);
+  GradientV(dc, bounds, top, palette.canvas, 48);
+}
+
 // Stable placeholders for a query in flight. No animation and no layout jump:
 // every skeleton row is the height of a real row, so the list does not move when
 // the reply arrives. The caller still sets an accessible "reading" status.
@@ -546,19 +800,13 @@ inline void Skeleton(HDC dc, const RECT& bounds, const Palette& palette, int dpi
 // controls visible below it.
 inline void EmptyState(HDC dc, const RECT& bounds, const std::wstring& title,
                        const std::wstring& hint, const Palette& palette,
-                       const Fonts& fonts, int dpi) {
+                       const Fonts& fonts, int dpi, Icon icon = Icon::None) {
   RECT area = bounds;
   const int mark = MulDiv(34, dpi, 96);
   RECT tile{area.left + (area.right - area.left - mark) / 2, area.top, 0, 0};
   tile.right = tile.left + mark;
   tile.bottom = tile.top + mark;
-  Rounded(dc, tile, palette.dark ? palette.sunken : palette.sunken, palette.line,
-          MulDiv(Radius::kCard, dpi, 96));
-  // A single vertical hairline inside the tile: a page waiting to be written.
-  RECT stroke{tile.left + mark / 2, tile.top + MulDiv(10, dpi, 96),
-              tile.left + mark / 2 + MulDiv(1, dpi, 96),
-              tile.bottom - MulDiv(10, dpi, 96)};
-  Fill(dc, stroke, palette.inkMuted);
+  IconTile(dc, tile, icon, palette, dpi);
 
   RECT heading{area.left, tile.bottom + MulDiv(Space::k3, dpi, 96), area.right, 0};
   heading.bottom = heading.top + MulDiv(24, dpi, 96);

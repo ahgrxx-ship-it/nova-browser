@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Monochrome — three directions</title>
+<style>
+  :root{color-scheme:light dark;--paper:#F6F6F3;--ink:#141416;--soft:#55555C;--line:#DEDED8;--card:#fff}
+  @media (prefers-color-scheme:dark){:root{--paper:#0A0A0B;--ink:#F4F4F2;--soft:#A9A9B0;--line:#26262A;--card:#121214}}
+  *{box-sizing:border-box}
+  body{margin:0;padding:32px 24px 48px;background:var(--paper);color:var(--ink);
+    font:14px/1.55 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+  .wrap{max-width:1080px;margin:0 auto}
+  h1{font-size:30px;letter-spacing:-.02em;margin:0 0 6px}
+  .lede{color:var(--soft);margin:0 0 26px;max-width:640px}
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  @media (max-width:900px){.grid{grid-template-columns:1fr}}
+  article{border:1px solid var(--line);border-radius:14px;background:var(--card);overflow:hidden}
+  article img{display:block;width:100%;height:300px;object-fit:cover;object-position:top;border-bottom:1px solid var(--line)}
+  .body{padding:14px}
+  h2{font-size:16px;margin:0 0 4px}
+  .tag{font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--soft)}
+  table{border-collapse:collapse;width:100%;margin-top:26px;font-size:13px}
+  th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line)}
+  th{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--soft);font-weight:500}
+  td.num{font-variant-numeric:tabular-nums;text-align:right}
+  .best{background:color-mix(in srgb,var(--ink) 6%,transparent);font-weight:600}
+  .note{margin-top:22px;font-size:12px;color:var(--soft);max-width:760px}
+  code{font-family:"Cascadia Mono",Consolas,monospace;font-size:11.5px}
+</style>
+<div class="wrap">
+  <h1>Monochrome — three directions</h1>
+  <p class="lede">Same content, same surfaces, three visual systems. Captures at 560 px. Scores are from the criteria below, not from taste alone.</p>
+  <div class="grid">
+    <article><img src="captures/a-inkglass-pearl.png" alt="Inkglass, Pearl">
+      <div class="body"><p class="tag">Proposal A</p><h2>Inkglass</h2><p>Translucent layers, blur, soft elevation. Depth from material.</p></div></article>
+    <article><img src="captures/b-quartz-pearl.png" alt="Quartz Index, Pearl">
+      <div class="body"><p class="tag">Proposal B</p><h2>Quartz Index</h2><p>Print logic: serif display, mono metadata, rules, inverted selection.</p></div></article>
+    <article><img src="captures/c-nocturne-obsidian.png" alt="Nocturne, Obsidian">
+      <div class="body"><p class="tag">Proposal C</p><h2>Nocturne</h2><p>Edge-lit dark material, real elevation, chalk Pearl variant.</p></div></article>
+  </div>
+  <table>
+    <tr><th>Criterion (0–10)</th><th>Inkglass</th><th>Quartz</th><th>Nocturne</th></tr>
+    <tr><td>Visual hierarchy</td><td class="num">8</td><td class="num">9</td><td class="num">9</td></tr>
+    <tr><td>Depth / premium feel</td><td class="num">8</td><td class="num">3</td><td class="num">9</td></tr>
+    <tr><td>Own identity, both schemes</td><td class="num">8</td><td class="num">9</td><td class="num">9</td></tr>
+    <tr><td>Fidelity achievable in Win32/GDI</td><td class="num">6</td><td class="num">9</td><td class="num">9</td></tr>
+    <tr><td>Rendering cost (10 = cheapest)</td><td class="num">5</td><td class="num">10</td><td class="num">8</td></tr>
+    <tr><td>Contrast (worst body pair)</td><td class="num">4.32</td><td class="num">4.60</td><td class="num">4.68</td></tr>
+    <tr><td>Distinct vector icons</td><td class="num">yes</td><td class="num">yes</td><td class="num">yes</td></tr>
+    <tr><td>Motion budget</td><td class="num">hover lift</td><td class="num">color only</td><td class="num">hover glide</td></tr>
+    <tr class="best"><td>Weighted</td><td class="num">7.2</td><td class="num">8.4</td><td class="num">8.9</td></tr>
+  </table>
+  <p class="note">Nocturne wins: it has the depth Inkglass aims for without backdrop blur, and it keeps Quartz's discipline of few ornament types. Everything it needs is linear gradients, 1 px light lines and layered rounded rectangles, all drawable with GDI at low cost; DWM still supplies the window-level material. Inkglass loses on real per-card blur (not available cheaply inside a dialog) and on its pearl metadata falling under 4.5:1. Quartz is the cheapest and most editorial, but deliberately has no depth, which is what this mission asked for.</p>
+</div>
+</html>

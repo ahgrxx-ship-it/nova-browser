@@ -139,3 +139,50 @@ desactivarse sin perder información.
 
 Las barras de desplazamiento no se dibujan a mano: en esquema oscuro se aplica
 `DarkMode_Explorer` a listas y campos, y el sistema decide grosor y contraste.
+
+## Nocturne (M0086.2)
+
+La pasada extrema elige una dirección entre tres propuestas comparadas
+(`spikes/cef-shell/docs/monochrome/proposals/`): **Nocturne** gana por profundidad
+sin desenfoque por tarjeta, fidelidad alcanzable en GDI y coste bajo. Inkglass
+dependía de `backdrop-filter` por tarjeta, que un diálogo Win32 no puede permitirse
+sin composición propia; Quartz era el más barato pero renunciaba a la profundidad
+que pide esta misión.
+
+Receta del material, idéntica en Pearl y Obsidian (los tokens no cambian):
+
+1. **Cuerpo**: rampa vertical en bandas (24 en tarjetas, 12 en fila
+   seleccionada/hover) de `surface/raised` a `surface`. Sin DIB intermedio.
+2. **Borde**: 1 px `line`; en la fila en reposo el borde es del color del cuerpo,
+   para no dibujar una caja por fila.
+3. **Luz de canto**: 1 px en el borde superior, desvanecido en los extremos
+   (`TopLight`). Es lo que separa una tarjeta de un rectángulo.
+4. **Elevación**: dos anillos de sombra muy mezclados con el canvas, solo debajo.
+   No hay sombra difusa real ni bitmap cacheado.
+5. **Selección**: rampa `selected` + borde + carril de tinta de 3 px. Encima,
+   `TopLight`; nunca solo color.
+6. **Iconos**: set vectorial propio de 13 glifos en una rejilla de 24, trazo
+   1,4 px, dibujado con `LineTo`/`Ellipse`/`Polyline`. Sin fuente de iconos, sin
+   atlas, sin DLL.
+7. **Botón primario**: rampa de tinta (o plata en Obsidian), canto claro y radio
+   11. Secundario: rampa `raised→surface`.
+8. **Ventana**: esquinas redondeadas y borde de color del tema vía DWM; el
+   material de ventana sigue siendo Mica (`liquid::ApplyMainWindow`).
+
+Movimiento: sin timers nuevos. Hover y selección cambian en el mismo mensaje;
+`mono::Fade` sigue siendo el único fundido y respeta `SPI_GETCLIENTAREAANIMATION`.
+
+### Alternativas evaluadas
+
+| Técnica | Veredicto |
+| --- | --- |
+| GDI + bandas (elegida) | Coste mínimo, sin superficies extra, idéntico en RDP y alto contraste (allí se usa el camino sólido del sistema). |
+| Direct2D por tarjeta | Ya existe D2D en `liquid_paint` para el chrome; crear un target por tarjeta añade memoria y estados de dispositivo sin mejorar la luz de canto. |
+| DirectComposition + acrylic por tarjeta | Efecto real de desenfoque, pero exige una composición propia, más superficie y más batería; además rompe el fallback sólido. Se reserva para el material de ventana. |
+| Bitmap cacheado por tarjeta | Rápido de pintar pero multiplica memoria con DPI y tema; se descarta. |
+
+### Presupuesto
+
+Una fila en reposo son 2 llamadas de rectángulo; una seleccionada, 12 bandas +
+1 línea + 1 contorno. Una tarjeta, 24 bandas y 2 anillos. Ninguna ruta asigna
+bitmaps, crea hilos ni arranca temporizadores.

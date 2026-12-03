@@ -153,6 +153,71 @@
     .settings{grid-template-columns:1fr}
   }
 </style>
+
+<style>
+  /* Nocturne layer (M0086.2): the same tokens, now with material depth.
+     Mirrors mono::Card / mono::ListRow / Theme::Button: a vertical ramp, one
+     light line on the top edge, a quiet shadow, no blur and no animation. */
+  body{background-image:
+    radial-gradient(760px 380px at 50% -10%, rgba(255,255,255,.6), transparent 62%),
+    radial-gradient(560px 420px at 104% 26%, rgba(120,120,132,.09), transparent 60%),
+    linear-gradient(180deg, var(--canvas), var(--canvas))}
+  html[data-scheme="obsidian"] body{background-image:
+    radial-gradient(760px 380px at 50% -10%, rgba(255,255,255,.07), transparent 62%),
+    radial-gradient(560px 420px at 104% 26%, rgba(120,120,132,.08), transparent 60%),
+    linear-gradient(180deg,#0B0B0D,var(--canvas))}
+  .panel{position:relative;border:1px solid var(--line);border-radius:20px;
+    background:linear-gradient(180deg,color-mix(in srgb,var(--surface) 94%,#fff),var(--surface));
+    box-shadow:0 26px 54px -38px rgba(20,20,24,.5), inset 0 1px 0 rgba(255,255,255,.6)}
+  html[data-scheme="obsidian"] .panel{
+    background:linear-gradient(180deg,#151518,var(--surface));
+    box-shadow:0 30px 62px -42px #000, inset 0 1px 0 rgba(255,255,255,.045)}
+  .panel::before{content:"";position:absolute;left:16px;right:16px;top:0;height:1px;
+    background:linear-gradient(90deg,transparent,rgba(255,255,255,.65),transparent);opacity:.55}
+  html[data-scheme="obsidian"] .panel::before{background:linear-gradient(90deg,transparent,rgba(255,255,255,.28),transparent)}
+  .row{border:1px solid color-mix(in srgb,var(--line) 70%,transparent);border-radius:11px;
+    background:linear-gradient(180deg,color-mix(in srgb,var(--surface) 90%,#fff),var(--surface))}
+  html[data-scheme="obsidian"] .row{background:linear-gradient(180deg,#17171A,var(--surface))}
+  .row.selected{border-color:var(--line);
+    background:linear-gradient(180deg,color-mix(in srgb,var(--selected) 82%,#fff),var(--selected));
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.5), 0 8px 22px -18px rgba(20,20,24,.6)}
+  html[data-scheme="obsidian"] .row.selected{background:linear-gradient(180deg,#242429,var(--selected));
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.05), 0 10px 26px -20px #000}
+  .row.hover{border-color:color-mix(in srgb,var(--line) 60%,var(--ink) 12%)}
+  .mono{border:1px solid var(--line);border-radius:9px;
+    background:linear-gradient(180deg,var(--raised),var(--sunken));
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.55)}
+  html[data-scheme="obsidian"] .mono{box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
+  .field{border-radius:11px;background:linear-gradient(180deg,var(--sunken),var(--surface));
+    box-shadow:inset 0 1px 2px rgba(20,20,24,.06)}
+  .btn{border-radius:11px;background:linear-gradient(180deg,var(--raised),var(--surface));
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.55)}
+  html[data-scheme="obsidian"] .btn{background:linear-gradient(180deg,#1B1B20,var(--surface));
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.045)}
+  .btn.primary{background:linear-gradient(180deg,#2A2A2F,#111113);color:#FAFAF8;border-color:transparent;
+    box-shadow:0 10px 24px -16px rgba(0,0,0,.9), inset 0 1px 0 rgba(255,255,255,.14)}
+  html[data-scheme="obsidian"] .btn.primary{background:linear-gradient(180deg,#F7F7F4,#C9C9CE);color:#101012;
+    box-shadow:0 12px 26px -18px #000, inset 0 1px 0 rgba(255,255,255,.6)}
+  h1,h2{letter-spacing:-.02em}
+  .badge{border-radius:999px}
+  .toggle{border-radius:999px;border:1px solid var(--line);background:var(--surface);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.5)}
+  .toggle button[aria-pressed="true"]{border-radius:999px;background:var(--ink);color:var(--canvas)}
+  .empty{border-radius:14px;background:linear-gradient(180deg,color-mix(in srgb,var(--sunken) 70%,#fff),var(--sunken));
+    border:1px solid var(--line);position:relative;overflow:hidden}
+  .empty::before{content:"";position:absolute;left:18%;right:18%;top:0;height:1px;
+    background:linear-gradient(90deg,transparent,rgba(255,255,255,.7),transparent)}
+  html[data-scheme="obsidian"] .empty{background:linear-gradient(180deg,#151518,var(--surface));
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.04)}
+  .cmd{border-radius:16px;border:1px solid var(--line);
+    background:linear-gradient(180deg,color-mix(in srgb,var(--surface) 92%,#fff),var(--surface));
+    box-shadow:0 26px 54px -38px rgba(20,20,24,.5), inset 0 1px 0 rgba(255,255,255,.55)}
+  html[data-scheme="obsidian"] .cmd{background:linear-gradient(180deg,#151518,var(--surface));
+    box-shadow:0 30px 62px -42px #000, inset 0 1px 0 rgba(255,255,255,.04)}
+  .cmd .item{border-radius:9px}
+  .cmd .item.active{background:linear-gradient(180deg,var(--selected),color-mix(in srgb,var(--selected) 80%,#000))}
+  html[data-scheme="obsidian"] .cmd .item.active{background:linear-gradient(180deg,#2A2A30,#202024)}
+</style>
 </head>
 <body>
 <header class="bar">
@@ -169,7 +234,7 @@
   </div>
 </header>
 
-<p class="note"><b>Design proof, not a screenshot.</b> This page renders the same tokens,
+<p class="note"><b>Nocturne · design proof, not a screenshot.</b> This page renders the same tokens,
 geometry and copy as the native dialogs, so the direction can be reviewed without Windows.
 The running browser still has to be checked on a Windows machine; see
 MONOCHROME-SPACES-STATUS.md for the exact steps.</p>

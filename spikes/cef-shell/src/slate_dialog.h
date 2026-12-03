@@ -104,6 +104,12 @@ struct Theme {
     if (!contrast) {
       DwmSetWindowAttribute(dialog, DWMWA_CAPTION_COLOR, &palette.canvas, sizeof(palette.canvas));
       DwmSetWindowAttribute(dialog, DWMWA_TEXT_COLOR, &palette.ink, sizeof(palette.ink));
+      // Rounded window and a hairline border that matches the panels. Numeric
+      // attributes keep this compiling on SDKs that predate the enums.
+      const DWORD corner = 2;  // DWMWCP_ROUND
+      DwmSetWindowAttribute(dialog, 33, &corner, sizeof(corner));
+      COLORREF border = palette.line;
+      DwmSetWindowAttribute(dialog, 34, &border, sizeof(border));
       if (dark) nort::liquid::ApplyMainWindow(dialog);
     }
   }
@@ -189,8 +195,23 @@ struct Theme {
       text = palette.ink;
     }
     mono::Fill(dc, r, palette.contrast ? GetSysColor(COLOR_BTNFACE) : palette.canvas);
-    const int radius = Px(w, 10);
-    mono::Rounded(dc, r, fill, edge, radius);
+    const int radius = Px(w, 11);
+    if (!contrast && action && enabled) {
+      // Ink with a soft vertical ramp and one light edge: the primary action
+      // reads as a raised object without a bitmap or a shadow bitmap.
+      mono::GradientRound(dc, r, mono::MixColor(fill, RGB(255, 255, 255), 0.14f),
+                          mono::MixColor(fill, RGB(0, 0, 0), 0.18f), edge, radius, 12);
+      mono::TopLight(dc, r, radius, mono::MixColor(fill, RGB(255, 255, 255), 0.42f),
+                     fill, static_cast<int>(GetDpiForWindow(w)));
+    } else if (!contrast && !enabled) {
+      mono::Rounded(dc, r, fill, edge, radius);
+    } else if (!contrast) {
+      mono::GradientRound(dc, r, palette.raised, palette.surface, edge, radius, 10);
+      mono::TopLight(dc, r, radius, mono::HighlightColor(palette), palette.surface,
+                     static_cast<int>(GetDpiForWindow(w)));
+    } else {
+      mono::Rounded(dc, r, fill, edge, radius);
+    }
     wchar_t caption[160]{};
     GetWindowTextW(w, caption, 160);
     RECT label = r;
@@ -232,9 +253,9 @@ struct Theme {
   }
 
   void Empty(HDC dc, RECT bounds, const std::wstring& title,
-             const std::wstring& hint) const {
+             const std::wstring& hint, mono::Icon icon = mono::Icon::None) const {
     mono::EmptyState(dc, bounds, title, hint, palette, fonts,
-                     static_cast<int>(GetDpiForWindow(WindowFromDC(dc))));
+                     static_cast<int>(GetDpiForWindow(WindowFromDC(dc))), icon);
   }
 };
 

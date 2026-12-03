@@ -367,6 +367,11 @@ INT_PTR CALLBACK DownloadManager::DialogProc(HWND w,UINT msg,WPARAM wp,LPARAM lp
     return TRUE;
   }
   if(!self)return FALSE;
+  if(msg==WM_ERASEBKGND && self->theme_ready_){
+    RECT area{};GetClientRect(w,&area);
+    mono::Backdrop(reinterpret_cast<HDC>(wp),area,self->theme_.palette);
+    return TRUE;
+  }
   if(const auto color=self->theme_.Colors(msg,wp,lp,241))return color;
   if(msg==WM_CLOSE || (msg==WM_COMMAND && LOWORD(wp)==IDCANCEL)){ShowWindow(w,SW_HIDE);return TRUE;}
   if(msg==WM_NCDESTROY){self->panel_=nullptr;return FALSE;}
@@ -390,7 +395,7 @@ INT_PTR CALLBACK DownloadManager::DialogProc(HWND w,UINT msg,WPARAM wp,LPARAM lp
       mono::EmptyState(draw.hDC,area,T(L"No transfers yet",L"Todav\u00eda no hay transferencias"),
           T(L"Files you download appear here with their progress, origin and final state. Nothing is saved until you approve it.",
             L"Los archivos que descargues aparecen aqu\u00ed con su progreso, origen y estado final. Nada se guarda hasta que lo apruebes."),
-          palette,self->theme_.fonts,dpi);
+          palette,self->theme_.fonts,dpi,mono::Icon::Download);
       return TRUE;
     }
     if(draw.CtlID==kList){

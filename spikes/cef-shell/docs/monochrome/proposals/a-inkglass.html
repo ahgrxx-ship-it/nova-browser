@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en" data-scheme="pearl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Proposal A — Inkglass</title>
+<style>
+  :root{
+    color-scheme:light;
+    --canvas:#EDEDEA; --canvas2:#F8F8F6; --panel:rgba(255,255,255,.62); --panel2:rgba(255,255,255,.38);
+    --surface:rgba(255,255,255,.72); --raised:rgba(255,255,255,.9); --ink:#141416; --soft:#55555B;
+    --muted:#6E6E74; --line:rgba(20,20,22,.10); --hi:rgba(255,255,255,.9); --accent:#161618;
+    --on-accent:#FBFBF9; --danger:#8C3033; --rail:rgba(20,20,22,.35); --blur:26px;
+    --shadow:0 30px 60px -30px rgba(24,24,28,.45), 0 2px 6px -2px rgba(24,24,28,.12);
+    --font:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+  }
+  html[data-scheme="obsidian"]{
+    color-scheme:dark;
+    --canvas:#08080A; --canvas2:#121216; --panel:rgba(22,22,26,.58); --panel2:rgba(28,28,33,.4);
+    --surface:rgba(30,30,35,.62); --raised:rgba(42,42,48,.85); --ink:#F4F4F2; --soft:#B4B4BA;
+    --muted:#8E8E96; --line:rgba(255,255,255,.09); --hi:rgba(255,255,255,.16); --accent:#E6E6E2;
+    --on-accent:#101012; --danger:#D68A8C; --rail:rgba(255,255,255,.5); --blur:30px;
+    --shadow:0 40px 80px -40px rgba(0,0,0,.9), 0 2px 10px -4px rgba(0,0,0,.6);
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;min-height:100vh;padding:28px 24px 40px;font:13px/1.45 var(--font);color:var(--ink);
+    background:
+      radial-gradient(900px 520px at 12% -8%, var(--canvas2), transparent 62%),
+      radial-gradient(760px 560px at 108% 18%, rgba(150,150,160,.22), transparent 60%),
+      radial-gradient(700px 700px at 40% 118%, rgba(120,120,132,.18), transparent 62%),
+      var(--canvas);
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:512px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+  header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:8px 2px 2px}
+  .kicker{font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+  h1{margin:0;font-size:31px;line-height:1.05;letter-spacing:-.025em;font-weight:600}
+  .lede{margin:8px 0 0;color:var(--soft);font-size:12.5px;max-width:360px}
+  .switcher{display:inline-flex;padding:3px;border:1px solid var(--line);border-radius:999px;
+    background:var(--panel);backdrop-filter:blur(18px);box-shadow:inset 0 1px 0 var(--hi)}
+  .switcher button{appearance:none;border:0;background:none;color:var(--soft);font:inherit;font-size:11px;
+    padding:6px 12px;min-height:30px;border-radius:999px;cursor:pointer;transition:background .22s,color .22s}
+  .switcher button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
+  .panel{
+    position:relative;border:1px solid var(--line);border-radius:22px;padding:18px;
+    background:linear-gradient(168deg,var(--panel),var(--panel2));
+    box-shadow:var(--shadow), inset 0 1px 0 var(--hi);
+    backdrop-filter:blur(var(--blur)) saturate(150%);
+    -webkit-backdrop-filter:blur(var(--blur)) saturate(150%);
+  }
+  .panel::after{content:"";position:absolute;inset:0;border-radius:22px;pointer-events:none;
+    background:linear-gradient(180deg,rgba(255,255,255,.18),transparent 26%)}
+  html[data-scheme="obsidian"] .panel::after{background:linear-gradient(180deg,rgba(255,255,255,.05),transparent 30%)}
+  .head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+  h2{margin:0;font-size:16px;letter-spacing:-.01em;font-weight:600;display:flex;align-items:center;gap:9px}
+  h2 svg{width:17px;height:17px;color:var(--soft)}
+  .count{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+  .search{display:flex;gap:8px;margin:0 0 12px}
+  .field{flex:1;display:flex;align-items:center;gap:9px;padding:9px 12px;border-radius:12px;
+    border:1px solid var(--line);background:var(--panel2);box-shadow:inset 0 1px 2px rgba(20,20,22,.05)}
+  .field svg{width:15px;height:15px;color:var(--muted);flex:0 0 auto}
+  .field span{color:var(--muted);font-size:12.5px}
+  .btn{appearance:none;border:1px solid var(--line);background:var(--panel);color:var(--ink);
+    font:inherit;font-size:12px;padding:0 14px;min-height:30px;border-radius:12px;cursor:pointer;
+    box-shadow:inset 0 1px 0 var(--hi);transition:transform .18s,background .22s,border-color .22s}
+  .btn:hover{background:var(--raised);border-color:var(--rail)}
+  .btn:active{transform:scale(.97)}
+  .btn.primary{background:linear-gradient(180deg,var(--accent),color-mix(in srgb,var(--accent) 88%,#000));
+    color:var(--on-accent);border-color:transparent;box-shadow:0 8px 18px -10px rgba(0,0,0,.6)}
+  .group{display:flex;align-items:center;justify-content:space-between;padding:2px 4px 8px;
+    font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+  .rail{display:flex;flex-direction:column;gap:4px}
+    .row{display:flex;align-items:center;gap:11px;padding:8px 10px;border-radius:12px;
+    background:var(--surface);border:1px solid transparent;box-shadow:inset 0 1px 0 var(--hi);
+    transition:transform .2s cubic-bezier(.2,.8,.2,1),background .2s,border-color .2s}
+  .row:hover{transform:translateY(-1px);background:var(--raised);border-color:var(--line)}
+  .row[aria-selected="true"]{background:var(--raised);border-color:var(--line);
+    box-shadow:inset 3px 0 0 var(--ink),inset 0 1px 0 var(--hi)}
+  .mono{width:30px;height:30px;flex:0 0 auto;display:grid;place-items:center;border-radius:9px;
+    border:1px solid var(--line);background:linear-gradient(160deg,var(--panel2),var(--panel));
+    font-size:12px;font-weight:600;color:var(--soft);box-shadow:inset 0 1px 0 var(--hi)}
+  .txt{min-width:0;flex:1}
+  .txt b{display:block;font-size:12.5px;font-weight:500;letter-spacing:-.005em;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .txt small{display:block;font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pill{font-size:10px;padding:3px 9px;border-radius:999px;border:1px solid var(--line);
+    background:var(--panel);color:var(--soft);white-space:nowrap}
+  .pill.done{color:#3D6B52;border-color:rgba(61,107,82,.28)}
+  .pill.fail{color:var(--danger);border-color:rgba(140,48,51,.3)}
+  .foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;
+    padding-top:12px;border-top:1px solid var(--line);font-size:10.5px;color:var(--muted)}
+  .actions{display:flex;gap:6px}
+  .actions .btn{height:30px}
+  .progress{height:3px;border-radius:3px;background:var(--line);margin-top:9px;overflow:hidden}
+  .progress i{display:block;height:100%;width:23%;border-radius:3px;
+    background:linear-gradient(90deg,var(--ink),color-mix(in srgb,var(--ink) 55%,transparent))}
+  .dl{display:flex;align-items:center;gap:11px;padding:9px 6px}
+  .dl .txt b{font-size:12.5px}
+  .dl .pct{font-variant-numeric:tabular-nums;font-size:11px;color:var(--soft);min-width:30px;text-align:right}
+  .empty{margin-top:10px;padding:20px 16px;text-align:center;border-radius:16px;
+    border:1px dashed var(--line);background:var(--panel2)}
+  .empty .glyph{width:34px;height:34px;margin:0 auto 10px;border-radius:11px;display:grid;place-items:center;
+    border:1px solid var(--line);background:var(--panel);box-shadow:inset 0 1px 0 var(--hi)}
+  .empty .glyph svg{width:16px;height:16px;color:var(--soft)}
+  .empty p{margin:0;font-size:11px;color:var(--muted);max-width:320px;margin-inline:auto}
+  .empty b{display:block;font-size:12.5px;color:var(--ink);font-weight:600;margin-bottom:3px}
+  .identity{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .swatch{height:44px;border-radius:12px;border:1px solid var(--line);box-shadow:inset 0 1px 0 var(--hi)}
+  .specimen{display:flex;align-items:baseline;gap:14px;margin-top:12px;flex-wrap:wrap}
+  .specimen .big{font-size:28px;font-weight:600;letter-spacing:-.03em}
+  .specimen .sm{font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+  .icons{display:flex;gap:8px;margin-top:12px}
+  .icon{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;color:var(--soft);
+    border:1px solid var(--line);background:var(--panel);box-shadow:inset 0 1px 0 var(--hi);
+    transition:color .2s,border-color .2s,transform .18s}
+  .icon:hover{color:var(--ink);border-color:var(--rail);transform:translateY(-1px)}
+  .icon svg{width:15px;height:15px}
+  footer{font-size:10px;color:var(--muted);text-align:center;letter-spacing:.04em;padding-top:2px}
+</style>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-history" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="8.2"/><path d="M12 7.8V12l3 1.8"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10.5" cy="10.5" r="6.2"/><path d="m15.2 15.2 4 4"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 20h14"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m12 4.5 2.3 4.9 5.2.7-3.8 3.6.9 5.3-4.6-2.5-4.6 2.5.9-5.3L4.5 10l5.2-.7Z"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3.5 19 6v6c0 4.2-3 7-7 8.5-4-1.5-7-4.3-7-8.5V6Z"/></symbol>
+  <symbol id="i-note" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 3.8h8l4 4V20H6Z"/><path d="M14 3.8V8h4"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M7 7l10 10M17 7 7 17"/></symbol>
+</defs></svg>
+<div class="wrap">
+  <header>
+    <div>
+      <p class="kicker">NORT · Monochrome · Proposal A</p>
+      <h1>Inkglass</h1>
+      <p class="lede">Layered translucent surfaces over a quiet monochrome field. Depth comes from the material, not from borders.</p>
+    </div>
+    <div class="switcher" role="group" aria-label="Scheme">
+      <button type="button" data-set="pearl" aria-pressed="true">Pearl</button>
+      <button type="button" data-set="obsidian" aria-pressed="false">Obsidian</button>
+    </div>
+  </header>
+
+  <section class="panel" aria-labelledby="h-hist">
+    <div class="head">
+      <h2 id="h-hist"><svg aria-hidden="true"><use href="#i-history"/></svg>History</h2>
+      <span class="count">3 entries</span>
+    </div>
+    <div class="search">
+      <div class="field"><svg aria-hidden="true"><use href="#i-search"/></svg><span>Search by title or URL</span></div>
+      <button class="btn" type="button" style="width:64px" aria-label="Clear search"><svg style="width:13px;height:13px" aria-hidden="true"><use href="#i-x"/></svg></button>
+      <button class="btn primary" type="button" style="width:76px">Search</button>
+    </div>
+    <div class="group"><span>Today</span><span>2 entries</span></div>
+    <div class="rail">
+      <div class="row" aria-selected="true">
+        <span class="mono">N</span>
+        <span class="txt"><b>NORT — More speed. Less waste.</b><small>notinvalid · 09:41</small></span>
+      </div>
+      <div class="row">
+        <span class="mono">A</span>
+        <span class="txt"><b>A long page title that has to stay readable when it does not fit</b><small>example.com · 08:12</small></span>
+      </div>
+    </div>
+    <div class="group" style="padding-top:12px"><span>Yesterday</span><span>1 entry</span></div>
+    <div class="rail">
+      <div class="row">
+        <span class="mono">D</span>
+        <span class="txt"><b>Documentation</b><small>developer.example.org · 18:03</small></span>
+      </div>
+    </div>
+    <div class="foot"><span>3 entries · page 1 · 2 selected</span>
+      <span class="actions"><button class="btn" type="button">Open</button><button class="btn" type="button">Remove</button></span>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-dl">
+    <div class="head">
+      <h2 id="h-dl"><svg aria-hidden="true"><use href="#i-down"/></svg>Downloads</h2>
+      <span class="count">1 active</span>
+    </div>
+    <div class="row" style="align-items:flex-start">
+      <span class="mono">Z</span>
+      <span class="txt"><b>nort-0.58-preview.zip</b><small>notinvalid · 4.2 MB of 18.6 MB · 1.8 MB/s</small>
+        <span class="progress" role="progressbar" aria-valuenow="23" aria-valuemin="0" aria-valuemax="100"><i></i></span></span>
+      <span class="pct">23%</span>
+    </div>
+    <div class="dl"><span class="txt"><b>report.pdf</b><small>3.4 MB · example.com</small></span><span class="pill done">Done</span></div>
+    <div class="dl"><span class="txt"><b>installer.exe</b><small>source.example.net</small></span><span class="pill fail">Failed</span></div>
+    <div class="empty">
+      <div class="glyph"><svg aria-hidden="true"><use href="#i-note"/></svg></div>
+      <b>No transfers yet</b>
+      <p>Files you download appear here with their progress, origin and final state. Nothing is saved until you approve it.</p>
+    </div>
+    <div class="foot"><span>1 active transfer</span>
+      <span class="actions"><button class="btn" type="button">Change</button><button class="btn primary" type="button">Save file</button></span>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-id">
+    <div class="head"><h2 id="h-id">Identity</h2><span class="count">Pearl / Obsidian</span></div>
+    <div class="identity">
+      <span class="swatch" style="background:linear-gradient(160deg,#fff,#EDEDEA)"></span>
+      <span class="swatch" style="background:linear-gradient(160deg,#E4E4E1,#CFCFCB)"></span>
+      <span class="swatch" style="background:linear-gradient(160deg,#5A5A60,#2C2C31)"></span>
+      <span class="swatch" style="background:linear-gradient(160deg,#1A1A1D,#08080A)"></span>
+    </div>
+    <div class="specimen"><span class="big">Aa</span><span class="sm">Display 31 · Title 16 · Body 13 · Caption 11</span></div>
+    <div class="icons" aria-label="Vector icon set">
+      <span class="icon"><svg aria-hidden="true"><use href="#i-history"/></svg></span>
+      <span class="icon"><svg aria-hidden="true"><use href="#i-star"/></svg></span>
+      <span class="icon"><svg aria-hidden="true"><use href="#i-down"/></svg></span>
+      <span class="icon"><svg aria-hidden="true"><use href="#i-shield"/></svg></span>
+      <span class="icon"><svg aria-hidden="true"><use href="#i-search"/></svg></span>
+    </div>
+  </section>
+  <footer>Design proof · not a screenshot of the app</footer>
+</div>
+<script>
+  for (const b of document.querySelectorAll(".switcher button")) {
+    b.onclick = () => {
+      document.documentElement.dataset.scheme = b.dataset.set;
+      for (const x of document.querySelectorAll(".switcher button"))
+        x.setAttribute("aria-pressed", String(x === b));
+    };
+  }
+</script>
+</html>

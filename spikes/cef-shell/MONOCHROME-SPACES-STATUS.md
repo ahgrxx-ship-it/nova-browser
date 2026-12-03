@@ -119,6 +119,51 @@ Capturas de esta pasada (prueba de diseño, no la app):
 - Antes: `docs/monochrome/captures/before-pearl.png`, `before-obsidian.png`.
 - Después: `docs/monochrome/captures/pearl.png`, `obsidian.png` (560 px de ancho).
 
+## Bloque 8 — Nocturne (M0086.2)
+
+Tres propuestas completas, mismo contenido y mismas superficies, en
+`docs/monochrome/proposals/` (`a-inkglass`, `b-quartz`, `c-nocturne`), con capturas
+Pearl/Obsidian en `proposals/captures/` y la comparación en `proposals/index.html`.
+Criterios y pesos: jerarquía, profundidad, identidad en ambos esquemas, fidelidad
+alcanzable en Win32, coste de dibujo, contraste del peor par de texto, iconos y
+presupuesto de movimiento.
+
+| Propuesta | Peso | Motivo |
+| --- | --- | --- |
+| Inkglass | 7,2 | Profundidad por desenfoque: no hay blur barato por tarjeta dentro de un diálogo; su texto secundario en Pearl baja de 4,5:1. |
+| Quartz Index | 8,4 | El más barato y con identidad editorial fuerte, pero sin profundidad. |
+| **Nocturne** | **8,9** | Luz de canto + rampas + elevación contenida; todo dibujable en GDI, sin blur ni bitmaps. |
+
+Implementación nativa (no solo la maqueta):
+
+- `mono::GradientV`, `GradientRound`, `TopLight`, `Outline`, `HighlightColor`,
+  `ShadowColor` y `Backdrop` en `src/monochrome.h`.
+- `mono::Card` y `mono::ListRow` usan el material; `Theme::Button` dibuja el
+  primario con rampa y canto; `Theme::Refresh` añade esquinas DWM y borde.
+- `mono::DrawIcon` + `mono::IconTile`: 13 iconos vectoriales sin fuente ni atlas;
+  los estados vacíos de Historial/Favoritos, Privacidad y Descargas llevan su
+  icono (reloj, estrella, escudo, descarga).
+- `mono::Backdrop` en `WM_ERASEBKGND` de Historial/Favoritos, Privacidad y
+  Descargas: rampa vertical del canvas, sin blur.
+- Filas en reposo: relleno sólido; solo hover/selección usan gradiente. Monograma
+  sólido con canto claro. Ninguna ruta crea bitmaps, hilos ni timers.
+
+Pruebas de esta pasada: 24/24 unidades C++ con Zig, `monochrome_tokens` 33/33,
+Rust 87/87, FFI 32/32, contrato de privacidad ok, pruebas de host ok, HTML de la
+prueba de diseño sin desajustes. Capturas: `docs/monochrome/captures/pearl.png` y
+`obsidian.png` (después), `before-*.png` (pasada anterior).
+
+Pendiente de verificar en Windows (no hay runtime aquí):
+
+1. Que el degradado por bandas no muestre banding a 100/150/200 % y con ClearType.
+2. Alto contraste: todos los caminos deben caer en el relleno sólido del sistema
+   (incluidos iconos, botón primario y estados vacíos).
+3. Esquinas DWM y borde en Windows 10 (atributos 33/34 no existen) y Windows 11.
+4. Que el material de ventana (Mica) no lave la rampa del canvas; si lo hace,
+   subir el contraste de `Backdrop` es un cambio de una línea.
+5. Repintado al hacer hover sobre una lista larga: medir con la barra de
+   desplazamiento, no solo con tres filas.
+
 ## Verificación ejecutada
 
 | Comprobación | Resultado |
@@ -126,7 +171,7 @@ Capturas de esta pasada (prueba de diseño, no la app):
 | `tests/monochrome_tokens_test.cpp` (g++, Linux) | 33/33, incluye AA, tonos, hairline y neutralidad del acento |
 | CTest `monochrome_tokens` registrado en `CMakeLists.txt` | sí (se ejecutará en el CI de Windows) |
 | Compilación de las 24 unidades C++ con `zig c++ -target x86_64-windows-gnu` | 24/24 (repetida tras el bloque 7) |
-| Sintaxis HTML de `preview.html` | sin etiquetas abiertas ni desajustes |
+| Sintaxis HTML de `preview.html` y de las tres propuestas | sin etiquetas abiertas ni desajustes |
 | Rust `cargo fmt --check && cargo test --locked` | ver informe final |
 | FFI `tests/ffi_operations_test.py` | 32/32 |
 | Pruebas C++ de host (`tab_strip_plan`, `zoom_cache`, `menu_layout`, `session_shape`, `permission_policy`) | ver informe final |

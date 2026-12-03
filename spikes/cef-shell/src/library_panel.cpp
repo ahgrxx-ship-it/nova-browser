@@ -472,6 +472,13 @@ INT_PTR CALLBACK LibraryPanel::Dialog(HWND w,UINT m,WPARAM wp,LPARAM lp) {
   }
   if(!p) return FALSE;
   switch(m) {
+    case WM_ERASEBKGND: {
+      if (!p->theme_) return FALSE;
+      RECT area{};
+      GetClientRect(w, &area);
+      mono::Backdrop(reinterpret_cast<HDC>(wp), area, p->theme_->palette);
+      return TRUE;
+    }
     case WM_CTLCOLORDLG: case WM_CTLCOLOREDIT: case WM_CTLCOLORLISTBOX:
       return p->theme_->Colors(m,wp,lp,LIB_HEADING);
     case WM_CTLCOLORSTATIC: {
@@ -517,7 +524,8 @@ INT_PTR CALLBACK LibraryPanel::Dialog(HWND w,UINT m,WPARAM wp,LPARAM lp) {
                 ? NortText(L"Pages you visit appear here, grouped by day and kept only in this profile.",
                            L"Las p\u00e1ginas que visitas aparecen aqu\u00ed, agrupadas por d\u00eda y solo en este perfil.")
                 : NortText(L"Try a shorter word, or clear the search to see everything saved in this profile.",
-                           L"Prueba una palabra m\u00e1s corta o borra la b\u00fasqueda para ver todo lo guardado en este perfil."));
+                           L"Prueba una palabra m\u00e1s corta o borra la b\u00fasqueda para ver todo lo guardado en este perfil."),
+            p->history_ ? mono::Icon::History : mono::Icon::Star);
         return TRUE;
       }
       if(d.CtlID!=LIB_ROWS || d.itemID>=p->display_.size()) return FALSE;
