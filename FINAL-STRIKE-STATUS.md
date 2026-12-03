@@ -33,3 +33,11 @@ Idle mediana **0,572%** (sin regresión vs 0,57%). WS ~570 MB.
 
 - CPU sostenida en uso activo (YouTube/multimedia) NO re-medida aquí: OpenCode registra YouTube 4K60 media 5,69%, P95 22,38%, max 30,2%. Falta WPR por función (admin). No se declara solucionada la CPU activa.
 - WPR/ETW requiere elevación; no eludo UAC. Perfilado por función pendiente de permiso.
+
+## Intento WPR (Fase 1, UAC autorizado por fundador)
+
+- `wpr -start CPU -filemode` elevado durante carga NORT real (6 procesos), 15 s, .etl 24 MB.
+- `tracerpt` sólo procesó 1 evento, **27782 eventos perdidos**: captura incompleta (elevación no interactiva frágil; wpr -stop no finalizó limpio).
+- WPA (wpaexporter) no instalado; análisis por función inviable con tracerpt.
+- Intento reproducido en `build/wpr-trace.etl` (incompleto). No se usa como evidencia.
+- Atribución por función sigue pendiente de WPR+WPA en sesión interactiva con elevación estable.
