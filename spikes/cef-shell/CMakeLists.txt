@@ -68,7 +68,7 @@ target_include_directories(nort-spike PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 add_dependencies(nort-spike nort_policy libcef_dll_wrapper)
 target_link_libraries(nort-spike PRIVATE
   libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS} "${policy_lib}"
-  psapi userenv ntdll dbghelp synchronization ole32 dwmapi d2d1 shell32 uuid comdlg32 advapi32)
+  psapi userenv ntdll dbghelp synchronization ole32 dwmapi d2d1 shell32 uuid comdlg32 advapi32 uxtheme)
 
 find_program(POWERSHELL_EXECUTABLE NAMES pwsh powershell.exe REQUIRED)
 set(nort_executable "${CEF_TARGET_OUT_DIR}/NORT.exe")
@@ -145,6 +145,10 @@ add_executable(zoom_cache_test tests/zoom_cache_test.cpp)
 target_compile_features(zoom_cache_test PRIVATE cxx_std_20)
 target_include_directories(zoom_cache_test PRIVATE src)
 add_test(NAME zoom_cache COMMAND zoom_cache_test)
+
+add_executable(monochrome_tokens_test tests/monochrome_tokens_test.cpp)
+target_include_directories(monochrome_tokens_test PRIVATE src)
+add_test(NAME monochrome_tokens COMMAND monochrome_tokens_test)
 set_tests_properties(zoom_cache PROPERTIES TIMEOUT 15)
 
 # M0071 GENESIS: the link click model and the link menu are pure functions.

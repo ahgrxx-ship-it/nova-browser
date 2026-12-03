@@ -261,13 +261,13 @@ INT_PTR CALLBACK FeatherEngine::Dialog(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     SetDlgItemTextW(w,282,NortText(L"Tab lifecycle…",L"Ciclo de pestañas…"));
     self->game_choice_=self->game_sense_;self->UpdateGameChoice();
     SetDlgItemTextW(w,279,NortText(L"Own process counters: PID / private / working set / CPU",L"Procesos propios: PID / privados / working set / CPU"));
-    SendDlgItemMessageW(w,280,LB_SETITEMHEIGHT,0,slate::Px(w,26));
+    SendDlgItemMessageW(w,280,LB_SETITEMHEIGHT,0,slate::Px(w,32));
     SetDlgItemTextW(w,274,NortText(L"Observation / restore profile",L"Perfil de observación y restauración"));
     SetDlgItemTextW(w,276,NortText(L"Exclusions: one plain hostname per line (max 32)",L"Exclusiones: un dominio por línea (máximo 32)"));
     SetDlgItemTextW(w,277,NortText(L"Pending tabs have no renderer. Loaded pages are never discarded automatically. Exclusions load on restore. Working sets include shared pages; no reliable per-tab memory attribution.",L"Las pendientes no tienen renderizador. No se descartan páginas cargadas. Los excluidos se cargan al restaurar. Working sets incluyen páginas compartidas; no hay atribución fiable por pestaña."));
     SetDlgItemTextW(w,IDOK,NortText(L"Save",L"Guardar"));SetDlgItemTextW(w,IDCANCEL,NortText(L"Close",L"Cerrar"));
     for(const auto* label:{NortText(L"Balanced",L"Equilibrado"),NortText(L"Memory saving",L"Ahorro de memoria"),NortText(L"Maximum fluency",L"Máxima fluidez")})SendDlgItemMessageW(w,273,LB_ADDSTRING,0,reinterpret_cast<LPARAM>(label));
-    SendDlgItemMessageW(w,273,LB_SETITEMHEIGHT,0,slate::Px(w,28));SendDlgItemMessageW(w,273,LB_SETCURSEL,self->mode_,0);
+    SendDlgItemMessageW(w,273,LB_SETITEMHEIGHT,0,slate::Px(w,34));SendDlgItemMessageW(w,273,LB_SETCURSEL,self->mode_,0);
     SendDlgItemMessageW(w,275,EM_SETLIMITTEXT,2048,0);
     std::wstring list;for(const auto& h:self->excluded_)list+=h+L"\r\n";SetDlgItemTextW(w,275,list.c_str());
     EnableWindow(GetDlgItem(w,IDOK),self->ready_);SetTimer(w,1,5000,nullptr);return TRUE;

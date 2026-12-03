@@ -2,15 +2,25 @@
 #include "privacy_ids.h"
 #include "profiles.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <utility>
 
 namespace {
 
+namespace mono = ::nort::mono;
+using slate::Px;
+
 const wchar_t* StateLabel(int value) {
   if (value == 1) return NortText(L"Allow", L"Permitir");
   if (value == 2) return NortText(L"Block", L"Bloquear");
   return NortText(L"Ask", L"Preguntar");
+}
+
+mono::Tone StateTone(int value) {
+  if (value == 1) return mono::Tone::Success;
+  if (value == 2) return mono::Tone::Danger;
+  return mono::Tone::Warn;
 }
 
 int NextState(int value) { return value == 0 ? 1 : (value == 1 ? 2 : 0); }
@@ -24,6 +34,48 @@ std::wstring BytesLabel(int page_count, int freelist, int page_size, int file_by
          std::to_wstring(free_pages) + NortText(L" free \u00b7 ", L" libres \u00b7 ") +
          std::to_wstring(page_size) + NortText(L" B/page", L" B/p\u00e1gina");
 }
+
+// The summary counts what the inventory returned, never a cached number.
+void PaintSummary(HDC dc, const slate::Theme& theme, RECT area, int sites, int visits,
+                  int bookmarks, int downloads) {
+  const auto& palette = theme.palette;
+  const int dpi = static_cast<int>(GetDpiForWindow(WindowFromDC(dc)));
+  mono::Card(dc, area, palette, dpi);
+  struct Stat { const wchar_t* label; int value; };
+  const Stat stats[4] = {
+      {NortText(L"SITES", L"SITIOS"), sites},
+      {NortText(L"VISITS", L"VISITAS"), visits},
+      {NortText(L"FAVORITES", L"FAVORITOS"), bookmarks},
+      {NortText(L"DOWNLOADS", L"DESCARGAS"), downloads},
+  };
+  const int width = (area.right - area.left) / 4;
+  for (int i = 0; i < 4; ++i) {
+    RECT cell{area.left + i * width, area.top, area.left + (i + 1) * width, area.bottom};
+    if (i > 0) {
+      RECT line{cell.left, area.top + Px(WindowFromDC(dc), 14), cell.left + 1,
+                area.bottom - Px(WindowFromDC(dc), 14)};
+      mono::Fill(dc, line, palette.line);
+    }
+    RECT label = cell;
+    label.left += Px(WindowFromDC(dc), 16);
+    label.right -= Px(WindowFromDC(dc), 8);
+    label.top += Px(WindowFromDC(dc), 12);
+    label.bottom = label.top + Px(WindowFromDC(dc), 16);
+    mono::Label(dc, stats[i].label, label, palette.inkMuted, theme.fonts.caption,
+                DT_SINGLELINE | DT_TOP | DT_LEFT);
+    RECT value = cell;
+    value.left += Px(WindowFromDC(dc), 16);
+    value.top = label.bottom + Px(WindowFromDC(dc), 2);
+    value.bottom = area.bottom - Px(WindowFromDC(dc), 8);
+    mono::Label(dc, std::to_wstring(stats[i].value), value, palette.ink, theme.fonts.title,
+                DT_SINGLELINE | DT_VCENTER | DT_LEFT);
+  }
+  if (theme.contrast) {
+    mono::Rounded(dc, area, GetSysColor(COLOR_WINDOW), GetSysColor(COLOR_WINDOWTEXT),
+                  Px(WindowFromDC(dc), 12));
+  }
+}
+
 }  // namespace
 
 void PrivacyPanel::Show(HWND owner, std::wstring host, std::function<void()> changed) {
@@ -37,7 +89,7 @@ void PrivacyPanel::Show(HWND owner, std::wstring host, std::function<void()> cha
   HWND dialog = CreateDialogParamW(GetModuleHandleW(L"NORT.dll"), MAKEINTRESOURCEW(IDD_PRIVACY),
                                    owner, Dialog, reinterpret_cast<LPARAM>(this));
   if (!dialog) return;
-  ShowWindow(dialog, SW_SHOW);
+  if (!mono::Fade(dialog, true)) ShowWindow(dialog, SW_SHOW);
   SetForegroundWindow(dialog);
   SetFocus(GetDlgItem(dialog, PRV_ROWS));
 }
@@ -51,6 +103,10 @@ void PrivacyPanel::Refresh() {
   SetDlgItemTextW(window_, PRV_SITE, L"");
   SetDlgItemTextW(window_, PRV_STATUS, request_ ? NortText(L"Reading local data\u2026", L"Leyendo datos locales\u2026")
                                                 : NortText(L"Local storage is unavailable.", L"El almacenamiento local no est\u00e1 disponible."));
+  // While the inventory is in flight the list shows stable skeleton rows.
+  ShowWindow(GetDlgItem(window_, PRV_ROWS), request_ ? SW_HIDE : SW_SHOW);
+  ShowWindow(GetDlgItem(window_, PRV_EMPTY), request_ ? SW_SHOW : SW_HIDE);
+  InvalidateRect(GetDlgItem(window_, PRV_EMPTY), nullptr, TRUE);
   Update();
 }
 
@@ -64,7 +120,14 @@ void PrivacyPanel::SelectSite() {
   }
   host_ = sites_[static_cast<std::size_t>(index)].host;
   have_site_ = true;
-  SetDlgItemTextW(window_, PRV_SITE, (std::wstring(NortText(L"Selected site: ", L"Sitio seleccionado: ")) + host_).c_str());
+  const auto& site = sites_[static_cast<std::size_t>(index)];
+  std::wstring detail = site.host + L"  \u00b7  " + std::to_wstring(site.visits) +
+                        NortText(L" visits \u00b7 ", L" visitas \u00b7 ") +
+                        std::to_wstring(site.bookmarks) + NortText(L" favorites", L" favoritos");
+  if (site.downloads > 0) {
+    detail += L"  \u00b7  " + std::to_wstring(site.downloads) + NortText(L" downloads", L" descargas");
+  }
+  SetDlgItemTextW(window_, PRV_SITE, detail.c_str());
   const auto serial = data_.Send(BrowserData::Op::PrivacyGet, CefString(host_).ToString());
   if (serial) {
     request_ = serial;
@@ -118,7 +181,8 @@ void PrivacyPanel::Act(int id) {
   } else if (id == PRV_CLEAR) {
     if (!have_site_) return;
     if (MessageBoxW(window_,
-            (NortText(L"Delete visits, favorites, downloads and permissions stored for ", L"Eliminar visitas, favoritos, descargas y permisos guardados de ") + host_ + L"?").c_str(),
+            (NortText(L"Delete visits, favorites, downloads and permissions stored for ", L"Eliminar visitas, favoritos, descargas y permisos guardados de ") + host_ + L"?\n" +
+             NortText(L"This cannot be undone. Back up first if you may need it.", L"Esto no se puede deshacer. Crea una copia antes si crees que la necesitar\u00e1s.")).c_str(),
             NortText(L"Clear site data", L"Borrar datos del sitio"), MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES) {
       return;
     }
@@ -131,11 +195,11 @@ void PrivacyPanel::Act(int id) {
   Update();
 }
 
+// The button text stays the permission name; its state is a badge so the eye
+// reads the state at the end of the row instead of parsing a sentence.
 void PrivacyPanel::SetPermission(int id, const wchar_t* english, const wchar_t* spanish, int value) {
-  std::wstring label = NortText(english, spanish);
-  label += L" \u00b7 ";
-  label += StateLabel(value);
-  SetDlgItemTextW(window_, id, label.c_str());
+  SetDlgItemTextW(window_, id, NortText(english, spanish));
+  (void)value;
 }
 
 void PrivacyPanel::Update() {
@@ -153,6 +217,10 @@ void PrivacyPanel::Update() {
   SetPermission(PRV_MICROPHONE, L"Microphone", L"Micr\u00f3fono", microphone_);
   SetPermission(PRV_LOCATION, L"Location", L"Ubicaci\u00f3n", location_);
   SetPermission(PRV_NOTIFICATIONS, L"Notifications", L"Notificaciones", notifications_);
+  InvalidateRect(GetDlgItem(window_, PRV_SUMMARY), nullptr, FALSE);
+  for (const int id : {PRV_CAMERA, PRV_MICROPHONE, PRV_LOCATION, PRV_NOTIFICATIONS}) {
+    InvalidateRect(GetDlgItem(window_, id), nullptr, FALSE);
+  }
 }
 
 void PrivacyPanel::Populate(CefRefPtr<CefListValue> rows) {
@@ -171,12 +239,11 @@ void PrivacyPanel::Populate(CefRefPtr<CefListValue> rows) {
     site.bookmarks = static_cast<int>(row->GetInt("bookmarks"));
     site.downloads = static_cast<int>(row->GetInt("downloads"));
     sites_.push_back(site);
-    std::wstring label = site.host + L"   \u00b7   " + std::to_wstring(site.visits) +
-        NortText(L" visits \u00b7 ", L" visitas \u00b7 ") + std::to_wstring(site.bookmarks) +
+    std::wstring label = site.host + L", " + std::to_wstring(site.visits) +
+        NortText(L" visits, ", L" visitas, ") + std::to_wstring(site.bookmarks) +
         NortText(L" favorites", L" favoritos");
     if (site.downloads > 0) {
-      label += L" \u00b7 " + std::to_wstring(site.downloads) +
-          NortText(L" downloads", L" descargas");
+      label += L", " + std::to_wstring(site.downloads) + NortText(L" downloads", L" descargas");
     }
     SendMessageW(list, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(label.c_str()));
   }
@@ -190,7 +257,12 @@ void PrivacyPanel::Populate(CefRefPtr<CefListValue> rows) {
   if (selected >= 0) SendMessageW(list, LB_SETCURSEL, selected, 0);
   SendMessageW(list, WM_SETREDRAW, TRUE, 0);
   InvalidateRect(list, nullptr, TRUE);
-  if (sites_.empty()) {
+  const bool empty = sites_.empty();
+  ShowWindow(list, empty ? SW_HIDE : SW_SHOW);
+  ShowWindow(GetDlgItem(window_, PRV_EMPTY), empty ? SW_SHOW : SW_HIDE);
+  InvalidateRect(GetDlgItem(window_, PRV_EMPTY), nullptr, TRUE);
+  InvalidateRect(GetDlgItem(window_, PRV_SUMMARY), nullptr, FALSE);
+  if (empty) {
     have_site_ = false;
     SetDlgItemTextW(window_, PRV_STATUS, NortText(L"No site data stored in this profile.", L"No hay datos de sitios guardados en este perfil."));
     Update();
@@ -303,26 +375,145 @@ INT_PTR CALLBACK PrivacyPanel::Dialog(HWND dialog, UINT message, WPARAM wparam, 
     panel->theme_.emplace().Init(dialog, PRV_HEADING);
     SetWindowTextW(dialog, NortText(L"NORT \u00b7 Privacy and storage", L"NORT \u00b7 Privacidad y almacenamiento"));
     SetDlgItemTextW(dialog, PRV_HEADING, NortText(L"Privacy and storage", L"Privacidad y almacenamiento"));
+    SetDlgItemTextW(dialog, PRV_SUBTITLE, NortText(
+        L"What this profile keeps, and which sites may use the camera, the microphone, your location or notifications.",
+        L"Lo que guarda este perfil y qu\u00e9 sitios pueden usar la c\u00e1mara, el micr\u00f3fono, tu ubicaci\u00f3n o las notificaciones."));
+    SetDlgItemTextW(dialog, PRV_LIST_LABEL, NortText(L"SITES WITH LOCAL DATA", L"SITIOS CON DATOS LOCALES"));
+    SetDlgItemTextW(dialog, PRV_MAINT_LABEL, NortText(L"MAINTENANCE", L"MANTENIMIENTO"));
     SetDlgItemTextW(dialog, PRV_BACKUP, NortText(L"Back up now", L"Crear copia"));
     SetDlgItemTextW(dialog, PRV_STATS, NortText(L"Database stats", L"Datos de la base"));
     SetDlgItemTextW(dialog, PRV_PRUNE, NortText(L"Prune history", L"Purgar historial"));
     SetDlgItemTextW(dialog, PRV_COMPACT, NortText(L"Compact", L"Compactar"));
     SetDlgItemTextW(dialog, PRV_REFRESH, NortText(L"Refresh", L"Actualizar"));
-    SetDlgItemTextW(dialog, PRV_CLEAR, NortText(L"Clear site data", L"Borrar datos del sitio"));
+    SetDlgItemTextW(dialog, PRV_CLEAR, NortText(L"Clear this site", L"Borrar este sitio"));
     SetDlgItemTextW(dialog, PRV_CLOSE, NortText(L"Close", L"Cerrar"));
+    SetDlgItemTextW(dialog, PRV_SITE, NortText(L"Select a site to review its permissions.",
+                                               L"Selecciona un sitio para revisar sus permisos."));
+    ShowWindow(GetDlgItem(dialog, PRV_EMPTY), SW_HIDE);
     panel->Refresh();
     return TRUE;
   }
   if (!panel) return FALSE;
   switch (message) {
+    case WM_ERASEBKGND: {
+      if (!panel->theme_) return FALSE;
+      RECT area{};
+      GetClientRect(dialog, &area);
+      mono::Backdrop(reinterpret_cast<HDC>(wparam), area, panel->theme_->palette);
+      return TRUE;
+    }
     case WM_CTLCOLORSTATIC:
     case WM_CTLCOLORDLG:
     case WM_CTLCOLOREDIT:
     case WM_CTLCOLORLISTBOX:
-      return panel->theme_ ? panel->theme_->Colors(message, wparam, lparam, PRV_HEADING) : FALSE;
-    case WM_DRAWITEM:
-      if (panel->theme_) panel->theme_->Button(*reinterpret_cast<DRAWITEMSTRUCT*>(lparam), PRV_CLOSE);
+      if (!panel->theme_) return FALSE;
+      // The summary and the empty state paint themselves.
+      return panel->theme_->Colors(message, wparam, lparam, PRV_HEADING);
+    case WM_SETTINGCHANGE:
+      if (panel->theme_) {
+        panel->theme_->Init(dialog, PRV_HEADING);
+        InvalidateRect(dialog, nullptr, TRUE);
+      }
       return TRUE;
+    case WM_MEASUREITEM: {
+      auto* item = reinterpret_cast<MEASUREITEMSTRUCT*>(lparam);
+      if (item->CtlID != PRV_ROWS) break;
+      item->itemHeight = Px(dialog, mono::Row_::kDouble);
+      return TRUE;
+    }
+    case WM_DRAWITEM: {
+      if (!panel->theme_) return FALSE;
+      const auto& draw = *reinterpret_cast<DRAWITEMSTRUCT*>(lparam);
+      const auto& palette = panel->theme_->palette;
+      const int dpi = static_cast<int>(GetDpiForWindow(dialog));
+      if (draw.CtlType == ODT_STATIC && draw.CtlID == PRV_SUMMARY) {
+        int visits = 0, bookmarks = 0, downloads = 0;
+        for (const auto& site : panel->sites_) {
+          visits += site.visits;
+          bookmarks += site.bookmarks;
+          downloads += site.downloads;
+        }
+        PaintSummary(draw.hDC, *panel->theme_, draw.rcItem,
+                     static_cast<int>(panel->sites_.size()), visits, bookmarks, downloads);
+        return TRUE;
+      }
+      if (draw.CtlType == ODT_STATIC && draw.CtlID == PRV_EMPTY) {
+        RECT area = draw.rcItem;
+        mono::Fill(draw.hDC, area, palette.canvas);
+        mono::Card(draw.hDC, area, palette, dpi);
+        if (panel->request_) {
+          mono::Skeleton(draw.hDC, area, palette, dpi, 3);
+          return TRUE;
+        }
+        mono::EmptyState(draw.hDC, area,
+                         NortText(L"No site data yet", L"Todav\u00eda no hay datos de sitios"),
+                         NortText(L"Sites appear here once they store local data or you grant a permission. Everything stays in this profile.",
+                                  L"Los sitios aparecen aqu\u00ed cuando guardan datos locales o concedes un permiso. Todo se queda en este perfil."),
+                         palette, panel->theme_->fonts, dpi, mono::Icon::Shield);
+        return TRUE;
+      }
+      if (draw.CtlType == ODT_BUTTON &&
+          draw.CtlID >= PRV_CAMERA && draw.CtlID <= PRV_NOTIFICATIONS) {
+        const bool enabled = (draw.itemState & ODS_DISABLED) == 0;
+        const bool focused = (draw.itemState & ODS_FOCUS) != 0;
+        const bool hot = slate::Hot(draw.hwndItem) || (draw.itemState & ODS_SELECTED);
+        RECT row = draw.rcItem;
+        mono::Fill(draw.hDC, row, palette.canvas);
+        mono::Rounded(draw.hDC, row, hot && enabled ? palette.hover : palette.surface,
+                      palette.line, Px(dialog, 8));
+        int value = panel->camera_;
+        switch (draw.CtlID) {
+          case PRV_MICROPHONE: value = panel->microphone_; break;
+          case PRV_LOCATION: value = panel->location_; break;
+          case PRV_NOTIFICATIONS: value = panel->notifications_; break;
+          default: break;
+        }
+        wchar_t caption[96]{};
+        GetWindowTextW(draw.hwndItem, caption, 96);
+        RECT label = row;
+        label.left += Px(dialog, 12);
+        mono::Label(draw.hDC, caption, label, enabled ? palette.ink : palette.inkMuted,
+                    panel->theme_->fonts.body,
+                    DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_END_ELLIPSIS);
+        RECT badge_area = row;
+        badge_area.right -= Px(dialog, 10);
+        badge_area.left = badge_area.right - Px(dialog, 72);
+        if (panel->have_site_) {
+          mono::Badge(draw.hDC, badge_area, StateLabel(value), StateTone(value), palette,
+                      panel->theme_->fonts, dpi);
+        }
+        if (focused) {
+          RECT ring = row;
+          InflateRect(&ring, -Px(dialog, 2), -Px(dialog, 2));
+          mono::FocusRing(draw.hDC, ring, Px(dialog, 7), palette);
+        }
+        return TRUE;
+      }
+      if (draw.CtlID == PRV_ROWS) {
+        if (draw.itemID >= panel->sites_.size()) return TRUE;
+        const auto& site = panel->sites_[draw.itemID];
+        mono::RowState state;
+        state.selected = (draw.itemState & ODS_SELECTED) != 0;
+        state.focused = (draw.itemState & ODS_FOCUS) != 0;
+        state.hovered = slate::Hot(draw.hwndItem);
+        mono::Fill(draw.hDC, draw.rcItem, palette.surface);
+        RECT area = draw.rcItem;
+        InflateRect(&area, -Px(dialog, 2), 0);
+        std::wstring detail = std::to_wstring(site.visits) + NortText(L" visits \u00b7 ", L" visitas \u00b7 ") +
+                              std::to_wstring(site.bookmarks) + NortText(L" favorites", L" favoritos");
+        if (site.downloads > 0) {
+          detail += L" \u00b7 " + std::to_wstring(site.downloads) + NortText(L" downloads", L" descargas");
+        }
+        mono::ListRow(draw.hDC, area, state, site.host, detail, {}, mono::Tone::Neutral,
+                      site.host, palette, panel->theme_->fonts, dpi);
+        return TRUE;
+      }
+      if (draw.CtlType == ODT_BUTTON) {
+        panel->theme_->Button(draw, PRV_CLOSE);
+        return TRUE;
+      }
+      return FALSE;
+    }
     case WM_COMMAND: {
       const auto id = LOWORD(wparam);
       if (id == IDCANCEL || id == PRV_CLOSE) {
