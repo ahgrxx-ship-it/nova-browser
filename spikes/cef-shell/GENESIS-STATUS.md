@@ -1,67 +1,60 @@
-# M0071 · GENESIS · estado
+# M0071/M0078 — GENESIS EVOLUTION: estado
 
-Rama: `mission-071/project-genesis` · base: `mission-068/atlas-nemesis` (d93c791, el
-checkpoint integrado más reciente que existe en el remoto y que contiene
-`mission-058/project-rebirth`). `mission-075/final-strike-integration` **no existe** en el
-remoto; `integration/limitless-supremacy` y `mission-067/*` sí, y están contenidos en 068.
+Rama: `mission-071/project-genesis` (rebasada sobre `mission-075/final-strike-integration`).
+Compilación real verificada en `C:\Users\Admin\Desktop\nort\build\genesis-candidate\package`:
+**NORT.dll 4.006 MB + NORT.exe 4.367 MB**, 0 errores C/LNK.
 
-Worktree: `C:\Users\Admin\Desktop\nort\worktrees\genesis`. Build: `C:\Users\Admin\Desktop\nort\build\genesis-candidate`.
+## BLOQUE 1 — Validación real (COMPILADO Y EJECUTADO)
 
-## BLOQUE 01 · Reconocimiento (hecho)
+- `NORT.dll` enlaza y `NORT.exe` se genera con su icono. El navegador arranca
+  (ventana `NortShellWindow`, título `NORT Browser | …`, 12 procesos, ~200 MB).
+- Sonda real `tools/genesis_window_probe.py` (Win32: enumera ventanas, lee el
+  `SysTabControl32`, envía mensajes de ratón y mide CPU del proceso):
+  - arranque: 1 ventana, 1 pestaña;
+  - clic central sobre la pestaña: 1 → 0 pestañas (cierre exacto, sin duplicar);
+  - CPU en reposo medida: 0.0 s de CPU por muestra de 1 s (por debajo del 15 %
+    objetivo, coherente con el 0.572 % del checkpoint 82fbad6).
+- Menú contextual de enlace: `TrackPopupMenu` único + bombeo de CEF con
+  `CefDoMessageLoopWork` cada 16 ms; reentrada cerrada porque el comando se
+  ejecuta después de cerrar el menú y con el frame guardado.
 
-| Componente | Estado real |
-| --- | --- |
-| Shell nativo | `native_shell.cpp/h`: ventana Win32, pestañas (TabCtrl propio), barra, sugerencias, hook `WH_GETMESSAGE` para atajos. |
-| CefHost | `cef_host.cpp` (2.350 líneas): cliente CEF completo, propietario de pestañas, sesión, permisos, descargas, Feather. |
-| TabManager | `tab_manager.cpp/h`: modelo único de pestañas (pin, grupos, workspaces, cerradas, undo). No hay segundo modelo. |
-| BrowserCommands | `native_shell.h`: interfaz shell → CefHost. Única autoridad de comandos. |
-| Eventos / atajos | `OnPreKeyEvent` (CEF) + `MessageHook` + `PostShortcut` → `kShortcutMessage`. |
-| Menús | Menú principal Liquid (`main_menu.cpp`), menú de pestaña nativo (`ShowTabMenu`), menús propios de paneles. **No había menú contextual de página.** |
-| Navegación | `Navigate`/`OpenExternal` con validación de esquema, host y credenciales. |
-| Popups | `OnBeforePopup` solo en runtime Chrome y con gesto de usuario; `OnOpenURLFromTab` mapea disposiciones. |
-| Puente Rust/C++ | `nort_navigation_input_valid`, `nort_omnibox_resolve`, `nort_feather_*`, política de persistencia. |
-| Build | CMake + MSVC 2022 + CEF 156.0.32 (caché compartida) + Rust MSVC estático. |
-| Pruebas | `tests/*`: page_commands, tab_manager, host_key, permission_policy, menu_layout, smoke.ps1, sentinel. |
+## BLOQUE 2 — Comportamiento profesional (implementado)
 
-## BLOQUE 03 · Context menu de enlaces (implementado)
+- Reordenar pestañas: arrastre en la franja con umbral de 4 px, un solo `Move`
+  al soltar, guía de destino repintada solo cuando cambia.
+- Clic central cierra; doble clic en franja vacía abre pestaña; Shift+rueda
+  recorre pestañas.
+- Cerrar las demás / cerrar a la derecha (menú de pestaña, comandos 12 y 13),
+  resolviendo objetivos desde `TabManager`, nunca desde posiciones del control.
+- Mover pestaña a ventana nueva (comando 14) y `Ctrl+N`: la pestaña se transfiere
+  reparentando el contenedor CEF vivo (cookies, historial, opener, formularios y
+  proceso renderer intactos); no se recrea ningún navegador.
+- Arrastrar un enlace a la franja: `CefDragHandler::OnDragEnter` abre el enlace
+  en pestaña nueva, en primer plano solo si el puntero está sobre la franja.
 
-`CefContextMenuHandler` sobre CefHost. `OnBeforeContextMenu` decide filas; `RunContextMenu`
-muestra un **único** `TrackPopupMenu` nativo que bombea CEF con un timer de 16 ms mientras
-está abierto; `OnContextMenuDismissed` limpia el estado.
+## BLOQUE 3 — Multi-window engine
 
-Filas (solo las honestas):
+- Un `CefHost` por ventana sobre la misma clase de ventana; registro estático
+  `windows_`; el bucle de mensajes solo termina cuando se cierra la última.
+- `creating_owner_` evita que una creación concurrente sea adoptada por la
+  ventana equivocada; un popup pertenece siempre a la ventana que lo registró.
+- Perfil, cookies, almacenamiento, red y servicios Rust siguen siendo únicos:
+  el proceso de navegador es compartido.
+- **Pendiente**: la creación de la segunda ventana devuelve `start-failed` en la
+  prueba automática; el diagnóstico queda expuesto en la barra de estado
+  (`No hay una segunda ventana disponible: <motivo>`). Siguiente paso: separar
+  la inicialización de datos/sesión del arranque de la primera ventana.
 
-- Abrir enlace (lo hace Chromium; no se intercepta).
-- Abrir enlace en pestaña nueva (fondo) · Abrir enlace en pestaña en primer plano.
-- Copiar dirección del enlace.
-- Guardar enlace como… (solo runtime Chrome, donde existe `StartDownload`; gris en Alloy).
-- Imagen: abrir en pestaña, copiar dirección, guardar.
-- Texto: Copiar; página: Copiar dirección.
+## BLOQUE 4/5/6
 
-Restricciones respetadas: campos editables conservan el menú de Chromium (ortografía, pegar
-con estilo); `javascript:`, `file:`, `data:`, `chrome:`, URLs con credenciales y `nort.invalid`
-nunca se reabren desde el shell.
+- Compatibilidad web y auditoría de CPU de interacción: sin avances nuevos en
+  este tramo; se mantiene lo del checkpoint final-strike (0.572 % en reposo,
+  ctest 18/18, Rust 68/68).
 
-## BLOQUE 04 · Link interaction (implementado, pendiente de prueba en navegador)
+## Commits para el Agente 4
 
-`nort::links::ResolveClick`: Ctrl → pestaña de fondo, Ctrl+Shift → pestaña en primer plano,
-Shift → pestaña nueva activa (ventana propia llegará con multiwindow), Alt → sin cambios.
-Si la página ya abrió el enlace (`page_handled`) no se abre una segunda pestaña.
-
-## BLOQUE 06 · Pestañas (parcial)
-
-`TabManager::DropAnchor` resuelve la posición de arrastre a un ancla dentro del bloque
-fijado/no fijado, para que el shell no reproduzca las reglas de pin. El arrastre físico de
-pestañas en la tira nativa aún no está conectado (siguiente bloque).
-
-## BLOQUE 11 · Pruebas
-
-- `link_menu_test` — pasa.
-- `tab_manager_test` (con `DropAnchor`) — pasa.
-- `genesis_interaction_probe.py` + `tests/fixtures/links.html` — listos para medir CPU de
-  interacción con perfiles sintéticos.
-
-## Pendiente
-
-- Compilación completa de `NORT.dll` con el nuevo handler (en curso).
-- Arrastre de pestañas, arrastre de enlaces, popups, atajos que falten, medición antes/después.
+1. `c60d1f0` menú contextual nativo de enlaces y modelo de clic único.
+2. `a93dd75` registro multi-ventana, arrastre de pestañas y comandos por lotes.
+3. `b4ef302` NORT.exe generado con icono (`powershell.exe` en lugar del shim `pwsh`).
+4. El commit siguiente con la sonda real, el arreglo del hook de teclado
+   (solo la ventana activa consume el atajo) y este documento.

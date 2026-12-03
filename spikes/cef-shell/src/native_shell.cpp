@@ -266,6 +266,10 @@ bool NativeShell::Create(HINSTANCE instance) {
     Destroy();
     return false;
   }
+  // M0071 GENESIS: a window opened from an existing one (Ctrl+N, a tab moved to
+  // a new window) must not open behind it: the user asked for it to be there.
+  ShowWindow(window_, SW_SHOW);
+  SetForegroundWindow(window_);
   return true;
 }
 
@@ -1156,7 +1160,11 @@ LRESULT CALLBACK NativeShell::MessageHook(int code, WPARAM wparam, LPARAM lparam
       // instead of up to three times, and skip the remaining chords as soon as
       // one consumes the message (message becomes WM_NULL), preserving the
       // original short-circuit order exactly.
-      const bool in_shell = message->hwnd == window || IsChild(window, message->hwnd);
+      // A window that is not active (a background NORT window, a probe driving
+      // it, or a dialog) must never consume a keystroke: the chord belongs to
+      // whoever owns the input focus.
+      const bool in_shell = GetActiveWindow() == window &&
+          (message->hwnd == window || IsChild(window, message->hwnd));
       if (message->wParam == VK_TAB &&
           GetKeyState(VK_CONTROL) >= 0 && GetKeyState(VK_MENU) >= 0 &&
           active_shell->AdvanceToolbarFocus(message->hwnd, GetKeyState(VK_SHIFT) < 0)) {

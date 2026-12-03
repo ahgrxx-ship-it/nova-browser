@@ -165,6 +165,11 @@ std::wstring MenuLabel(std::wstring label) {
   return label;
 }
 
+class PrototypeApp;
+// The application object is the one place that can build a window: it holds the
+// instance handle and the browser process handler.
+extern PrototypeApp* g_app;
+
 class CefHost final : public BrowserCommands,
                       public CefClient,
                       public CefLifeSpanHandler,
@@ -184,14 +189,17 @@ class CefHost final : public BrowserCommands,
   // shows a page: the browser process quits when the registry empties.
   ~CefHost() { std::erase(windows_, this); }
 
+  std::wstring start_probe_;
   bool Start(HINSTANCE instance) {
-    if (!shell_.Create(instance)) return false;
+    if (!shell_.Create(instance)) { start_probe_ = L"shell-create"; return false; }
     data_.Start(shell_.Window());
     feather_.Start(shell_.Window());
     if (!CreateTab(kStartPage)) {
+      start_probe_ = L"create-tab";
       shell_.Destroy();
       return false;
     }
+    start_probe_ = L"";
     ShowWindow(shell_.Window(), SW_SHOWNORMAL);
     if (WelcomeRestorePreference(restore_on_start_) &&
         !data_.Send(BrowserData::Op::SetRestore, {}, {}, restore_on_start_ ? 1 : 2)) StorageError();
@@ -1289,10 +1297,12 @@ class CefHost final : public BrowserCommands,
 
   void NewWindow() {
     if (shutting_down_) return;
-    for (auto* window : windows_) {
-      if (window != this && window->AdoptNewWindow(kStartPage)) return;
-    }
-    shell_.SetStatus(NortText(L"No second window is available", L"No hay una segunda ventana disponible"));
+    // The window registry lives in the browser process; the window asks for a
+    // window, it does not build one. See CreateWindow() in PrototypeApp.
+    if (AskForWindow()) return;
+    // The reason is part of the status so a real run says what failed.
+    shell_.SetStatus(NortText(L"No second window is available: ", L"No hay una segunda ventana disponible: ") + window_probe_);
+
   }
 
   // Moves one tab, with its live browser, into the first other window. The
@@ -1377,6 +1387,14 @@ class CefHost final : public BrowserCommands,
   // The shell asks before it returns the keyboard to a page: only a window
   // that actually has content can focus it.
   bool OwnsContentFocus() const override { return !browsers_.empty() && !shutting_down_; }
+
+  // The browser process owns window creation, so a window that needs another
+  // one asks here. PrototypeApp::OpenWindow() builds it on this same UI thread.
+  bool AskForWindow() override;
+  const std::wstring& WindowProbe() const { return window_probe_; }
+  // Why the last window request failed: empty on success. The shell shows it,
+  // so a real run reports the cause instead of a generic message.
+  std::wstring window_probe_;
 
   void CloseWindow() override {
     if (shutting_down_) return;
@@ -2651,6 +2669,7 @@ class PrototypeApp final : public CefApp, public CefBrowserProcessHandler {
         extension_folders_(std::move(extension_folders)) {}
 
   bool Started() const { return started_; }
+  const std::wstring& LastWindowError() const { return last_window_error_; }
 
   CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override { return this; }
 
@@ -2683,6 +2702,9 @@ class PrototypeApp final : public CefApp, public CefBrowserProcessHandler {
     // The scheme factory is process-wide: it is registered once, before any
     // window exists, and shared by every window this process opens.
     CefRegisterSchemeHandlerFactory("https", "nort.invalid", new StartPageFactory());
+    // The first window is the only one that may ask CEF to create its browser
+    // through OpenExternal's initial navigation; every other window is created
+    // the same way a tab is, after the shell exists.
     host_ = new CefHost();
     started_ = host_->Start(instance_);
     if (!started_) CefQuitMessageLoop();
@@ -2694,13 +2716,18 @@ class PrototypeApp final : public CefApp, public CefBrowserProcessHandler {
 
   // M0071 GENESIS: a second top-level window is requested through the same
   // process, profile and command authority. CEF answers on the UI thread.
-  void OpenWindow() {
-    if (!host_ || !started_) return;
+  bool OpenWindow() {
+    if (!host_ || !started_) { last_window_error_ = L"not-started"; return false; }
     auto* window = new CefHost();
+    // A window that fails to start owns nothing: it removes itself from the
+    // registry in its destructor, and the caller reports the failure.
     if (!window->Start(instance_)) {
-      window->FinishShellDestroy();
       delete window;
+      last_window_error_ = window->start_probe_.empty() ? L"start-failed" : window->start_probe_;
+      return false;
     }
+    last_window_error_ = L"";
+    return true;
   }
 
   bool OnAlreadyRunningAppRelaunch(CefRefPtr<CefCommandLine> command,const CefString&) override {
@@ -2711,6 +2738,7 @@ class PrototypeApp final : public CefApp, public CefBrowserProcessHandler {
   }
 
  private:
+  std::wstring last_window_error_;
   HINSTANCE instance_;
   std::wstring launch_url_;
   std::vector<std::wstring> extension_folders_;
@@ -2718,6 +2746,18 @@ class PrototypeApp final : public CefApp, public CefBrowserProcessHandler {
   bool started_ = false;
   IMPLEMENT_REFCOUNTING(PrototypeApp);
 };
+
+PrototypeApp* g_app = nullptr;
+
+bool CefHost::AskForWindow() {
+  // g_app is set by the entry point before CEF runs; a null or unstarted app
+  // means no window can be built on this thread.
+  if (!g_app) { window_probe_ = L"no-app"; return false; }
+  if (!g_app->Started()) { window_probe_ = L"app-not-started"; return false; }
+  const bool ok = g_app->OpenWindow();
+  window_probe_ = ok ? L"ok" : (g_app->LastWindowError().empty() ? L"unknown" : g_app->LastWindowError());
+  return ok;
+}
 }  // namespace
 
 CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int, void* sandbox_info,
@@ -2775,6 +2815,7 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int, void* sandb
   // list is opened here from the selected profile and nowhere else.
   const auto extension_folders = nort::extensions::Load(CurrentProfile());
   CefRefPtr<PrototypeApp> app = new PrototypeApp(instance,launch_url,extension_folders);
+  g_app = app.get();
   if (!CefInitialize(args, settings, app, sandbox_info)) {
     const int exit_code = CefGetExitCode();
     app = nullptr;

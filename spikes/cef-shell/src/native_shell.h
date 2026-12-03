@@ -55,6 +55,9 @@ class BrowserCommands {
   virtual void DetachActiveTab() = 0;
   virtual void NewWindow() = 0;
   virtual bool OwnsContentFocus() const = 0;
+  // Asks the process for another top-level window; false when it can not be
+  // created. The shell never builds a second window itself.
+  virtual bool AskForWindow() = 0;
 };
 
 class NativeShell {
