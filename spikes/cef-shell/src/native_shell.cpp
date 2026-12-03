@@ -9,6 +9,7 @@
 #include "liquid_paint.h"
 #include "liquid_tokens.h"
 #include "liquid_precision.h"
+#include "monochrome_motion.h"
 #include "monochrome_tab.h"
 
 #include <commctrl.h>
@@ -206,6 +207,18 @@ void Line(HDC dc, int x, int y, int to_x, int to_y) {
   MoveToEx(dc, x, y, nullptr);
   LineTo(dc, to_x, to_y);
 }
+// M0088: a colour composited over the strip's field. Used for rows that are
+// arriving or leaving, so a fade never shows the system button face through it.
+D2D1_COLOR_F BlendOver(const D2D1_COLOR_F& ink, COLORREF field, float alpha) {
+  const auto mix = [&](float value, int base) {
+    const float field_value = static_cast<float>(base) / 255.0f;
+    return field_value + (value - field_value) * alpha;
+  };
+  return D2D1::ColorF(mix(ink.r, GetRValue(field)), mix(ink.g, GetGValue(field)),
+                      mix(ink.b, GetBValue(field)),
+                      ink.a * alpha + (1.0f - alpha) * 1.0f);
+}
+
 constexpr int kMaxAddressLength = 4096;
 const wchar_t* AddressPrompt() {
   return NortText(L"Search or enter an address", L"Busca o introduce una direcci\u00f3n");
@@ -213,6 +226,9 @@ const wchar_t* AddressPrompt() {
 enum ControlId { kBack = 100, kForward, kReload, kAddress, kGo, kTabs, kNewTab,
                  kFavorite, kLibrary, kDownloads, kSettings, kOverflow, kSuggestions };
 constexpr UINT_PTR kSuggestionTimer=1;
+// M0088 MONOCHROME: the only timer the strip runs, and only while something is
+// actually moving. It stops itself as soon as the picture has settled.
+constexpr UINT_PTR kMotionTimer = 2;
 // M0071 GENESIS: a tab starts dragging after the pointer leaves this margin,
 // so a click that closes a tab never turns into a reorder.
 constexpr int kTabDragThreshold = 4;
@@ -421,6 +437,7 @@ void NativeShell::Layout(bool force) {
   // instead of stretching across the window.
   const int width = nort::monochrome::SlotWidth(strip_space, count, Px(1));
   const int strip_width = std::min(strip_space, width * count + Px(6));
+  layout_slot_width_ = width;
   TabCtrl_SetItemSize(tabs_, width, Px(Control::kButton));
   MoveWindow(tabs_, Px(40), Px(Grid::kHalf), strip_width, Px(kTabRowHeight), TRUE);
   if(const auto arrows=FindWindowExW(tabs_,nullptr,UPDOWN_CLASSW,nullptr))ShowWindow(arrows,SW_HIDE);
@@ -549,6 +566,94 @@ void NativeShell::SetLoading(bool loading) {
   InvalidateRect(window_, &bounds, FALSE);
 }
 
+// ---------------------------------------------------------------------------
+// M0088 MONOCHROME motion
+//
+// The strip's clock. Every function here answers one question: how far has the
+// picture caught up with what the user already did? Nothing waits for it. A
+// command runs when it is asked for, and the clock only decides how the rows
+// travel to their new places.
+// ---------------------------------------------------------------------------
+float NativeShell::ReorderProgress(ULONGLONG now) const {
+  if (motion_reorder_duration_ <= 0) return 0.0f;
+  // Counts down: 1 while the rows are still where they were, 0 once arrived.
+  return 1.0f - nort::monochrome::Progress(now, motion_reorder_start_,
+                                           motion_reorder_duration_);
+}
+
+int NativeShell::RowShiftFor(int id, ULONGLONG now) const {
+  if (motion_reorder_duration_ <= 0) return 0;
+  const auto shifts = nort::monochrome::ReorderShifts(
+      strip_ids_, motion_previous_ids_, ReorderProgress(now),
+      layout_slot_width_ > 0 ? layout_slot_width_ : Px(180));
+  for (const auto& shift : shifts) {
+    if (shift.id == id) return static_cast<int>(shift.offset);
+  }
+  return 0;
+}
+
+float NativeShell::LiftProgress(ULONGLONG now) const {
+  if (lift_duration_ <= 0) return 1.0f;
+  return nort::monochrome::Progress(now, lift_start_, lift_duration_);
+}
+
+void NativeShell::TickMotion() {
+  const ULONGLONG now = GetTickCount64();
+  bool moving = false;
+  if (motion_reorder_duration_ > 0 &&
+      nort::monochrome::IsMoving(ReorderProgress(now))) {
+    moving = true;
+  } else if (motion_reorder_duration_ > 0) {
+    motion_reorder_duration_ = 0;
+    motion_previous_ids_.clear();
+  }
+  if (lift_duration_ > 0) {
+    if (nort::monochrome::IsMoving(LiftProgress(now))) {
+      moving = true;
+    } else {
+      lift_duration_ = 0;
+      lift_from_ = -1;
+    }
+  }
+  // Entrances and exits.
+  std::erase_if(appear_start_, [&](const auto& entry) {
+    const bool done = nort::monochrome::Progress(now, entry.second,
+                                                 nort::monochrome::kMotion.appear) >= 1.0f;
+    if (!done) moving = true;
+    return done;
+  });
+  std::erase_if(settle_start_, [&](const auto& entry) {
+    const bool done = nort::monochrome::Progress(now, entry.second,
+                                                 nort::monochrome::kMotion.settle) >= 1.0f;
+    if (!done) moving = true;
+    return done;
+  });
+  if (!settling_ids_.empty()) {
+    std::erase_if(settling_ids_, [&](int id) {
+      return settle_start_.find(id) == settle_start_.end();
+    });
+  }
+  // The drop rail fades in, so it never appears as a hard cut.
+  if (dragging_ && drop_index_ >= 0) {
+    if (drop_index_ != drop_index_prev_) {
+      drop_index_prev_ = drop_index_;
+      rail_start_ = now;
+    }
+    if (nort::monochrome::IsMoving(
+            nort::monochrome::Progress(now, rail_start_, nort::monochrome::kMotion.rail))) {
+      moving = true;
+    }
+  }
+  if (moving && !motion_timer_) {
+    motion_timer_ = SetTimer(window_, kMotionTimer, nort::monochrome::kFrameInterval,
+                             nullptr) != 0;
+  } else if (!moving && motion_timer_) {
+    KillTimer(window_, kMotionTimer);
+    motion_timer_ = false;
+  }
+  if (moving && tabs_) InvalidateRect(tabs_, nullptr, FALSE);
+}
+
 void NativeShell::DrawTabs(HWND window) {
   PAINTSTRUCT paint{};
   const auto dc = BeginPaint(window, &paint);
@@ -589,9 +694,44 @@ void NativeShell::DrawTabs(HWND window) {
   // M0088 MONOCHROME: one palette for the whole pass, resolved once. High
   // contrast wins over the material, exactly like the rest of the shell.
   const auto palette = nort::monochrome::PaletteFor(high_contrast_);
+  const ULONGLONG now = GetTickCount64();
   for (int index = 0; index < static_cast<int>(rows.size()); ++index) {
-    RECT tab = rows[static_cast<std::size_t>(index)];
-    if (tab.right < paint.rcPaint.left || tab.left > paint.rcPaint.right) continue;
+    const RECT slot = rows[static_cast<std::size_t>(index)];
+    if (slot.right < paint.rcPaint.left || slot.left > paint.rcPaint.right) continue;
+    const int row_id = TabIdAt(index);
+    // M0088: a row that is travelling to another slot is drawn where it is now,
+    // not where it belongs. Everything below uses `tab`, so a slide needs no
+    // special case anywhere else.
+    const int shift = RowShiftFor(row_id, now);
+    RECT tab = slot;
+    if (shift != 0) {
+      tab.left += shift;
+      tab.right += shift;
+    }
+    // Entrances and exits are drawn as alpha ramps over the strip's field.
+    float alpha = 1.0f;
+    if (const auto appear = appear_start_.find(row_id); appear != appear_start_.end()) {
+      alpha = nort::monochrome::AppearAlpha(nort::monochrome::Progress(
+          now, appear->second, nort::monochrome::kMotion.appear));
+      const int rise = nort::monochrome::AppearRise(
+          nort::monochrome::Progress(now, appear->second,
+                                     nort::monochrome::kMotion.appear), Px(1));
+      tab.top += rise;
+      tab.bottom += rise;
+    } else if (const auto settle = settle_start_.find(row_id);
+               settle != settle_start_.end()) {
+      alpha = nort::monochrome::SettleAlpha(nort::monochrome::Progress(
+          now, settle->second, nort::monochrome::kMotion.settle));
+    }
+    // A row that is arriving or leaving is composited on the strip's own field,
+    // so a fade never flashes the system button face.
+    const auto field = high_contrast_ ? GetSysColor(COLOR_BTNFACE) : kBackground;
+    const auto blend = [&](COLORREF ink) {
+      const int a = static_cast<int>(alpha * 100.0f);
+      return RGB((GetRValue(ink) * a + GetRValue(field) * (100 - a)) / 100,
+                 (GetGValue(ink) * a + GetGValue(field) * (100 - a)) / 100,
+                 (GetBValue(ink) * a + GetBValue(field) * (100 - a)) / 100);
+    };
     InflateRect(&tab, -Px(2), 0);
     // The tab rect arrives in screen pixels while the plate is drawn in device
     // pixels, so the row is rebased on the client and pulled in by hand.
@@ -629,24 +769,33 @@ void NativeShell::DrawTabs(HWND window) {
                    plate.bottom + Px(1)};
         PaintRect(dc, under, RGB(4, 4, 6));
       }
-      nort::liquid::PaintSurface(dc, plate, nort::monochrome::PlateStyle(palette,
-                                                                        geometry.radius));
+      auto plate_style = nort::monochrome::PlateStyle(palette, geometry.radius);
+      if (alpha < 1.0f) {
+        plate_style.top = BlendOver(plate_style.top, field, alpha);
+        plate_style.bottom = BlendOver(plate_style.bottom, field, alpha);
+        plate_style.border = BlendOver(plate_style.border, field, alpha);
+      }
+      nort::liquid::PaintSurface(dc, plate, plate_style);
     } else if (hover) {
       // Hover is a whisper of light, never a second plate: the strip must not
       // look like it has two active tabs.
       RECT plate{tab.left + geometry.plate_inset, geometry.plate_top,
                  tab.right - geometry.plate_inset, geometry.plate_bottom};
-      nort::liquid::PaintSurface(dc, plate, nort::monochrome::HoverStyle(palette,
-                                                                        geometry.radius));
+      auto hover_style = nort::monochrome::HoverStyle(palette, geometry.radius);
+      if (alpha < 1.0f) {
+        hover_style.top = BlendOver(hover_style.top, field, alpha);
+        hover_style.bottom = BlendOver(hover_style.bottom, field, alpha);
+        hover_style.border = BlendOver(hover_style.border, field, alpha);
+      }
+      nort::liquid::PaintSurface(dc, plate, hover_style);
     }
     if (active) {
       // The signature: one silver hairline along the plate's lower edge. It
       // reads as "you are here" without a single saturated colour.
       RECT indicator{geometry.indicator_left, geometry.indicator_y,
                      geometry.indicator_right, geometry.indicator_y + Px(2)};
-      PaintRounded(dc, indicator, Px(2),
-                   nort::liquid::ToColorRef(palette.indicator),
-                   nort::liquid::ToColorRef(palette.indicator));
+      const auto indicator_ink = blend(nort::liquid::ToColorRef(palette.indicator));
+      PaintRounded(dc, indicator, Px(2), indicator_ink, indicator_ink);
     }
     wchar_t label[128]{};
     TCITEMW item{};
@@ -660,7 +809,7 @@ void NativeShell::DrawTabs(HWND window) {
     if (loading_tabs_[static_cast<int>(item.lParam)]) {
       // M0088: a tab that is still loading shows a ring instead of a favicon,
       // and the label loses its placeholder glyph so nothing doubles up.
-      const auto pen=IconPen(std::max(1,Px(2)),active ? kText : kMuted);
+      const auto pen=IconPen(std::max(1,Px(2)),blend(active ? kText : kMuted));
       const auto old_pen=SelectObject(dc,pen);
       const auto old_brush=SelectObject(dc,GetStockObject(NULL_BRUSH));
       Arc(dc,glyph_x-Px(6),glyph_y-Px(6),glyph_x+Px(6),glyph_y+Px(6),
@@ -669,7 +818,7 @@ void NativeShell::DrawTabs(HWND window) {
     } else if (site != site_icons_.end()) {
       DrawIconEx(dc, glyph_x - Px(8), glyph_y - Px(8), site->second, Px(16), Px(16), 0, nullptr, DI_NORMAL);
     } else {
-      const auto globe = IconPen(std::max(1, Px(1)), active ? kText : kMuted);
+      const auto globe = IconPen(std::max(1, Px(1)), blend(active ? kText : kMuted));
       const auto old_pen = SelectObject(dc, globe);
       const auto old_brush = SelectObject(dc, GetStockObject(NULL_BRUSH));
       Ellipse(dc, glyph_x-Px(6), glyph_y-Px(6), glyph_x+Px(6)+1, glyph_y+Px(6)+1);
@@ -688,10 +837,10 @@ void NativeShell::DrawTabs(HWND window) {
           RGB(120, 132, 168), RGB(86, 156, 214), RGB(120, 190, 140), RGB(214, 160, 86),
           RGB(208, 112, 120), RGB(168, 132, 214), RGB(96, 178, 186), RGB(196, 138, 96),
           RGB(150, 158, 176)};
-      const int slot = std::clamp(group->second, 0, 8);
+      const int group_slot = std::clamp(group->second, 0, 8);
       RECT rail{tab.left + Px(2), vertical_center - Px(8),
                 tab.left + Px(4), vertical_center + Px(8)};
-      PaintRounded(dc, rail, Px(2), kGroupColors[slot], kGroupColors[slot]);
+      PaintRounded(dc, rail, Px(2), kGroupColors[group_slot], kGroupColors[group_slot]);
     }
     // Pinned tabs have no title in the strip: the favicon is the whole row, so
     // several of them stay narrow and readable at a glance.
@@ -701,9 +850,9 @@ void NativeShell::DrawTabs(HWND window) {
     }
     RECT text{geometry.text_left, geometry.plate_top, geometry.text_right,
               geometry.plate_bottom};
-    SetTextColor(dc, active ? nort::liquid::ToColorRef(palette.text_active)
-                            : hover ? nort::liquid::ToColorRef(palette.text_hover)
-                                    : nort::liquid::ToColorRef(palette.text_idle));
+    SetTextColor(dc, blend(active ? nort::liquid::ToColorRef(palette.text_active)
+                                  : hover ? nort::liquid::ToColorRef(palette.text_hover)
+                                          : nort::liquid::ToColorRef(palette.text_idle)));
     DrawTextW(dc, label, -1, &text, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
     const int x = geometry.close_center;
     const int y = vertical_center;
@@ -716,9 +865,9 @@ void NativeShell::DrawTabs(HWND window) {
       // disc rather than a bordered button.
       const RECT button{x - geometry.close_hit, y - geometry.close_hit,
                         x + geometry.close_hit, y + geometry.close_hit};
-      PaintRounded(dc, button, Px(7), kBorder, kBorder);
+      PaintRounded(dc, button, Px(7), blend(kBorder), blend(kBorder));
     }
-    const auto pen = IconPen(Px(1), close_hover ? kText : active ? kMuted : kMuted);
+    const auto pen = IconPen(Px(1), blend(close_hover ? kText : kMuted));
     const auto old = SelectObject(dc, pen);
     Line(dc, x - Px(3), y - Px(3), x + Px(4), y + Px(4));
     Line(dc, x + Px(3), y - Px(3), x - Px(4), y + Px(4));
@@ -758,8 +907,20 @@ void NativeShell::DrawTabs(HWND window) {
     } else if (TabCtrl_GetItemRect(window, TabCtrl_GetItemCount(window) - 1, &target)) {
       x = target.right;
     }
+    // The rail fades in where the tab would land, and its tip is rounded so it
+    // reads as an insertion point rather than a cursor.
+    const float rail_progress = nort::monochrome::Progress(
+        now, rail_start_, nort::monochrome::kMotion.rail);
+    const float rail_alpha = nort::monochrome::EaseOut(rail_progress);
+    const auto field = high_contrast_ ? GetSysColor(COLOR_BTNFACE) : kBackground;
+    const auto rail_ink = [&](COLORREF ink) {
+      const int a = static_cast<int>(rail_alpha * 100.0f);
+      return RGB((GetRValue(ink) * a + GetRValue(field) * (100 - a)) / 100,
+                 (GetGValue(ink) * a + GetGValue(field) * (100 - a)) / 100,
+                 (GetBValue(ink) * a + GetBValue(field) * (100 - a)) / 100);
+    };
     RECT rail{x - Px(1), area.top + Px(6), x + Px(1), area.bottom - Px(6)};
-    PaintRounded(dc, rail, Px(1), kText, kText);
+    PaintRounded(dc, rail, Px(2), rail_ink(kText), rail_ink(kText));
   }
   EndPaint(window, &paint);
 }
@@ -961,6 +1122,8 @@ LRESULT CALLBACK NativeShell::SurfaceProc(HWND window, UINT message, WPARAM wpar
             (std::abs(hit.pt.x - shell->drag_origin_.x) > kTabDragThreshold ||
              std::abs(hit.pt.y - shell->drag_origin_.y) > kTabDragThreshold)) {
           shell->dragging_ = true;
+          shell->rail_start_ = GetTickCount64();
+          shell->drop_index_prev_ = -1;
           SetCapture(window);
         }
         if (shell->dragging_) {
@@ -1104,6 +1267,29 @@ void NativeShell::SetTabs(const std::vector<std::wstring>& titles, const std::ve
     }
     return;
   }
+  // M0088: what the strip showed before this refresh, so a reorder can slide
+  // the rows from where they were instead of teleporting them.
+  const ULONGLONG now = GetTickCount64();
+  if (!strip_ids_.empty() && !nort::monochrome::ReducedMotion()) {
+    motion_previous_ids_ = strip_ids_;
+    motion_reorder_start_ = now;
+    motion_reorder_duration_ = nort::monochrome::kMotion.reorder;
+  }
+  // Rows that were not here a moment ago rise in; rows that left fade out
+  // where they stood.
+  if (!nort::monochrome::ReducedMotion()) {
+    for (const int id : ids) {
+      if (std::find(strip_ids_.begin(), strip_ids_.end(), id) == strip_ids_.end()) {
+        appear_start_[id] = now;
+      }
+    }
+    for (const int id : strip_ids_) {
+      if (std::find(ids.begin(), ids.end(), id) == ids.end()) {
+        settle_start_[id] = now;
+        settling_ids_.push_back(id);
+      }
+    }
+  }
   strip_ids_ = ids;
   strip_colors_ = colors;
   strip_titles_.clear();
@@ -1124,6 +1310,9 @@ void NativeShell::SetTabs(const std::vector<std::wstring>& titles, const std::ve
   SendMessageW(tabs_, WM_SETREDRAW, TRUE, 0);
   InvalidateRect(tabs_, nullptr, FALSE);
   Layout();
+  // M0088: the rows that just appeared, left or moved start their transition
+  // now, and the clock stops on its own when they have all settled.
+  TickMotion();
 }
 
 void NativeShell::SetTabTitle(int index, const std::wstring& title) {
@@ -1180,6 +1369,21 @@ void NativeShell::SetTabIcon(int id, HICON icon) {
 }
 
 void NativeShell::SetSelectedTab(int index) {
+  // M0088: the plate travels to the tab the user picked. The selection itself is
+  // applied immediately; only the plate's position is animated.
+  {
+    const int next = TabIdAt(index);
+    if (next && next != lift_to_ && !nort::monochrome::ReducedMotion()) {
+      lift_from_ = lift_to_ > 0 ? lift_to_ : -1;
+      lift_to_ = next;
+      lift_start_ = GetTickCount64();
+      lift_duration_ = nort::monochrome::kMotion.lift;
+    } else if (next) {
+      lift_to_ = next;
+      lift_from_ = -1;
+      lift_duration_ = 0;
+    }
+  }
   if (TabCtrl_GetCurSel(tabs_) != index) {
     TabCtrl_SetCurSel(tabs_, index);
     InvalidateRect(tabs_, nullptr, FALSE);
@@ -1498,6 +1702,12 @@ LRESULT CALLBACK NativeShell::WindowProc(HWND window, UINT message, WPARAM wpara
 LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
   switch (message) {
     case WM_TIMER:
+      // M0088: the strip's own clock. It runs only while something moves and
+      // stops itself the moment the picture has settled.
+      if (wparam == kMotionTimer) {
+        TickMotion();
+        return 0;
+      }
       if(wparam==kSuggestionTimer) {
         KillTimer(window_,kSuggestionTimer);
         if(suggestions_allowed_ && GetFocus()==address_) {

@@ -139,6 +139,12 @@ class NativeShell {
   void ShowTabList();
   bool AdvanceToolbarFocus(HWND current, bool backwards);
   void PaintTransport(HDC dc, const RECT& field);
+  // M0088 MONOCHROME motion. The strip is a still image no longer: a clock runs
+  // only while something moves, and it never gates a command.
+  void TickMotion();
+  float ReorderProgress(ULONGLONG now) const;
+  int RowShiftFor(int id, ULONGLONG now) const;
+  float LiftProgress(ULONGLONG now) const;
 
   BrowserCommands& browser_;
   HWND window_ = nullptr;
@@ -173,6 +179,9 @@ class NativeShell {
   int layout_count_ = -1;
   UINT layout_dpi_ = 0;
   int layout_transport_ = -1;
+  // The slot width the last layout chose. Motion uses it so a sliding row lands
+  // exactly on the slot it is travelling to.
+  int layout_slot_width_ = 0;
   bool layout_valid_ = false;
   std::wstring status_title_;
   bool can_go_back_ = false, can_go_forward_ = false;
@@ -190,6 +199,24 @@ class NativeShell {
   int drop_index_ = -1;
   // Which strip rows are pinned, aligned with the strip's own order.
   std::vector<bool> strip_pinned_;
+  // M0088 MONOCHROME motion. The strip is a still image no longer: a clock runs
+  // only while something moves, and it never gates a command.
+  std::vector<int> motion_previous_ids_;
+  ULONGLONG motion_reorder_start_ = 0;
+  int motion_reorder_duration_ = 0;
+  bool motion_timer_ = false;
+  // The row the plate is travelling from, and where it is going: the lift is
+  // drawn on the way, so switching tabs reads as the plate moving.
+  int lift_from_ = -1;
+  int lift_to_ = -1;
+  ULONGLONG lift_start_ = 0;
+  int lift_duration_ = 0;
+  // Rows that appeared since the last refresh, and how far their entrance is.
+  std::map<int, ULONGLONG> appear_start_;
+  std::map<int, ULONGLONG> settle_start_;
+  std::vector<int> settling_ids_;
+  int drop_index_prev_ = -1;
+  ULONGLONG rail_start_ = 0;
   POINT drag_origin_{};
   int TabIdAt(int index) const;
   int hover_tab_ = -1;
