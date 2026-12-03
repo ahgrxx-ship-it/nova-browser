@@ -56,10 +56,14 @@ solo se ve con ETW. Atribuirlo a nuestros módulos sin medirlo sería inventar.
 
 ## 3. Decisiones tomadas en esta misión
 
-1. **Visibilidad es estado del host, no del contenedor.** Ocultar un `HWND` no
-   detiene un `CefBrowser`: se propaga `WasHidden` en tres momentos (cambio de
-   pestaña, pestaña nueva en segundo plano, minimizar/ocultar la ventana). Es la
-   única palanca documentada por CEF para parar composición y temporizadores.
+1. **La visibilidad windowed la gobierna la ventana nativa, no `WasHidden`.**
+   `CefBrowserHost::WasHidden` está documentado como exclusivo de windowless
+   rendering; NORT usa `SetAsChild`. La ruta oficial es ocultar/mostrar el
+   contenedor y dejar que el rastreador de oclusión de Chromium pare la
+   composición al minimizar. El intento de usar `WasHidden` se retiró en
+   `3b1f954`: era inerte y no se demostró ningún efecto. Queda como hipótesis a
+   verificar con ETW que la oclusión nativa detiene el trabajo en pestañas
+   ocultas; si no lo hace, la palanca sería el `HWND`, no la API.
 2. **Una sola autoridad por dato** (se mantiene la tabla de UNITY): pestañas en
    `TabManager`, sesión en `sessions.rs`, historial en `storage.rs`. No se crean
    copias nuevas; los paneles leen por FFI y no cachean estado propio.

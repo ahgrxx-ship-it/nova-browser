@@ -31,7 +31,7 @@ nada. Resultado por subsistema, con la evidencia:
 
 | Subsistema | Hallazgo | Acción |
 |---|---|---|
-| Pestañas (CEF) | Al ocultar la pestaña solo se hacía `SW_HIDE` del contenedor; **nunca** se llamaba `WasHidden`. El navegador oculto seguía componiendo y con sus temporizadores. Minimizar la ventana tampoco paraba la página activa. | **Corregido**: `ApplyBrowserVisibility()` + `WindowVisibilityChanged` |
+| Pestañas (CEF) | Se probó `WasHidden` en pestañas ocultas. El SDK lo documenta como «only used when window rendering is disabled» y NORT usa `SetAsChild` (windowed): la llamada era inerte. | **Retirado** (`3b1f954`): la visibilidad windowed depende de la ventana nativa y del rastreador de oclusión de Chromium, que ya está activo por defecto. Sin afirmación de ahorro |
 | Almacenamiento | Inventario y borrado selectivo recorrían y parseaban todas las filas. | Ya corregido en LIMITLESS (medido abajo) |
 | Sugerencias | Una `UNION` de 768 filas, ordenada entera, para devolver 8. | **Corregido**: dos barridos acotados con corte temprano |
 | Feather / GameSense | Único observador; solo calcula cuando el panel está visible (temporizador de 5 s). | Sin cambio: no hay coste permanente |
@@ -46,19 +46,33 @@ nada. Resultado por subsistema, con la evidencia:
 
 1. `perf(storage)`: sugerencias sin ordenar la ventana completa — **1,13 ms →
    0,155 ms** por consulta (fixture 768 filas).
-2. `perf(tabs)`: `WasHidden` al cambiar de pestaña, al abrir una pestaña en
-   segundo plano y al minimizar/ocultar la ventana.
+2. ~~`perf(tabs)`: `WasHidden` al cambiar de pestaña y al minimizar.~~
+   **Retirado** en `3b1f954`: es API de windowless rendering; en windowed no
+   hace nada. No se afirma ningún ahorro.
 3. `test(bench)`: `tests/bench/windows_cpu.ps1`, medición reproducible del árbol
    de procesos (padre + renderers) con ETW/WPR opcional.
-4. Tests de coste: sugerencias, reapertura de un perfil de 100.000 visitas,
+4. `perf(sessions)`: `SaveSession` comparaba solo después de construir todos los
+   `CefValue` y el JSON completo. Ahora compara el estado vivo con la forma
+   compacta del último snapshot enviado (2.048 campos, sin asignar memoria) y
+   solo serializa si algo persistido cambió; la forma se refresca únicamente
+   cuando el envío se acepta o el payload confirma igualdad, así que un fallo
+   de envío se reintenta. Equivalencia cubierta por `session_shape_test`
+   (título, URL, pin, grupo, plegado, renombrado, activa, alta, baja, espacio).
+5. `test(storage)`: equivalencia exacta de la reescritura de sugerencias contra
+   la consulta anterior, término a término, con duplicados entre favoritos e
+   historial y URLs no web.
+6. Tests de coste: sugerencias, reapertura de un perfil de 100.000 visitas,
    búsqueda rara en historial y caché de permisos.
 
 ## 4. Verificación ejecutada aquí
 
-- `cargo fmt --check` + `cargo test --locked`: **67/67**.
+- `cargo fmt --check` + `cargo test --locked`: **70/70**.
 - `tests/ffi_operations_test.py`: 32/32. `privacy_panel_contract_test.py`: OK.
 - Barrido de traducción Windows (Zig + cabeceras CEF 156): **24/24 unidades**,
-  0 fallos, con los cambios de visibilidad incluidos.
+  0 fallos, con el estado de sesión nuevo.
+- C++: `session_shape_test` y `tab_manager_test` compilados con
+  `-Wall -Wextra -Werror` y en verde; la comparación de 64 pestañas cuesta
+  **1,68 µs** (200.000 rondas, `-O2`).
 
 ## 5. Lo que no se pudo hacer (y por qué)
 

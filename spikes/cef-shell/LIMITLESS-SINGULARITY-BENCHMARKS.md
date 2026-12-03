@@ -17,6 +17,19 @@ cargo test --locked -- --nocapture
 | Borrado de un sitio, 10.000 visitas | 80,3 ms | **17,2 ms** | ~4,7× | el mismo |
 | Sugerencias del palette, 768 candidatos | 1,13 ms | **0,155 ms** | ~7,3× | `storage::suggestion_window_stays_bounded_and_allocation_light` |
 
+Equivalencia, no solo velocidad:
+
+- `storage::suggestion_rewrite_matches_the_previous_query_exactly` ejecuta la
+  consulta anterior como referencia y exige los mismos `(id, url, title)` en el
+  mismo orden para cinco términos, incluidos duplicados entre favoritos e
+  historial y URLs que no son web.
+- `tests/session_shape_test.cpp` demuestra que la forma de sesión detecta cada
+  campo persistido (título, URL, pin, grupo, plegado, renombrado de grupo,
+  activa, alta, baja, espacio) y mide su comparación: **1,68 µs** por llamada con
+  64 pestañas, 8 grupos y 3 espacios (200.000 rondas, `-O2`). El trabajo que se
+  evita al saltarse la serialización (`CefListValue`/`CefDictionaryValue` +
+  `CefWriteJSON`) no se puede medir en este entorno: no se publica como ahorro.
+
 Costes medidos que se conservan a propósito:
 
 | Ruta | Medida | Por qué se conserva |
@@ -62,8 +75,8 @@ base propia.
 
 | Cambio | Efecto esperado | Cómo se comprueba |
 |---|---|---|
-| `WasHidden` en pestañas ocultas | Menos CPU con varias pestañas abiertas y una reproduciendo vídeo; ninguna pestaña oculta debe consumir cuasicero | `youtube` con 5 pestañas pesadas de fondo frente a una sola |
-| `WasHidden` al minimizar | CPU del árbol ~0 mientras la ventana está minimizada | escenario `idle` minimizando a los 10 s (añadir `-Seconds 60` y minimizar a mano) |
+| `WasHidden` (retirado) | Se esperaba menos CPU con pestañas ocultas; el SDK lo limita a windowless rendering y NORT es windowed, así que no hay efecto que medir | Retirado en `3b1f954`; no se publica como ahorro |
+| Ruta windowed oficial (hipótesis) | Ocultar el contenedor y minimizar la ventana ya detienen composición vía oclusión nativa de Chromium | Medir CPU del árbol con 5 pestañas pesadas y vídeo en la primera, antes y después de minimizar; si no baja al minimizar, hay trabajo ajeno a la oclusión y se documenta |
 | Sugerencias sin ordenar | Menos latencia del palette y menos CPU del worker al escribir | medir `suggest` en Rust (ya hecho) y perceptualmente en Windows |
 
 Nada de esto se afirma como medido en el navegador: falta ejecutarlo.

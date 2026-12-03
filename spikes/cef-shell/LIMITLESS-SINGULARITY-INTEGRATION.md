@@ -7,8 +7,11 @@ partiendo de `c41e545`. `main` no se toca.
 
 | Commit | Tema | Riesgo |
 |---|---|---|
-| `1ce29bf` | Sugerencias sin ordenar la ventana completa | Bajo: misma semántica y orden, solo menos trabajo |
-| `b504c26` | `WasHidden` en pestañas y ventana | **Medio**: cambia comportamiento de CEF; validar abajo |
+| `1ce29bf` | Sugerencias sin ordenar la ventana completa | Bajo: misma semántica y orden; prueba de equivalencia añadida después |
+| `perf(sessions)` | `SaveSession` se salta la serialización cuando nada persistido cambió (`session_shape.h`) | Bajo: solo omite trabajo; la forma se refresca tras enviar |
+| `test(storage)` | Equivalencia de sugerencias contra la consulta anterior | Nulo |
+| `b504c26` + `9a707ff` | `WasHidden` en pestañas y ventana | **Retirados** por `3b1f954`: API de windowless rendering, inerte en windowed |
+| `3b1f954` | Reversión de la propuesta de visibilidad | Nulo: vuelve al estado previo, sin tocar más |
 | `c93bd34` | `tests/bench/windows_cpu.ps1` | Nulo: no entra en el build |
 | docs | estado, benchmarks, arquitectura, integración | Nulo |
 
@@ -16,37 +19,64 @@ partiendo de `c41e545`. `main` no se toca.
 
 1. Recompilar `policy` (Rust) y el shell completo. La base de datos **no cambia
    de esquema** en esta rama (sigue v10 de LIMITLESS).
-2. Aplicar `native_shell.h` + `native_shell.cpp` + `cef_host.cpp` juntos: el
-   método `WindowVisibilityChanged` es virtual puro en la interfaz, así que un
-   merge parcial no compila (falla en compilación, nunca en ejecución).
+2. `native_shell.h`, `native_shell.cpp` y `cef_host.cpp` vuelven a su estado
+   previo a `b504c26`; no queda ningún método virtual nuevo ni dependencia de
+   orden entre ellos por visibilidad.
 3. `tests/bench/windows_cpu.ps1` no necesita registro en CMake; se ejecuta a
    mano tras empaquetar.
 
-## Validación obligatoria en Windows (no hecha aquí)
+## Ruta oficial de visibilidad windowed (hipótesis, sin parche)
 
-Con `build.ps1` + `ctest` + `tests/sentinel/run_all.py` en verde, probar a mano:
+NORT crea cada navegador con `CefWindowInfo::SetAsChild`; según
+`include/cef_browser.h`, `WasHidden` solo aplica con window rendering
+deshabilitado, así que la visibilidad se resuelve en la ventana nativa:
+`ShowWindow(SW_HIDE)` del contenedor al cambiar de pestaña y el rastreador de
+oclusión nativa de Chromium al minimizar (no se desactiva con ningún flag). No
+hay código que añadir; lo que falta es comprobar el efecto.
+
+Reproducción verificable en Windows (marca hipótesis, no ahorro):
+
+1. Abrir 5 pestañas pesadas y reproducir vídeo en la primera.
+2. Con el arnés, medir 60 s en primer plano.
+3. Minimizar 60 s y medir de nuevo; restaurar y comprobar que el vídeo continúa.
+4. Cambiar a otra pestaña con audio en la primera: el audio debe seguir; un
+   formulario a medio rellenar y una llamada de cámara deben sobrevivir al
+   cambio; una descarga en curso debe terminar.
+5. Si al minimizar la CPU del árbol no cae, el trabajo restante no está en la
+   composición y se documenta con la traza WPR antes de tocar nada.
+
+```powershell
+.\tests\bench\windows_cpu.ps1 -Exe .\build\Release\nort.exe -Scenario youtube -Seconds 60
+.\tests\bench\windows_cpu.ps1 -Scenario idle -Seconds 60
+```
+
+Comparar contra el build de `c41e545` con el mismo perfil y el mismo vídeo;
+publicar mediana de dos pasadas.
+
+## Supresión de sesión: conflicto con ATLAS NEMESIS
+
+El cambio de `SaveSession` toca `src/cef_host.cpp`, que Codex posee en
+`mission-068/atlas-nemesis` (permisos, cierre, CI). Es un diff pequeño y Local:
+
+- `#include "session_shape.h"` junto a `permission_policy.h`.
+- Tres líneas en `SaveSession`: comparación temprana, refresco tras igualdad y
+  refresco tras envío aceptado.
+- Un miembro `nort::session::Shape saved_shape_;` junto a `saved_session_`.
+
+`session_shape.h`, `tests/session_shape_test.cpp` y la entrada de CTest no
+tocan archivos compartidos. Si ATLAS NEMESIS ya cambió `SaveSession`, aplicar
+esas tres líneas a su versión en lugar de fusionar el archivo completo.
+
+Validación específica en Windows (además de ctest, que ejecuta
+`session_shape`):
 
 | # | Prueba | Resultado esperado |
 |---|---|---|
-| V1 | Abrir 5 pestañas pesadas (YouTube, Maps, un foro largo) y reproducir vídeo en la primera | El vídeo no se entrecorta; CPU del árbol baja respecto a antes |
-| V2 | Cambiar a otra pestaña y volver | La página se repinta completa al volver, sin franjas negras ni congelados |
-| V3 | Reproducir audio en una pestaña y cambiar a otra | **El audio sigue sonando** (CEF mantiene el audio con `WasHidden`); si se corta, es regresión y se revierte |
-| V4 | Minimizar durante la reproducción | CPU del árbol cae a ~0; al restaurar, el vídeo continúa |
-| V5 | Formulario a medio rellenar → cambiar de pestaña → volver | El contenido y el foco se conservan |
-| V6 | Llamada de cámara/micrófono en una pestaña y cambio de pestaña | No se concede ni se deniega nada por el cambio |
-| V7 | Pestaña abierta en segundo plano (`Ctrl+T` desde enlace) | No compone hasta seleccionarla; no hay parpadeo |
-| V8 | Cerrar la ventana con pestañas ocultas | Cierre normal, sin bloqueo (los callbacks de cierre no cambian) |
-
-Si V1–V8 pasan, medir con el script:
-
-```powershell
-.\tests\bench\windows_cpu.ps1 -Exe .\build\Release\nort.exe -Scenario youtube -Seconds 90
-.\tests\bench\windows_cpu.ps1 -Scenario idle -Seconds 120
-```
-
-Comparar contra el build de `c41e545` con el mismo perfil y el mismo vídeo.
-Publicar mediana de dos pasadas. Si el cambio de visibilidad no mejora y V1–V8
-no aportan nada, revertir `b504c26`: es un commit independiente.
+| S1 | Cambiar de pestaña, cerrar y reabrir NORT | Se restaura la pestaña que estaba activa, con títulos y pines |
+| S2 | Renombrar grupo, plegarlo, añadir pestaña, reiniciar | Nombre, plegado y pertenencia sobreviven |
+| S3 | Editar título de una página tras cargar, reiniciar | El título nuevo es el restaurado |
+| S4 | Guardar un espacio de trabajo y reiniciar | El espacio conserva sus URLs y grupos |
+| S5 | Simular fallo de almacenamiento (perfil de solo lectura) y volver a un evento | El siguiente evento reintenta el guardado |
 
 ## Qué NO debe mergearse sin decisión
 
@@ -63,7 +93,7 @@ no aportan nada, revertir `b504c26`: es un commit independiente.
 ## Comprobaciones rápidas antes de fusionar
 
 ```bash
-cd spikes/cef-shell/policy && cargo fmt --check && cargo test --locked   # 67/67
+cd spikes/cef-shell/policy && cargo fmt --check && cargo test --locked   # 70/70
 cd .. && python3 tests/ffi_operations_test.py .                          # 32
 python3 tests/privacy_panel_contract_test.py .                           # ok
 ```
