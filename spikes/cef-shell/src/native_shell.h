@@ -141,6 +141,13 @@ class NativeShell {
   std::map<int, HICON> site_icons_;
   std::map<int, bool> loading_tabs_;
   std::map<int, int> group_colors_;
+  // What the strip currently shows, so a refresh that only renames a tab does
+  // not rebuild the control and relayout the window.
+  std::vector<int> strip_ids_;
+  std::vector<std::wstring> strip_titles_;
+  std::vector<int> strip_colors_;
+  std::wstring status_title_;
+  bool can_go_back_ = false, can_go_forward_ = false;
   bool address_edited_ = false;
   std::wstring committed_address_;
   Transport transport_ = Transport::Unknown;
