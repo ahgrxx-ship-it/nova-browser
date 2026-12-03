@@ -1280,6 +1280,8 @@ LRESULT NativeShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
       // Swallowing it leaves child controls and CEF at the old client size.
       break;
     case WM_SHOWWINDOW:
+      // A frame hidden as a whole (not minimized) must stop the page too.
+      browser_.WindowVisibilityChanged(wparam != 0);
       UpdateVeil(window_, veil_, dpi_);
       return 0;
     case WM_GETMINMAXINFO:
