@@ -71,7 +71,10 @@ inline LRESULT CALLBACK FieldFrame(HWND window, UINT msg, WPARAM wp, LPARAM lp,
     const auto dc = GetWindowDC(window);
     if (!dc) return result;
     const auto brush = static_cast<HBRUSH>(GetStockObject(DC_BRUSH));
-    SetDCBrushColor(dc, GetFocus() == window ? secondary : border);
+    // Resolve per paint so the field frame follows the scheme instead of the
+    // compile-time Obsidian mirror.
+    const auto palette = mono::Resolve();
+    SetDCBrushColor(dc, GetFocus() == window ? palette.focus : palette.line);
     const bool inset = (GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_CLIENTEDGE) != 0;
     const int thickness = GetSystemMetricsForDpi(inset ? SM_CXEDGE : SM_CXBORDER, GetDpiForWindow(window));
     for (int i = 0; i < thickness; ++i) {
@@ -135,7 +138,9 @@ struct Theme {
         // Slim themed scrollbars instead of the classic 3D gutter. Unknown
         // theme names fall back to the system look on their own.
         if (lstrcmpiW(cls, L"ListBox") == 0 || lstrcmpiW(cls, L"Edit") == 0) {
-          SetWindowTheme(child, dark ? L"DarkMode_Explorer" : nullptr, nullptr);
+          // Slim scrollbars: the dark explorer theme in Obsidian, the light
+          // explorer theme in Pearl. No custom scrollbar window, no timer.
+          SetWindowTheme(child, dark ? L"DarkMode_Explorer" : L"Explorer", nullptr);
         }
         if (fonts.body) SendMessageW(child, WM_SETFONT, reinterpret_cast<WPARAM>(fonts.body), TRUE);
         if (!contrast && (lstrcmpiW(cls, L"Edit") == 0 || lstrcmpiW(cls, L"ListBox") == 0) &&
@@ -243,6 +248,19 @@ struct Theme {
     mono::ListRow(draw.hDC, r, state, label, detail, {}, mono::Tone::Neutral,
                   avatar ? label : std::wstring(), palette, fonts,
                   static_cast<int>(GetDpiForWindow(draw.hwndItem)));
+  }
+
+  // Navigation row for the welcome rail and the settings index. Selected state
+  // uses the same rail as the list rows so the shell reads as one material.
+  void NavRow(const DRAWITEMSTRUCT& draw, const std::wstring& label,
+              mono::Icon icon) const {
+    const auto w = draw.hwndItem;
+    RECT r = draw.rcItem;
+    mono::Fill(draw.hDC, r, palette.contrast ? GetSysColor(COLOR_WINDOW) : palette.surface);
+    InflateRect(&r, -Px(w, 6), -Px(w, 1));
+    const bool selected = (draw.itemState & ODS_SELECTED) != 0;
+    mono::NavRow(draw.hDC, r, label, icon, selected, Hot(w), palette, fonts,
+                 static_cast<int>(GetDpiForWindow(w)));
   }
 
   // Group label used between rows ("Today", "This week", "Permissions").

@@ -422,7 +422,8 @@ inline void TopLight(HDC dc, const RECT& bounds, int radius, COLORREF color,
 // so the panels do not ship a font, a bitmap atlas or an icon DLL. Size comes
 // from the target rectangle; colour from the palette.
 enum class Icon { None, History, Star, Download, Shield, Settings, Search, Close, Check,
-                  Folder, Trash, External, Clock, Arrow };
+                  Folder, Trash, External, Clock, Arrow, Home, Lock, Info, Alert, Refresh,
+                  ChevronRight, User, Palette, Bell, Globe, Sliders, Pin, Spark };
 
 inline void DrawIcon(HDC dc, const RECT& bounds, Icon icon, COLORREF color, int dpi) {
   if (icon == Icon::None) return;
@@ -527,12 +528,118 @@ inline void DrawIcon(HDC dc, const RECT& bounds, Icon icon, COLORREF color, int 
       line(5, 7, 9.5f, 7);
       break;
     }
-    case Icon::Settings: {
+    case Icon::Settings:
+    case Icon::Sliders: {
       Ellipse(dc, px(8.4f), py(8.4f), px(15.6f), py(15.6f));
       line(12, 3.4f, 12, 6.2f);
       line(12, 17.8f, 12, 20.6f);
       line(3.4f, 12, 6.2f, 12);
       line(17.8f, 12, 20.6f, 12);
+      break;
+    }
+    case Icon::Home: {
+      line(3.6f, 11, 12, 3.8f);
+      line(12, 3.8f, 20.4f, 11);
+      line(6.2f, 9.6f, 6.2f, 20.2f);
+      line(6.2f, 20.2f, 17.8f, 20.2f);
+      line(17.8f, 9.6f, 17.8f, 20.2f);
+      line(10.2f, 20.2f, 10.2f, 14.6f);
+      line(10.2f, 14.6f, 13.8f, 14.6f);
+      line(13.8f, 14.6f, 13.8f, 20.2f);
+      break;
+    }
+    case Icon::Lock: {
+      const POINT shackle[7] = {{px(7.8f), py(10)}, {px(7.8f), py(7.2f)},
+                                {px(9.2f), py(5.2f)}, {px(12), py(4.4f)},
+                                {px(14.8f), py(5.2f)}, {px(16.2f), py(7.2f)},
+                                {px(16.2f), py(10)}};
+      Polyline(dc, shackle, 7);
+      line(5.4f, 10, 18.6f, 10);
+      line(5.4f, 10, 5.4f, 20.2f);
+      line(18.6f, 10, 18.6f, 20.2f);
+      line(5.4f, 20.2f, 18.6f, 20.2f);
+      line(12, 14, 12, 16.6f);
+      break;
+    }
+    case Icon::Info: {
+      Ellipse(dc, px(3.8f), py(3.8f), px(20.2f), py(20.2f));
+      line(12, 8.4f, 12, 8.6f);
+      line(12, 12, 12, 16.4f);
+      break;
+    }
+    case Icon::Alert: {
+      const POINT points[4] = {{px(12), py(3.6f)}, {px(20.6f), py(19.4f)},
+                               {px(3.4f), py(19.4f)}, {px(12), py(3.6f)}};
+      Polyline(dc, points, 4);
+      line(12, 9.6f, 12, 14);
+      line(12, 16.4f, 12, 16.6f);
+      break;
+    }
+    case Icon::Refresh: {
+      const POINT arc[9] = {{px(19.4f), py(12)}, {px(19.2f), py(8.4f)},
+                            {px(16.8f), py(5.6f)}, {px(13.6f), py(4.6f)},
+                            {px(10.4f), py(5.2f)}, {px(7.8f), py(7.4f)},
+                            {px(6.4f), py(10.6f)}, {px(6.6f), py(14.2f)},
+                            {px(8.8f), py(17)}};
+      Polyline(dc, arc, 9);
+      line(19.4f, 12, 19.4f, 7.6f);
+      line(19.4f, 7.6f, 15.4f, 7.6f);
+      break;
+    }
+    case Icon::ChevronRight: {
+      line(9.6f, 6.4f, 15.2f, 12);
+      line(15.2f, 12, 9.6f, 17.6f);
+      break;
+    }
+    case Icon::User: {
+      Ellipse(dc, px(8.8f), py(4), px(15.2f), py(11));
+      const POINT shoulders[7] = {{px(4.6f), py(20.2f)}, {px(5.2f), py(16.6f)},
+                                  {px(8), py(14.2f)}, {px(12), py(13.4f)},
+                                  {px(16), py(14.2f)}, {px(18.8f), py(16.6f)},
+                                  {px(19.4f), py(20.2f)}};
+      Polyline(dc, shoulders, 7);
+      break;
+    }
+    case Icon::Palette: {
+      Ellipse(dc, px(3.8f), py(3.8f), px(20.2f), py(20.2f));
+      Ellipse(dc, px(8.4f), py(8.4f), px(11.2f), py(11.2f));
+      line(12.6f, 8.6f, 12.8f, 8.6f);
+      line(8.6f, 12.6f, 8.6f, 12.8f);
+      break;
+    }
+    case Icon::Bell: {
+      const POINT bell[7] = {{px(5.6f), py(17)}, {px(7.2f), py(15.2f)},
+                             {px(7.2f), py(10.4f)}, {px(8.6f), py(6.6f)},
+                             {px(12), py(5.4f)}, {px(15.4f), py(6.6f)},
+                             {px(16.8f), py(10.4f)}};
+      Polyline(dc, bell, 7);
+      line(16.8f, 10.4f, 16.8f, 15.2f);
+      line(16.8f, 15.2f, 18.4f, 17);
+      line(18.4f, 17, 5.6f, 17);
+      line(10.4f, 19.6f, 13.6f, 19.6f);
+      break;
+    }
+    case Icon::Globe: {
+      Ellipse(dc, px(3.8f), py(3.8f), px(20.2f), py(20.2f));
+      line(3.8f, 12, 20.2f, 12);
+      const POINT meridian[9] = {{px(12), py(3.8f)}, {px(8.8f), py(7.4f)},
+                                 {px(8), py(12)}, {px(8.8f), py(16.6f)},
+                                 {px(12), py(20.2f)}, {px(15.2f), py(16.6f)},
+                                 {px(16), py(12)}, {px(15.2f), py(7.4f)},
+                                 {px(12), py(3.8f)}};
+      Polyline(dc, meridian, 9);
+      break;
+    }
+    case Icon::Pin: {
+      Ellipse(dc, px(8.6f), py(4.2f), px(15.4f), py(11));
+      line(12, 11, 12, 20.4f);
+      break;
+    }
+    case Icon::Spark: {
+      line(12, 3.6f, 12, 20.4f);
+      line(3.6f, 12, 20.4f, 12);
+      line(6.2f, 6.2f, 17.8f, 17.8f);
+      line(17.8f, 6.2f, 6.2f, 17.8f);
       break;
     }
     default: break;
@@ -541,45 +648,126 @@ inline void DrawIcon(HDC dc, const RECT& bounds, Icon icon, COLORREF color, int 
   RestoreDC(dc, saved);
 }
 
+// Defined with the Nocturne 2.0 material below; declared here because the icon
+// tile is drawn before them in this header.
+[[nodiscard]] inline COLORREF LiftTop(const Palette& p, bool lifted);
+inline void Reflection(HDC dc, const RECT& bounds, int radius, COLORREF edge,
+                       COLORREF surface, int dpi);
+
 // Icon chip: a small edge-lit tile used for section marks and empty states.
 inline void IconTile(HDC dc, const RECT& bounds, Icon icon, const Palette& palette,
-                     int dpi) {
+                     int dpi, COLORREF glyph = CLR_INVALID) {
   const int radius = MulDiv(8, dpi, 96);
   if (palette.contrast) {
     Rounded(dc, bounds, GetSysColor(COLOR_WINDOW), GetSysColor(COLOR_WINDOWTEXT), 0);
-    DrawIcon(dc, bounds, icon, GetSysColor(COLOR_WINDOWTEXT), dpi);
+    DrawIcon(dc, bounds, icon, glyph == CLR_INVALID ? GetSysColor(COLOR_WINDOWTEXT) : glyph, dpi);
     return;
   }
-  GradientRound(dc, bounds, palette.raised, palette.surface, palette.line, radius, 10);
+  GradientRound(dc, bounds, LiftTop(palette, true), palette.surface, palette.line, radius, 10);
   TopLight(dc, bounds, radius, HighlightColor(palette), palette.surface, dpi);
+  Reflection(dc, bounds, radius, HighlightColor(palette), palette.surface, dpi);
   RECT inner = bounds;
   InflateRect(&inner, -MulDiv(6, dpi, 96), -MulDiv(6, dpi, 96));
-  DrawIcon(dc, inner, icon, palette.inkSoft, dpi);
+  DrawIcon(dc, inner, icon, glyph == CLR_INVALID ? palette.inkSoft : glyph, dpi);
+}
+
+// ---------------------------------------------------------------------------
+// Nocturne 2.0 material (M0091)
+//
+// One reusable recipe for every raised surface: a contact shadow, an ambient
+// shadow, a two-stop body ramp, one light line on the top edge and a faint
+// inner reflection below it. Still banded GDI: no blur, no per-card bitmap,
+// no DirectComposition target and no timer. A full panel repaint stays in the
+// low hundreds of primitives, which is why hover can afford to re-materialise
+// a row.
+// ---------------------------------------------------------------------------
+
+// A light line just inside the top edge, dimmer than TopLight, which sells the
+// glass thickness without a second gradient.
+inline void Reflection(HDC dc, const RECT& bounds, int radius, COLORREF edge,
+                       COLORREF surface, int dpi) {
+  const int inset = radius / 2;
+  const RECT area{bounds.left + inset, bounds.top + MulDiv(1, dpi, 96),
+                  bounds.right - inset, bounds.top + MulDiv(2, dpi, 96)};
+  if (area.right <= area.left) return;
+  const int third = (area.right - area.left) / 3;
+  RECT left{area.left, area.top, area.left + third, area.bottom};
+  RECT middle{left.right, area.top, area.right - third, area.bottom};
+  RECT right{middle.right, area.top, area.right, area.bottom};
+  Fill(dc, left, MixColor(edge, surface, 0.72f));
+  Fill(dc, middle, MixColor(edge, surface, 0.42f));
+  Fill(dc, right, MixColor(edge, surface, 0.72f));
+}
+
+[[nodiscard]] inline COLORREF LiftTop(const Palette& p, bool lifted) {
+  if (lifted) {
+    return p.dark ? MixColor(p.raised, RGB(255, 255, 255), 0.055f)
+                  : MixColor(p.raised, RGB(255, 255, 255), 0.55f);
+  }
+  return p.dark ? MixColor(p.surface, p.raised, 0.7f)
+                : MixColor(p.surface, p.sunken, 0.45f);
+}
+
+// The shared elevated surface. Equivalent to the old Card, with a deeper and
+// more natural shadow and a reflection line. `lifted` is for hover and for the
+// one card the eye should read first.
+inline void Elevated(HDC dc, const RECT& bounds, const Palette& palette, int dpi,
+                     bool lifted = false, int radius_logical = Radius::kCard) {
+  if (palette.contrast) {
+    Rounded(dc, bounds, GetSysColor(COLOR_WINDOW), GetSysColor(COLOR_WINDOWTEXT), 0);
+    return;
+  }
+  const int radius = MulDiv(radius_logical, dpi, 96);
+  const COLORREF shadow = ShadowColor(palette);
+  // Two rings: the near one is a contact shadow, the far one is ambient. Both
+  // fade into the canvas so the edge never looks drawn with a pen.
+  for (int ring = 2; ring >= 1; --ring) {
+    RECT halo = bounds;
+    const int spread = MulDiv(ring, dpi, 96);
+    InflateRect(&halo, spread, spread);
+    OffsetRect(&halo, 0, spread);
+    Outline(dc, halo, MixColor(shadow, palette.canvas, ring == 2 ? 0.9f : 0.8f),
+            radius + spread);
+  }
+  const COLORREF bottom = lifted ? palette.raised : palette.surface;
+  GradientRound(dc, bounds, LiftTop(palette, lifted), bottom, palette.line, radius, 20);
+  TopLight(dc, bounds, radius, HighlightColor(palette), bottom, dpi);
+  Reflection(dc, bounds, radius, HighlightColor(palette), bottom, dpi);
+}
+
+// Light glass: the same body, but the ramp is shallower and the reflection is
+// stronger. Used once per view at most (summary strips, the welcome stage).
+inline void Glass(HDC dc, const RECT& bounds, const Palette& palette, int dpi,
+                  bool lifted = false) {
+  if (palette.contrast) {
+    Rounded(dc, bounds, GetSysColor(COLOR_WINDOW), GetSysColor(COLOR_WINDOWTEXT), 0);
+    return;
+  }
+  const int radius = MulDiv(Radius::kPanel, dpi, 96);
+  const COLORREF shadow = ShadowColor(palette);
+  RECT halo = bounds;
+  InflateRect(&halo, MulDiv(1, dpi, 96), MulDiv(1, dpi, 96));
+  OffsetRect(&halo, 0, MulDiv(2, dpi, 96));
+  Outline(dc, halo, MixColor(shadow, palette.canvas, 0.88f), radius);
+  const COLORREF top = palette.dark ? MixColor(palette.raised, RGB(255, 255, 255), 0.035f)
+                                    : MixColor(palette.surface, palette.sunken, 0.25f);
+  GradientRound(dc, bounds, top, palette.surface, palette.line, radius, 16);
+  TopLight(dc, bounds, radius, MixColor(HighlightColor(palette), palette.surface,
+                                        palette.dark ? 0.1f : 0.0f),
+           palette.surface, dpi);
+  Reflection(dc, bounds, radius, HighlightColor(palette), palette.surface, dpi);
+  if (lifted) {
+    RECT inner = bounds;
+    InflateRect(&inner, -MulDiv(1, dpi, 96), -MulDiv(1, dpi, 96));
+    Outline(dc, inner, MixColor(palette.line, palette.surface, 0.3f), radius - 1);
+  }
 }
 
 // One card: a raised surface with a hairline and a generous radius. Used for
 // summaries, empty states and grouped settings, never as a decorative frame.
 inline void Card(HDC dc, const RECT& bounds, const Palette& palette, int dpi,
                  bool raised = false) {
-  const int radius = MulDiv(Radius::kCard, dpi, 96);
-  if (palette.contrast) {
-    Rounded(dc, bounds, GetSysColor(COLOR_WINDOW), GetSysColor(COLOR_WINDOWTEXT), 0);
-    return;
-  }
-  // Nocturne: two quiet rings for lift, a soft vertical gradient for body and
-  // one light line on the top edge. No blur and no cached bitmap.
-  const COLORREF shadow = ShadowColor(palette);
-  for (int ring = 2; ring >= 1; --ring) {
-    RECT halo = bounds;
-    InflateRect(&halo, MulDiv(ring, dpi, 96), MulDiv(ring, dpi, 96));
-    OffsetRect(&halo, 0, MulDiv(ring, dpi, 96));
-    Outline(dc, halo, MixColor(shadow, palette.canvas, 0.82f), radius + ring);
-  }
-  const COLORREF top = raised ? MixColor(palette.raised, RGB(255, 255, 255),
-                                         palette.dark ? 0.03f : 0.35f)
-                              : MixColor(palette.surface, palette.raised, 0.45f);
-  GradientRound(dc, bounds, top, palette.surface, palette.line, radius);
-  TopLight(dc, bounds, radius, HighlightColor(palette), palette.surface, dpi);
+  Elevated(dc, bounds, palette, dpi, raised, Radius::kCard);
 }
 
 // ---------------------------------------------------------------------------
@@ -592,11 +780,22 @@ inline void SectionHeader(HDC dc, const RECT& bounds, const std::wstring& label,
                           const Fonts& fonts, int dpi) {
   RECT text = bounds;
   text.left += MulDiv(Space::k2, dpi, 96);
-  Label(dc, label, text, palette.inkMuted, fonts.caption,
-        DT_SINGLELINE | DT_BOTTOM | DT_LEFT);
+  const int used = Measure(dc, label, fonts.caption);
+  int rule_end = text.right;
   if (!trailing.empty()) {
     Label(dc, trailing, text, palette.inkMuted, fonts.caption,
           DT_SINGLELINE | DT_BOTTOM | DT_RIGHT);
+    rule_end = text.right - Measure(dc, trailing, fonts.caption) - MulDiv(Space::k2, dpi, 96);
+  }
+  Label(dc, label, text, palette.inkMuted, fonts.caption,
+        DT_SINGLELINE | DT_BOTTOM | DT_LEFT);
+  // A hairline extends the label to the trailing count: editorial, cheap, and
+  // it separates groups without another box.
+  const int start = text.left + used + MulDiv(Space::k2, dpi, 96);
+  const int baseline = bounds.bottom - MulDiv(5, dpi, 96);
+  if (!palette.contrast && rule_end - start > MulDiv(8, dpi, 96)) {
+    RECT rule{start, baseline, rule_end, baseline + 1};
+    Fill(dc, rule, MixColor(palette.line, palette.surface, 0.25f));
   }
 }
 
@@ -683,6 +882,7 @@ struct RowState {
   bool focused = false;
   bool disabled = false;
   bool grouped = false;  // draws the selected rail for a nested row
+  bool chevron = false;  // the row opens something: a quiet affordance
 };
 
 // The single list row used by history, favorites, privacy sites, downloads and
@@ -691,27 +891,47 @@ struct RowState {
 inline void ListRow(HDC dc, const RECT& bounds, const RowState& state,
                     const std::wstring& title, const std::wstring& detail,
                     const std::wstring& badge, Tone tone, const std::wstring& host,
-                    const Palette& palette, const Fonts& fonts, int dpi) {
+                    const Palette& palette, const Fonts& fonts, int dpi,
+                    Icon icon = Icon::None) {
   RECT row = bounds;
-  InflateRect(&row, 0, 0);
   const int radius = MulDiv(Radius::kRow, dpi, 96);
+  const bool active = state.selected || state.hovered;
   if (palette.contrast) {
     Rounded(dc, row, GetSysColor(state.selected ? COLOR_HIGHLIGHT : COLOR_WINDOW),
             GetSysColor(state.selected ? COLOR_HIGHLIGHT : COLOR_WINDOW), radius);
-  } else if (state.selected || state.hovered) {
-    const COLORREF base = state.selected ? palette.selected : palette.hover;
-    GradientRound(dc, row, MixColor(base, palette.raised, 0.55f), base, palette.line,
-                  radius, 12);
-    TopLight(dc, row, radius, HighlightColor(palette), palette.surface, dpi);
+  } else if (state.selected) {
+    // Selected is an object, not a paint bucket: a shallow ramp, a hairline, a
+    // light edge and one silver rail. The rail is the meaning, the ramp is depth.
+    GradientRound(dc, row, MixColor(palette.selected, palette.raised, 0.7f),
+                  palette.selected, MixColor(palette.line, palette.inkMuted, 0.28f),
+                  radius, 14);
+    TopLight(dc, row, radius, HighlightColor(palette), palette.selected, dpi);
+  } else if (state.hovered) {
+    GradientRound(dc, row, MixColor(palette.surface, palette.hover, 0.55f), palette.hover,
+                  MixColor(palette.line, palette.inkMuted, 0.16f), radius, 10);
+    TopLight(dc, row, radius, HighlightColor(palette), palette.hover, dpi);
   } else {
     Rounded(dc, row, palette.surface, palette.surface, radius);
   }
   if (state.selected && !palette.contrast) {
     const int rail = MulDiv(3, dpi, 96);
     RECT bar{row.left + MulDiv(Space::k1, dpi, 96),
-             row.top + MulDiv(Space::k1 + 2, dpi, 96), row.left + MulDiv(Space::k1, dpi, 96) + rail,
+             row.top + MulDiv(Space::k1 + 2, dpi, 96),
+             row.left + MulDiv(Space::k1, dpi, 96) + rail,
              row.bottom - MulDiv(Space::k1 + 2, dpi, 96)};
-    Rounded(dc, bar, palette.accent, palette.accent, rail);
+    if (bar.bottom > bar.top) {
+      const auto region = CreateRoundRectRgn(bar.left, bar.top, bar.right + 1, bar.bottom + 1,
+                                             rail, rail);
+      const int saved = SaveDC(dc);
+      if (region) {
+        SelectClipRgn(dc, region);
+        GradientV(dc, bar, palette.accent, MixColor(palette.accent, palette.ink, 0.3f), 8);
+        DeleteObject(region);
+      } else {
+        Fill(dc, bar, palette.accent);
+      }
+      RestoreDC(dc, saved);
+    }
   }
   RECT text = row;
   text.left += MulDiv(Space::k3, dpi, 96);
@@ -720,6 +940,13 @@ inline void ListRow(HDC dc, const RECT& bounds, const RowState& state,
     const int left = text.left;
     Monogram(dc, text, host, palette, fonts, dpi);
     text.left = left + MulDiv(32 + Space::k3, dpi, 96);
+  } else if (icon != Icon::None) {
+    const int left = text.left;
+    const int size = MulDiv(30, dpi, 96);
+    RECT tile{left, (row.top + row.bottom) / 2 - size / 2, left + size,
+              (row.top + row.bottom) / 2 + size / 2};
+    IconTile(dc, tile, icon, palette, dpi);
+    text.left = left + size + MulDiv(Space::k3, dpi, 96);
   }
   const COLORREF ink = palette.contrast
                            ? GetSysColor(state.selected ? COLOR_HIGHLIGHTTEXT : COLOR_WINDOWTEXT)
@@ -734,6 +961,14 @@ inline void ListRow(HDC dc, const RECT& bounds, const RowState& state,
     badge_area.right -= MulDiv(Space::k3, dpi, 96);
     badge_width = Badge(dc, badge_area, badge, tone, palette, fonts, dpi) +
                   MulDiv(Space::k2, dpi, 96);
+  }
+  if (state.chevron && !palette.contrast) {
+    const int size = MulDiv(15, dpi, 96);
+    RECT chevron{row.right - MulDiv(Space::k3, dpi, 96) - size,
+                 (row.top + row.bottom) / 2 - size / 2, row.right - MulDiv(Space::k3, dpi, 96),
+                 (row.top + row.bottom) / 2 + size / 2};
+    DrawIcon(dc, chevron, Icon::ChevronRight, palette.inkMuted, dpi);
+    badge_width += size + MulDiv(Space::k2, dpi, 96);
   }
   text.right -= badge_width;
   if (!detail.empty()) {
@@ -750,6 +985,167 @@ inline void ListRow(HDC dc, const RECT& bounds, const RowState& state,
     InflateRect(&ring, -MulDiv(2, dpi, 96), -MulDiv(2, dpi, 96));
     FocusRing(dc, ring, radius, palette);
   }
+}
+
+// A sidebar / navigation row: an icon, a label and, when selected, the same
+// silver rail the list rows use. The welcome rail and the settings index share
+// this so the two never drift apart.
+inline void NavRow(HDC dc, const RECT& bounds, const std::wstring& label, Icon icon,
+                   bool selected, bool hot, const Palette& palette, const Fonts& fonts,
+                   int dpi) {
+  const int radius = MulDiv(Radius::kRow, dpi, 96);
+  RECT row = bounds;
+  if (palette.contrast) {
+    Rounded(dc, row, GetSysColor(selected ? COLOR_HIGHLIGHT : COLOR_WINDOW),
+            GetSysColor(COLOR_WINDOW), radius);
+  } else if (selected) {
+    GradientRound(dc, row, MixColor(palette.selected, palette.raised, 0.7f),
+                  palette.selected, MixColor(palette.line, palette.inkMuted, 0.26f),
+                  radius, 12);
+    TopLight(dc, row, radius, HighlightColor(palette), palette.selected, dpi);
+  } else if (hot) {
+    GradientRound(dc, row, palette.surface, palette.hover, palette.line, radius, 8);
+  } else {
+    Rounded(dc, row, palette.surface, palette.surface, radius);
+  }
+  const COLORREF ink = palette.contrast
+                           ? GetSysColor(selected ? COLOR_HIGHLIGHTTEXT : COLOR_WINDOWTEXT)
+                           : (selected ? palette.ink : palette.inkSoft);
+  if (selected && !palette.contrast) {
+    const int rail = MulDiv(2, dpi, 96);
+    RECT bar{row.left + MulDiv(Space::k1, dpi, 96), row.top + MulDiv(6, dpi, 96),
+             row.left + MulDiv(Space::k1, dpi, 96) + rail, row.bottom - MulDiv(6, dpi, 96)};
+    Rounded(dc, bar, palette.accent, palette.accent, rail);
+  }
+  const int glyph = MulDiv(16, dpi, 96);
+  RECT mark{row.left + MulDiv(Space::k4, dpi, 96), (row.top + row.bottom) / 2 - glyph / 2, 0, 0};
+  mark.right = mark.left + glyph;
+  mark.bottom = mark.top + glyph;
+  DrawIcon(dc, mark, icon, ink, dpi);
+  RECT text = row;
+  text.left = mark.right + MulDiv(Space::k3, dpi, 96);
+  text.right -= MulDiv(Space::k3, dpi, 96);
+  Label(dc, label, text, ink, fonts.body,
+        DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_END_ELLIPSIS);
+}
+
+// A permission or preference row: the label, a three-step position strip and a
+// worded badge. The strip repeats the state as a shape, the badge as a word, so
+// the meaning never depends on colour.
+inline void ChoiceRow(HDC dc, const RECT& bounds, const std::wstring& label,
+                      const std::wstring& state_text, Tone tone, int steps, int active,
+                      bool have, bool enabled, bool hot, bool focused,
+                      const Palette& palette, const Fonts& fonts, int dpi) {
+  RECT row = bounds;
+  const int radius = MulDiv(Radius::kRow, dpi, 96);
+  if (palette.contrast) {
+    Rounded(dc, row, GetSysColor(hot && enabled ? COLOR_HIGHLIGHT : COLOR_WINDOW),
+            GetSysColor(COLOR_WINDOW), radius);
+  } else if (hot && enabled) {
+    GradientRound(dc, row, MixColor(palette.surface, palette.hover, 0.5f), palette.hover,
+                  palette.line, radius, 10);
+    TopLight(dc, row, radius, HighlightColor(palette), palette.hover, dpi);
+  } else {
+    Rounded(dc, row, palette.surface, palette.surface, radius);
+  }
+  RECT text = row;
+  text.left += MulDiv(Space::k3, dpi, 96);
+  text.right -= MulDiv(120, dpi, 96);
+  Label(dc, label, text,
+        palette.contrast ? GetSysColor(enabled ? COLOR_WINDOWTEXT : COLOR_GRAYTEXT)
+                         : (enabled ? palette.ink : palette.inkMuted),
+        fonts.body, DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_END_ELLIPSIS);
+  RECT badge_area = row;
+  badge_area.right -= MulDiv(Space::k3, dpi, 96);
+  badge_area.left = badge_area.right - MulDiv(74, dpi, 96);
+  if (have) {
+    Badge(dc, badge_area, state_text, tone, palette, fonts, dpi);
+    // Position strip, left of the badge: three ticks, the active one wider.
+    const int dot = MulDiv(4, dpi, 96);
+    int x = badge_area.left - MulDiv(Space::k3, dpi, 96);
+    const int y = (row.top + row.bottom) / 2;
+    for (int i = steps - 1; i >= 0; --i) {
+      const int cell = (i == active) ? dot * 4 : dot;
+      RECT tick{x - cell, y - dot / 2, x, y + dot / 2 + dot % 2};
+      const bool on = i == active;
+      const COLORREF fill = palette.contrast
+                                ? GetSysColor(on ? COLOR_HIGHLIGHT : COLOR_GRAYTEXT)
+                                : (on ? ToneInk(tone, palette)
+                                      : MixColor(palette.smoke, palette.surface, 0.35f));
+      Rounded(dc, tick, fill, fill, dot);
+      x -= cell + dot * 2;
+    }
+  } else {
+    Label(dc, L"\u2014", badge_area, palette.inkMuted, fonts.caption,
+          DT_SINGLELINE | DT_VCENTER | DT_CENTER);
+  }
+  if (focused) {
+    RECT ring = row;
+    InflateRect(&ring, -MulDiv(2, dpi, 96), -MulDiv(2, dpi, 96));
+    FocusRing(dc, ring, radius, palette);
+  }
+}
+
+struct Metric {
+  std::wstring label;
+  std::wstring value;
+};
+
+// The summary strip used by privacy and downloads: one glass card, evenly
+// divided cells, uppercase labels and large figures. Counts are real numbers
+// passed by the caller, never placeholders.
+inline void SummaryStrip(HDC dc, const RECT& bounds, const Metric* items, int count,
+                         const Palette& palette, const Fonts& fonts, int dpi) {
+  if (count <= 0) return;
+  Glass(dc, bounds, palette, dpi);
+  const int width = (bounds.right - bounds.left) / count;
+  for (int i = 0; i < count; ++i) {
+    RECT cell{bounds.left + i * width, bounds.top, bounds.left + (i + 1) * width,
+              bounds.bottom};
+    if (i > 0) {
+      RECT line{cell.left, bounds.top + MulDiv(Space::k4, dpi, 96), cell.left + 1,
+                bounds.bottom - MulDiv(Space::k4, dpi, 96)};
+      Fill(dc, line, palette.line);
+    }
+    RECT label = cell;
+    label.left += MulDiv(Space::k4, dpi, 96);
+    label.right -= MulDiv(Space::k2, dpi, 96);
+    label.top += MulDiv(Space::k3, dpi, 96);
+    label.bottom = label.top + MulDiv(14, dpi, 96);
+    Label(dc, items[i].label, label, palette.inkMuted, fonts.caption,
+          DT_SINGLELINE | DT_TOP | DT_LEFT | DT_END_ELLIPSIS);
+    RECT value = cell;
+    value.left = label.left;
+    value.right = cell.right - MulDiv(Space::k2, dpi, 96);
+    value.top = label.bottom + MulDiv(2, dpi, 96);
+    value.bottom = bounds.bottom - MulDiv(Space::k2, dpi, 96);
+    Label(dc, items[i].value, value, palette.ink, fonts.title,
+          DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_END_ELLIPSIS);
+  }
+}
+
+// An inline notice: a toned fill, a hairline, a vector mark and one sentence.
+// Used for recoverable failures so an error is not a red sentence floating on
+// the canvas. The caller keeps the retry action next to it.
+inline void Notice(HDC dc, const RECT& bounds, const std::wstring& text, Tone tone,
+                   const Palette& palette, const Fonts& fonts, int dpi,
+                   Icon icon = Icon::Info) {
+  const int radius = MulDiv(Radius::kRow, dpi, 96);
+  const COLORREF fill = palette.contrast ? GetSysColor(COLOR_WINDOW) : ToneFill(tone, palette);
+  const COLORREF edge = palette.contrast ? GetSysColor(COLOR_WINDOWTEXT)
+                                         : MixColor(fill, ToneInk(tone, palette), 0.22f);
+  Rounded(dc, bounds, fill, edge, radius);
+  const int glyph = MulDiv(15, dpi, 96);
+  RECT mark{bounds.left + MulDiv(Space::k3, dpi, 96), (bounds.top + bounds.bottom) / 2 - glyph / 2,
+            0, 0};
+  mark.right = mark.left + glyph;
+  mark.bottom = mark.top + glyph;
+  DrawIcon(dc, mark, icon, ToneInk(tone, palette), dpi);
+  RECT text_area = bounds;
+  text_area.left = mark.right + MulDiv(Space::k2, dpi, 96);
+  text_area.right -= MulDiv(Space::k3, dpi, 96);
+  Label(dc, text, text_area, ToneInk(tone, palette), fonts.caption,
+        DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_END_ELLIPSIS);
 }
 
 // Window backdrop for a panel: a barely-there vertical lift from the canvas.
@@ -775,22 +1171,24 @@ inline void Skeleton(HDC dc, const RECT& bounds, const Palette& palette, int dpi
   const int radius = MulDiv(Radius::kRow, dpi, 96);
   RECT row{bounds.left + gutter, bounds.top + MulDiv(Space::k3, dpi, 96),
            bounds.right - gutter, 0};
-  const COLORREF block = MixColor(palette.surface, palette.smoke, 0.45f);
-  const COLORREF fine = MixColor(palette.surface, palette.smoke, 0.25f);
+  const COLORREF block = MixColor(palette.surface, palette.smoke, 0.42f);
+  const COLORREF fine = MixColor(palette.surface, palette.smoke, 0.22f);
+  const auto bar = [&](RECT cell, COLORREF color) { Rounded(dc, cell, color, color, cell.bottom - cell.top); };
   for (int i = 0; i < rows; ++i) {
     row.bottom = row.top + height - MulDiv(Space::k1, dpi, 96);
     if (row.bottom > bounds.bottom) break;
-    Rounded(dc, row, MixColor(palette.surface, palette.hover, 0.55f), palette.line, radius);
-    RECT title{row.left + MulDiv(Space::k3, dpi, 96), row.top + MulDiv(11, dpi, 96),
+    Rounded(dc, row, MixColor(palette.surface, palette.hover, 0.5f),
+            MixColor(palette.line, palette.surface, 0.25f), radius);
+    RECT title{row.left + MulDiv(Space::k3, dpi, 96), row.top + MulDiv(10, dpi, 96),
                row.left + MulDiv(Space::k3, dpi, 96) + MulDiv(150, dpi, 96),
-               row.top + MulDiv(19, dpi, 96)};
-    Fill(dc, title, block);
-    RECT detail{title.left, title.bottom + MulDiv(5, dpi, 96),
-                title.left + MulDiv(88, dpi, 96), title.bottom + MulDiv(11, dpi, 96)};
-    Fill(dc, detail, fine);
-    RECT badge{row.right - MulDiv(58, dpi, 96), row.top + MulDiv(15, dpi, 96),
-               row.right - MulDiv(Space::k3, dpi, 96), row.top + MulDiv(23, dpi, 96)};
-    Fill(dc, badge, fine);
+               row.top + MulDiv(18, dpi, 96)};
+    bar(title, block);
+    RECT detail{title.left, title.bottom + MulDiv(6, dpi, 96),
+                title.left + MulDiv(88, dpi, 96), title.bottom + MulDiv(12, dpi, 96)};
+    bar(detail, fine);
+    RECT badge{row.right - MulDiv(58, dpi, 96), row.top + MulDiv(14, dpi, 96),
+               row.right - MulDiv(Space::k3, dpi, 96), row.top + MulDiv(24, dpi, 96)};
+    bar(badge, fine);
     row.top += height;
   }
 }
@@ -800,13 +1198,17 @@ inline void Skeleton(HDC dc, const RECT& bounds, const Palette& palette, int dpi
 // controls visible below it.
 inline void EmptyState(HDC dc, const RECT& bounds, const std::wstring& title,
                        const std::wstring& hint, const Palette& palette,
-                       const Fonts& fonts, int dpi, Icon icon = Icon::None) {
+                       const Fonts& fonts, int dpi, Icon icon = Icon::None,
+                       Tone tone = Tone::Neutral) {
   RECT area = bounds;
-  const int mark = MulDiv(34, dpi, 96);
+  const int mark = MulDiv(38, dpi, 96);
   RECT tile{area.left + (area.right - area.left - mark) / 2, area.top, 0, 0};
   tile.right = tile.left + mark;
   tile.bottom = tile.top + mark;
-  IconTile(dc, tile, icon, palette, dpi);
+  const COLORREF glyph = tone == Tone::Danger ? palette.danger
+                                             : (tone == Tone::Warn ? palette.warn
+                                                                   : palette.inkSoft);
+  IconTile(dc, tile, icon, palette, dpi, glyph);
 
   RECT heading{area.left, tile.bottom + MulDiv(Space::k3, dpi, 96), area.right, 0};
   heading.bottom = heading.top + MulDiv(24, dpi, 96);
@@ -820,18 +1222,42 @@ inline void EmptyState(HDC dc, const RECT& bounds, const std::wstring& title,
         DT_WORDBREAK | DT_TOP | DT_CENTER | DT_EDITCONTROL);
 }
 
+// A failure with a way out: the same quiet layout, an alert mark and the
+// danger tone. `hint` must say what the person can do next, never just "error".
+inline void ErrorState(HDC dc, const RECT& bounds, const std::wstring& title,
+                       const std::wstring& hint, const Palette& palette,
+                       const Fonts& fonts, int dpi) {
+  EmptyState(dc, bounds, title, hint, palette, fonts, dpi, Icon::Alert, Tone::Danger);
+  RECT rule{bounds.left + MulDiv(Space::k6, dpi, 96), bounds.bottom - 1,
+            bounds.right - MulDiv(Space::k6, dpi, 96), bounds.bottom};
+  if (!palette.contrast) Fill(dc, rule, palette.dangerSoft);
+}
+
 // A progress track for an active download. Determinate only: progress is drawn
 // from the bytes the transfer reports, never from a timer.
 inline void Progress(HDC dc, const RECT& bounds, int permille, const Palette& palette,
                      int dpi) {
-  const int height = MulDiv(3, dpi, 96);
+  const int height = MulDiv(4, dpi, 96);
   RECT track{bounds.left, bounds.bottom - height, bounds.right, bounds.bottom};
-  Rounded(dc, track, palette.smoke, palette.smoke, height);
+  Rounded(dc, track, palette.contrast ? GetSysColor(COLOR_BTNFACE)
+                                      : MixColor(palette.sunken, palette.smoke, 0.4f),
+          palette.line, height);
   if (permille <= 0) return;
   RECT fill = track;
   fill.right = track.left + (track.right - track.left) * std::clamp(permille, 0, 1000) / 1000;
   if (fill.right - fill.left < height) fill.right = fill.left + height;
-  Rounded(dc, fill, palette.accent, palette.accent, height);
+  const auto region = CreateRoundRectRgn(fill.left, fill.top - 1, fill.right + 1,
+                                         fill.bottom + 1, height + 2, height + 2);
+  const int saved = SaveDC(dc);
+  if (region) {
+    SelectClipRgn(dc, region);
+    GradientV(dc, fill, MixColor(palette.accent, RGB(255, 255, 255), 0.25f), palette.accent,
+              10);
+    DeleteObject(region);
+  } else {
+    Fill(dc, fill, palette.accent);
+  }
+  RestoreDC(dc, saved);
 }
 
 // Fades a panel in or out once. Returns false when the system asks for reduced
